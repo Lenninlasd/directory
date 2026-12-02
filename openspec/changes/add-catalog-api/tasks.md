@@ -38,7 +38,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - different ids give the same hash;
     - a price given as `"2500.0"` instead of `"2500.00"` is refused, since only the database's text with two decimals is accepted.
   - Verify: the tests pass, and the module uses only `node:crypto`.
-- [ ] 1.5 Add the catalog file check to `backend/src/import/catalogFile.ts`. It returns the draft products in file order, the currency, and the record values, or every problem with the product's position and field, never the value (business-catalog spec, "Catalog file" and "All or nothing for catalogs").
+- [x] 1.5 Add the catalog file check to `backend/src/import/catalogFile.ts`. It returns the draft products in file order, the currency, and the record values, or every problem with the product's position and field, never the value (business-catalog spec, "Catalog file" and "All or nothing for catalogs").
   - Tests first, in `backend/test/import/catalogFile.test.ts`:
     - one test per scenario of "Catalog file";
     - a file with three invalid products lists all three;
