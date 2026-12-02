@@ -14,7 +14,7 @@ These tasks start only after the owner approves the whole change in chat and the
 - [ ] 1.1 Port the price reading of `catalog-lab/src/catalog_lab/prices.py` to `backend/src/domain/catalogPrice.ts`: read a price text in `COP` or `EUR`, and tell whether a price is unlikely (business-catalog spec, "Reading a price text"; design D-4).
   - Tests first, in `backend/test/domain/catalogPrice.test.ts`: every row of the spec's tables, and every case of `catalog-lab/tests/test_prices.py`, each named with its PRICE id (risk R-2).
   - Verify: the tests pass, and the module imports nothing from Express, Lambda, or the database.
-- [ ] 1.2 Add the draft product and its field rules to `backend/src/domain/catalogItem.ts`, shared by the file and the product route (business-catalog spec, "Catalog file" and "Price note"; design D-1, D-2, D-5).
+- [ ] 1.2 Add the draft product and its field rules to `backend/src/domain/catalogItem.ts`, shared by the file and the product route (business-catalog spec, "Catalog file" and "Price note"; design D-2, D-5).
   - Tests first, in `backend/test/domain/catalogItem.test.ts`:
     - texts of 120 and 121 characters after trimming, and descriptions of 500 and 501;
     - a text that is only spaces;
@@ -30,7 +30,14 @@ These tasks start only after the owner approves the whole change in chat and the
     - excluded products never block, and a draft with everything excluded cannot be published;
     - the spec's scenarios "A price that matches its text" and "A conversion mistake".
   - Verify: the tests pass.
-- [ ] 1.4 Add the catalog file check to `backend/src/import/catalogFile.ts`. It returns the draft products in file order, the currency, and the record values, or every problem with the product's position and field, never the value (business-catalog spec, "Catalog file" and "All or nothing for catalogs").
+- [ ] 1.4 Add `backend/src/domain/catalogFingerprint.ts`: the content fingerprint of a list of published products (business-catalog spec, "Content fingerprint"; design D-8).
+  - Tests first, in `backend/test/domain/catalogFingerprint.test.ts`:
+    - the spec's scenario "A known catalog", with its exact list and hash;
+    - a change in each field, in the order, or in the set of products changes the hash;
+    - different ids give the same hash;
+    - a price given as `"2500.00"` and as `"2500.0"` is refused, since only the database's text with two decimals is accepted.
+  - Verify: the tests pass, and the module uses only `node:crypto`.
+- [ ] 1.5 Add the catalog file check to `backend/src/import/catalogFile.ts`. It returns the draft products in file order, the currency, and the record values, or every problem with the product's position and field, never the value (business-catalog spec, "Catalog file" and "All or nothing for catalogs").
   - Tests first, in `backend/test/import/catalogFile.test.ts`:
     - one test per scenario of "Catalog file";
     - a file with three invalid products lists all three;
@@ -40,45 +47,54 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 2. Repository
 
-- [ ] 2.1 Add the draft queries to `backend/src/repositories/catalogRepository.ts` (design D-6, D-7).
-  - Check `jsonb_array_elements … WITH ORDINALITY` and `jsonb_set` against the PostgreSQL 17 manual first, and record it in design.md, "Documentation checked".
+- [ ] 2.1 Add the draft queries to `backend/src/repositories/catalogRepository.ts` (design D-1, D-6).
+  - Check `jsonb_to_recordset` and `INSERT … SELECT … RETURNING` against the PostgreSQL 17 manual first, and record it in design.md, "Documentation checked".
   - The queries:
-    - open a draft: discard the open one and insert the new one, given an `Execute` inside a transaction;
-    - read the active business with its draft's revision and length;
-    - read the draft's products, one row each;
-    - save one product with `jsonb_set`.
+    - open a draft: discard the open one, insert the import record, and insert its products in one statement, given an `Execute` inside a transaction;
+    - read the active business with its draft's revision and number of products;
+    - read the draft's products, ordered by position;
+    - save one product and add 1 to the revision, in one statement.
   - Every value is a named string parameter, cast in SQL, and every id comes from the caller, never from the body.
   - Tests first, in `backend/test/repositories/catalogRepository.test.ts`, with a fake `Execute` as in `businessRepository.test.ts`:
     - the SQL and parameters of each query;
-    - records turned into products, with `price` from text to number (design D-9);
+    - records turned into products, with `price` kept as text for the fingerprint and turned into a number for responses (design D-12);
     - a record with an unexpected value throws;
-    - saving keeps `priceText`, sets `edited`, and adds 1 to `revision`.
+    - saving keeps `price_text`, sets `edited`, and adds 1 to `revision` in the same statement.
   - Verify: the tests pass.
-- [ ] 2.2 Add the publish statement and the public read to the same repository (design D-8, D-9).
-  - Publish is one statement with a `WITH` clause, matching the draft on business, status, and revision, and copying `priceNote` to `price_note`. It returns how many products were published, or no row when the revision did not match.
+- [ ] 2.2 Add the publish statement and the public read to the same repository (design D-7, D-12).
+  - Publish is one statement with a `WITH` clause, matching the draft on business, status, and revision, storing `content_sha256`, and copying the staging rows that are not excluded. It returns how many products were published, or no row when the revision did not match.
   - The public read is one statement that tells "no active business" from "active with no catalog", with products ordered by `position`.
   - Tests first, in the same test file:
-    - the publish statement is a single `WITH` statement with the revision parameter, and an empty result means `draft_changed`;
-    - prices come back as numbers;
-    - the public read selects `price_note`, and never `items` or any private column of `businesses`.
+    - the publish statement is a single `WITH` statement with the revision and fingerprint parameters, and an empty result means `draft_changed`;
+    - prices come back as numbers in the public read;
+    - the public read selects `price_note`, and never touches `catalog_import_items` or any private column of `businesses`.
   - Verify: the tests pass.
 
-## 3. Import command
+## 3. Commands
 
-- [ ] 3.1 Add `backend/scripts/import-catalog.ts` (business-catalog spec, "Catalog import command", "All or nothing for catalogs", "One open draft per business", and "Import record for catalogs"; design D-11).
-  - Arguments `<dev|prod> <business-id> <file> [--apply]`. The dry run prints counts only, `--apply` writes in one transaction, and `prod` asks for `prod` to be typed.
-  - Reuse `readStackSettingsWithAwsCli`, `createDataApi`, and the confirmation prompt of `import-businesses.ts`, injected as dependencies like `ImportDependencies`.
+- [ ] 3.1 Add `backend/scripts/import-catalog.ts`, for `dev` only (business-catalog spec, "Catalog import command", "All or nothing for catalogs", "One open draft per business", and "Import record for catalogs"; design D-11).
+  - Arguments `dev <business-id> <file> [--apply]`. The dry run prints counts only, and `--apply` writes in one transaction. `prod` is refused before anything is read.
+  - Reuse `readStackSettingsWithAwsCli` and `createDataApi`, injected as dependencies like `ImportDependencies`.
   - Tests first, in `backend/test/scripts/importCatalog.test.ts`, with fake dependencies:
     - one test per scenario of "Catalog import command";
     - a refused file writes nothing;
     - a database failure rolls back and exits non-zero;
     - the output never holds a product name, price, price text, price note, or description of the invented file.
-  - Document the command in `infra/README.md`, next to the business import, with an invented example.
-  - Verify: the tests pass, and the documented command prints its usage when run with no arguments.
+  - Verify: the tests pass, and the command prints its usage when run with no arguments.
+- [ ] 3.2 Add `backend/scripts/promote-catalog.ts` (business-catalog spec, "Catalog promotion"; design D-9, D-10).
+  - Arguments `<google-place-id> [--apply]`. It reads both stacks, compares fingerprints, asks for `prod` to be typed, writes in one `prod` transaction, reads the products back, and recomputes the fingerprint.
+  - Reuse the confirmation prompt of `import-businesses.ts`, with fake `dev` and `prod` databases in the tests.
+  - Tests first, in `backend/test/scripts/promoteCatalog.test.ts`:
+    - one test per scenario of "Catalog promotion";
+    - a fingerprint that differs after writing rolls back, and `prod` is as it was;
+    - the `prod` import record copies the `dev` values and sets `promoted_from`;
+    - the output never holds a product name, price, price note, or description.
+  - Document both commands in `infra/README.md`, next to the business import, as one flow: import into `dev`, review and publish there, then promote. Use an invented example.
+  - Verify: the tests pass, and both documented commands print their usage when run with no arguments.
 
 ## 4. API
 
-- [ ] 4.1 Add `GET /businesses/{id}/catalog` (business-catalog spec, "Public catalog"; design D-10).
+- [ ] 4.1 Add `GET /businesses/{id}/catalog` (business-catalog spec, "Public catalog"; design D-13).
   - Add `backend/src/services/catalogService.ts` and `backend/src/http/catalogHandlers.ts`, the route in `app.ts`, the wiring in `handlers/lambda.ts`, and the `HttpApi` event in `infra/template.yaml`.
   - Tests first:
     - the service, in `backend/test/services/catalogService.test.ts`: a malformed id never reaches the repository;
@@ -91,19 +107,19 @@ These tasks start only after the owner approves the whole change in chat and the
     - the body of "A draft with a doubt", and `canPublish`;
     - the log line holds no key, header, or product value.
   - Verify: the tests pass, and the existing opening hours route tests pass unchanged.
-- [ ] 4.3 Add `PUT /businesses/{id}/catalog/draft/items/{position}` (business-catalog spec, "Saving a draft product"; design D-7).
+- [ ] 4.3 Add `PUT /businesses/{id}/catalog/draft/items/{position}` (business-catalog spec, "Saving a draft product"; design D-6).
   - Tests first:
     - every scenario of the requirement, including "Writing a price note";
-    - positions `-1`, `1.5`, `abc`, and the length of the draft;
+    - positions `-1`, `1.5`, `abc`, and the number of products;
     - a body with an eighth field, or without `excluded`;
     - a body over 4 KB gets `invalid_item`;
     - `not_found` and `no_draft` are told apart.
   - Verify: the tests pass.
-- [ ] 4.4 Add `POST /businesses/{id}/catalog/draft/publish` (business-catalog spec, "Publishing a catalog"; design D-8).
+- [ ] 4.4 Add `POST /businesses/{id}/catalog/draft/publish` (business-catalog spec, "Publishing a catalog"; design D-7, D-8).
   - Tests first:
     - every scenario of the requirement;
     - `doubtful_prices` lists only products that are not excluded;
-    - the doubts are checked on the draft read at the sent revision;
+    - the doubts and the fingerprint are computed from the draft read at the sent revision;
     - a product with no price is published with its price note;
     - the response matches "Public catalog".
   - Verify:
@@ -115,17 +131,20 @@ These tasks start only after the owner approves the whole change in chat and the
 
 - [ ] 5.1 Deploy `dev` with `infra/deploy.sh dev`.
   - Verify: `GET /businesses/{id}/catalog` for a seed business answers `{ "currency": null, "products": [] }`, and `GET /businesses` returns the same body as before the deploy.
-- [ ] 5.2 Run the whole flow in `dev` with two files kept outside the repository:
+- [ ] 5.2 Run the whole `dev` flow with two files kept outside the repository:
   - a file of 300 invented products with long descriptions (risk R-3);
-  - one real menu's file, written by hand or exported by `catalog-lab` if its exporter exists (risk R-7), with at least one product with no price.
+  - one real menu's file, written by hand or exported by `catalog-lab` if its exporter exists (risk R-8), with at least one product with no price.
   - For each file:
     - a dry run, then `--apply`;
     - read the draft;
     - save a product with a corrected price, write a price note, and exclude a product;
     - publish with a stale revision (`draft_changed`), then with the current one;
-    - read `GET /businesses/{id}/catalog`.
-  - Verify: each response matches the spec. Record in design.md the date, the counts, and the size of the largest draft read, with no product values. If the 300-product import fails, follow risk R-3 before going on.
+    - read `GET /businesses/{id}/catalog`;
+    - check that the stored `content_sha256` equals the fingerprint computed from the public response.
+  - Verify: each response matches the spec. Record in design.md the date, the counts, and the largest import's size, with no product values. If the 300-product import fails, follow risk R-3 before going on.
+  - Also run `promote-catalog` as a dry run if `prod` exists, and record the two fingerprints it prints.
 
 ## Workflow follow-up
 
 - When every task is done and the owner says so, archive the change in the same pull request, as its last commit: `pnpm exec openspec archive add-catalog-api --yes`, then `pnpm spec:validate`.
+- After `finish-mvp-rollout` creates `prod` and this change is deployed there, promote one reviewed catalog with `promote-catalog --apply`, and check that the latest published import of that business has the same `content_sha256` in both environments (risk R-7).

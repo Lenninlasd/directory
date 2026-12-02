@@ -34,11 +34,15 @@ The system SHALL deploy the backend as a Lambda function behind API Gateway, exp
 ## ADDED Requirements
 
 ### Requirement: Catalog data loading
-Catalogs SHALL reach the tables of "Catalog storage" only with the import command of the business-catalog spec, run by a person from their machine, and SHALL be published only through its admin routes. No catalog value and no menu file SHALL be committed to the repository.
+Catalogs SHALL reach the tables of "Catalog storage" in `dev` only with the import command of the business-catalog spec, and be published there through its admin routes. They SHALL reach `prod` only with its promotion command. Both commands are run by a person from their machine. No catalog value and no menu file SHALL be committed to the repository.
 
 #### Scenario: Loading a catalog
 - **WHEN** a business's catalog has to be added or replaced
-- **THEN** its catalog file is imported with the command and published through the admin routes, never by hand in the database and never with a committed data migration
+- **THEN** its catalog file is imported into `dev`, reviewed and published there through the admin routes, and then promoted to `prod`, never by hand in the database and never with a committed data migration
+
+#### Scenario: The same catalog in both environments
+- **WHEN** a catalog has been promoted
+- **THEN** the latest published import of that business has the same content fingerprint in `dev` and in `prod`
 
 #### Scenario: Files in the repository
 - **WHEN** a file is committed to the repository

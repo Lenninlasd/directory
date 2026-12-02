@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Stores the catalog of a business: products and prices read from its menu, checked by code, reviewed by the admin as a draft, and published for anyone to read. The menu and the extraction stay outside the repository.
+Stores the catalog of a business: products and prices read from its menu, checked by code, reviewed by the admin in `dev`, published there, and promoted unchanged to `prod`. The menu and the extraction stay outside the repository.
 
 ## ADDED Requirements
 
@@ -47,35 +47,35 @@ The import command SHALL accept only a JSON file of the form `{ "model", "prompt
 - **THEN** the file is refused
 
 ### Requirement: Catalog import command
-A person SHALL store a catalog file as the draft of one active business with a command run from their machine, for `dev` or `prod`, through the RDS Data API with their AWS credentials. Without the apply option, the command SHALL only check the file and print its summary, and SHALL write nothing.
+A person SHALL store a catalog file as the draft of one active business of `dev` with a command run from their machine, through the RDS Data API with their AWS credentials. The command SHALL refuse `prod`, since catalogs reach `prod` only by promotion. Without the apply option, it SHALL only check the file and print its summary, and SHALL write nothing.
 
 #### Scenario: Dry run
-- **WHEN** the command runs with an environment, a business id, and a file, without the apply option
+- **WHEN** the command runs for `dev` with a business id and a file, without the apply option
 - **THEN** it prints the business's name, the number of products, how many have each doubt ("Price doubts"), and whether an open draft would be replaced
 - **AND** nothing is written to the database
 
 #### Scenario: Applying a valid file
 - **WHEN** the command runs with the apply option and the file passes every check
-- **THEN** the file's products become the open draft of that business, in the order of the file, and the command prints the same summary as the dry run
+- **THEN** the file's products become the products under review of a new open draft of that business, in the order of the file, and the command prints the same summary as the dry run
+
+#### Scenario: Importing into `prod`
+- **WHEN** the command runs for `prod`
+- **THEN** it refuses before reading the file or the database, says that catalogs reach `prod` with the promotion command, and exits with a non-zero code
 
 #### Scenario: Wrong arguments
-- **WHEN** the environment is not `dev` or `prod`, the business id or the file path is missing, or the file cannot be read
+- **WHEN** the environment is missing or is not `dev`, the business id or the file path is missing, or the file cannot be read
 - **THEN** the command prints the usage or the reason, exits with a non-zero code, and reads and writes nothing in any environment
 
 #### Scenario: An unknown or inactive business
-- **WHEN** the business id is not a UUID, or matches no active business of that environment
+- **WHEN** the business id is not a UUID, or matches no active business of `dev`
 - **THEN** the command refuses before writing anything, and exits with a non-zero code
-
-#### Scenario: Confirming `prod`
-- **WHEN** the command runs for `prod` with the apply option
-- **THEN** it shows the summary and asks the person to type `prod`, and writes nothing unless they do
 
 #### Scenario: What the command prints
 - **WHEN** the command prints a summary or a list of problems
-- **THEN** it shows no product name, price, price text, or description, only counts, positions, and field names
+- **THEN** it shows no product name, price, price text, price note, or description, only counts, positions, and field names
 
 ### Requirement: All or nothing for catalogs
-The command SHALL check the whole file before it writes anything. If any part breaks a rule, it SHALL refuse the file, list every problem with the product's position and the field, and write nothing. A valid file SHALL be written in one transaction.
+The import command SHALL check the whole file before it writes anything. If any part breaks a rule, it SHALL refuse the file, list every problem with the product's position and the field, and write nothing. A valid file SHALL be written in one transaction.
 
 #### Scenario: One invalid product
 - **WHEN** one product of the file breaks a rule and the others are valid
@@ -97,11 +97,11 @@ A business SHALL have at most one open draft. Applying a file SHALL discard the 
 - **THEN** `GET /businesses/{id}/catalog` returns the same products as before, until the new draft is published
 
 ### Requirement: Import record for catalogs
-Each applied file SHALL be kept in the environment's database with the business, `source.kind`, `source.sha256`, `model`, `promptVersion`, the currency, the time it was applied, and whether it is a draft, discarded, or published. The menu file itself SHALL never be stored.
+Each applied file SHALL be recorded in the environment's database with the business, `source.kind`, `source.sha256`, `model`, `promptVersion`, the currency, the time it was applied, and whether it is a draft, discarded, or published. Its products under review SHALL stay recorded after it is published or discarded. The menu file itself SHALL never be stored.
 
 #### Scenario: An applied file
 - **WHEN** a catalog file is applied
-- **THEN** the database has a record of it with those values, and its status is draft
+- **THEN** the database has a record of it with those values and its status is draft, and its products are stored as products under review
 
 #### Scenario: A dry run
 - **WHEN** the command runs without the apply option
@@ -158,7 +158,7 @@ The system SHALL compute the doubts of each draft product with the rules of the 
 | `no_source` | A price with no price text |
 | `unverified` | A price whose price text gives no amount under "Reading a price text" |
 | `mismatch` | A price that differs from the amount of its price text |
-| `unlikely` | In `COP`, a price above 0 and under 1000, or with decimals. In `EUR`, a price above 500, or with more than two decimals |
+| `unlikely` | In `COP`, a price above 0 and under 1000, or with decimals. In `EUR`, a price above 500 |
 
 #### Scenario: A price that matches its text
 - **WHEN** a `COP` product has the price 12000 and the price text `12 mil`
@@ -188,7 +188,7 @@ The routes `GET /businesses/{id}/catalog/draft`, `PUT /businesses/{id}/catalog/d
 - **THEN** the response is `404` with `{ "error": "not_found" }`
 
 #### Scenario: No open draft
-- **WHEN** an authorized client calls a catalog admin route for an active business with no open draft
+- **WHEN** an authorized client calls a catalog admin route for an active business with no open draft, which is always the case in `prod`
 - **THEN** the response is `404` with `{ "error": "no_draft" }`
 
 #### Scenario: Server failure
@@ -196,7 +196,7 @@ The routes `GET /businesses/{id}/catalog/draft`, `PUT /businesses/{id}/catalog/d
 - **THEN** the response is `500` with `{ "error": "internal_error" }` and the details are written only to the logs
 
 ### Requirement: Reading the draft
-`GET /businesses/{id}/catalog/draft` SHALL return the open draft of an active business: its currency, the time it was imported, its revision, whether it can be published, and every product in file order with its position, values, price text, price note, whether it is excluded or was saved by the admin, and its doubts.
+`GET /businesses/{id}/catalog/draft` SHALL return the open draft of an active business: its currency, the time it was imported, its revision, whether it can be published, and every product under review in file order with its position, values, price text, price note, whether it is excluded or was saved by the admin, and its doubts.
 
 #### Scenario: A draft with a doubt
 - **WHEN** an authorized client reads a draft whose second product has the price 12 and the price text `12 mil`
@@ -233,12 +233,27 @@ The routes `GET /businesses/{id}/catalog/draft`, `PUT /businesses/{id}/catalog/d
 - **WHEN** the same product is saved twice with the same values
 - **THEN** both responses are `200` with the same product, and the revision is 2 higher than before
 
+### Requirement: Content fingerprint
+The fingerprint of a published catalog SHALL be the SHA-256, as 64 lowercase hexadecimal characters, of the UTF-8 bytes of a JSON list with no spaces. The list SHALL have one list per product, ordered by position, holding position, category, name, variant, price, price note, currency, and description, in that order. A price SHALL be text with two decimals. Ids SHALL never be part of it.
+
+#### Scenario: A known catalog
+- **WHEN** a `COP` catalog has "Pan de bono" in "Panes" at 2500 in position 0, and "Sopa del día" in "Almuerzos" with no price and the price note `Precio del día` in position 1, with no variants or descriptions
+- **THEN** the list is `[[0,"Panes","Pan de bono",null,"2500.00",null,"COP",null],[1,"Almuerzos","Sopa del día",null,null,"Precio del día","COP",null]]`, and the fingerprint is `d84e1e04ab3c93b78f9d6be4f6b3b2b63d902353e6aaa9e8078205e6ed2610ad`
+
+#### Scenario: Any visible change
+- **WHEN** a price, a text, the currency, the order, or the set of products of a catalog changes
+- **THEN** its fingerprint changes
+
+#### Scenario: The same content in two environments
+- **WHEN** two catalogs have the same products in the same order, with different ids and business ids
+- **THEN** they have the same fingerprint
+
 ### Requirement: Publishing a catalog
-`POST /businesses/{id}/catalog/draft/publish` SHALL take `{ "revision" }`, the revision the admin reviewed. When the draft can be published, it SHALL replace the business's published products with the draft's products that are not excluded, in file order, and mark the draft as published, all at once. It SHALL return the published catalog.
+`POST /businesses/{id}/catalog/draft/publish` SHALL take `{ "revision" }`, the revision the admin reviewed. When the draft can be published, it SHALL, all at once: replace the business's published products with the draft's products that are not excluded, in file order; mark the draft as published; and store the fingerprint of what it published. It SHALL return the published catalog.
 
 #### Scenario: Publishing a reviewed draft
 - **WHEN** an authorized client publishes a draft that can be published, with its current revision
-- **THEN** the response is `200` with `{ "catalog": ... }` in the form of "Public catalog", and `GET /businesses/{id}/catalog` returns those products from then on
+- **THEN** the response is `200` with `{ "catalog": ... }` in the form of "Public catalog", `GET /businesses/{id}/catalog` returns those products from then on, and the import record holds their fingerprint under "Content fingerprint"
 
 #### Scenario: Doubtful prices
 - **WHEN** a product that is not excluded has `mismatch`, `unverified`, or `no_source`
@@ -246,7 +261,7 @@ The routes `GET /businesses/{id}/catalog/draft`, `PUT /businesses/{id}/catalog/d
 
 #### Scenario: A product with no price
 - **WHEN** a product that is not excluded has no price and no blocking doubt
-- **THEN** the draft can be published, and that product is published with a `null` price
+- **THEN** the draft can be published, and that product is published with a `null` price and its price note
 
 #### Scenario: Everything excluded
 - **WHEN** every product of the draft is excluded
@@ -264,8 +279,43 @@ The routes `GET /businesses/{id}/catalog/draft`, `PUT /businesses/{id}/catalog/d
 - **WHEN** a business with a published catalog publishes a new draft
 - **THEN** only the new draft's products are published, and they have new ids
 
+### Requirement: Catalog promotion
+A person SHALL copy the catalog published in `dev` for one business to `prod` with a command run from their machine, naming the business by its Google place id. It SHALL write in `prod` exactly the products it read from `dev`, in one transaction, and SHALL check the result against the `dev` fingerprint before committing. It is the only way a catalog reaches `prod`.
+
+#### Scenario: Dry run
+- **WHEN** the command runs with a place id, without the apply option
+- **THEN** it prints the business's name, the number of products of the `dev` catalog, the `dev` fingerprint, and the fingerprint of the current `prod` catalog or that there is none, and writes nothing
+
+#### Scenario: Promoting a catalog
+- **WHEN** the command runs with the apply option, and the person types `prod` when asked
+- **THEN** `prod` gets a published import record with the source kind, menu SHA-256, model, prompt version, currency, and fingerprint of the `dev` import and the id of that import, and its published products become those of `dev`, with new ids
+
+#### Scenario: The result does not match
+- **WHEN** the fingerprint computed from the products written in `prod` differs from the `dev` fingerprint
+- **THEN** the transaction rolls back, `prod` is as it was, and the command exits with a non-zero code
+
+#### Scenario: Already up to date
+- **WHEN** the latest published import of that business in `prod` has the same fingerprint as in `dev`
+- **THEN** the command says so and writes nothing, so running it twice changes nothing
+
+#### Scenario: Nothing to promote
+- **WHEN** the place id matches no active business in `dev` or in `prod`, or the `dev` business has no published catalog
+- **THEN** the command refuses before writing anything, and exits with a non-zero code
+
+#### Scenario: Confirmation not given
+- **WHEN** the person types anything other than `prod`
+- **THEN** the command stops, and `prod` does not change
+
+#### Scenario: Comparing the environments
+- **WHEN** the latest published import of a business has the same fingerprint in `dev` and in `prod`
+- **THEN** both environments publish the same catalog for that business
+
+#### Scenario: What the command prints
+- **WHEN** the command prints anything
+- **THEN** it shows no product name, price, price note, or description, only the business's name, counts, and fingerprints
+
 ### Requirement: Public catalog
-The API SHALL expose `GET /businesses/{id}/catalog`, with no authentication, returning the published products of an active business in file order, with the catalog's currency. Each product SHALL have exactly `id`, `category`, `name`, `variant`, `price`, `priceNote`, and `description`. No draft, price text, or doubt SHALL be returned.
+The API SHALL expose `GET /businesses/{id}/catalog`, with no authentication, returning the published products of an active business in file order, with the catalog's currency. Each product SHALL have exactly `id`, `category`, `name`, `variant`, `price`, `priceNote`, and `description`. No product under review, price text, or doubt SHALL be returned.
 
 #### Scenario: A published catalog
 - **WHEN** a client calls `GET /businesses/{id}/catalog` for an active business with a published catalog
@@ -293,12 +343,14 @@ The business catalog SHALL NOT include the items in the table of the first scena
 | Excluded | Notes |
 |---|---|
 | Showing the catalog on the directory screens, or a catalog editor in admin mode | The routes exist. Screens come in their own change. |
+| Importing or reviewing a catalog in `prod` | Catalogs are reviewed in `dev` and promoted ("Catalog promotion"). |
+| Promoting several businesses at once, or promoting from `prod` to `dev` | One business per run, in one direction. |
 | Reading menu files in AWS: uploads, file storage, queues, or model calls from the API | The extraction runs in `catalog-lab`, outside AWS. |
 | Storing the menu file | Only its SHA-256 and kind are kept. The menu belongs to its owner. |
 | Adding a product through the API | A missing product is added to the file, which is imported again. |
 | Keeping product ids across publishes | Nothing points to a product yet. |
 | Drops, reservations, stock, "Agotado", and changes by prompt | Later steps of the store. |
-| Undoing a publish | The previous file is imported and published again. |
+| Undoing a publish | The previous file is imported, published, and promoted again. |
 | Photos of products | Only the owner's own photos, once file storage exists. |
 | Currencies other than `COP` and `EUR` | |
 
