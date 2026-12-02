@@ -36,7 +36,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - `price >= 0` and `price IS NULL OR price_note IS NULL`;
     - the foreign key to `catalog_imports` without `ON DELETE CASCADE`.
   - Verify: the tests pass.
-- [ ] 1.5 Add `backend/migrations/009_create_products.sql`: one `CREATE TABLE products` with the columns and constraints of design D-4, D-5, D-7, and D-9.
+- [x] 1.5 Add `backend/migrations/009_create_products.sql`: one `CREATE TABLE products` with the columns and constraints of design D-4, D-5, D-7, and D-9.
   - Tests first, in the same test file:
     - one statement;
     - each column with its type and nullability;

@@ -323,6 +323,33 @@ describe('migration files in backend/migrations', () => {
     // Design D-9: deleting an import must never take its products with it silently.
     expect(sql).not.toMatch(/ON DELETE/i);
   });
+
+  // The live catalog the public reads: no review columns (scenario "Review columns stay out of the live catalog").
+  it('009_create_products.sql creates the live catalog (add-catalog-storage design D-4, D-5, D-7, D-9)', () => {
+    const sql = readFileSync(join(directory, '009_create_products.sql'), 'utf8');
+    expect(sql).toMatch(/^CREATE TABLE products \(/m);
+    const body = tableBody(sql);
+    expect(body).toEqual([
+      'id UUID PRIMARY KEY DEFAULT gen_random_uuid()',
+      'business_id UUID NOT NULL REFERENCES businesses (id)',
+      'import_id UUID NOT NULL REFERENCES catalog_imports (id)',
+      'position INTEGER NOT NULL',
+      'category TEXT NULL',
+      'name TEXT NOT NULL',
+      'variant TEXT NULL',
+      'price NUMERIC(12,2) NULL CHECK (price >= 0)',
+      'price_note TEXT NULL',
+      "currency TEXT NOT NULL CHECK (currency IN ('COP', 'EUR'))",
+      'description TEXT NULL',
+      // Scenario "A price and a price note" (design D-5).
+      'CHECK (price IS NULL OR price_note IS NULL)',
+    ]);
+    expect(body.join('\n')).not.toMatch(/\b(price_text|excluded|edited)\b/);
+    // Design D-7: publishing deletes and inserts in one statement, so no unique constraint on the position.
+    expect(sql).not.toMatch(/\bUNIQUE\b/i);
+    // Design D-9: a mistaken delete must never remove a published catalog silently.
+    expect(sql).not.toMatch(/ON DELETE/i);
+  });
 });
 
 describe('dev seed in backend/seeds', () => {
