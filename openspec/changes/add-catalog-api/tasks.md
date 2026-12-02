@@ -1,6 +1,6 @@
 # Tasks: Add the catalog API
 
-These tasks start only after the owner approves the whole change in chat and the approval is recorded in `.openspec.yaml`, and after `add-catalog-storage` is archived.
+These tasks start only after the owner approves the whole change in chat and the approval is recorded in `.openspec.yaml`. `add-catalog-storage`, which they need, was archived on 2026-12-02.
 
 **How to work each task:**
 
@@ -18,6 +18,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Tests first, in `backend/test/domain/catalogItem.test.ts`:
     - texts of 120 and 121 characters after trimming, and descriptions of 500 and 501;
     - a text that is only spaces;
+    - a text with spaces around it is stored trimmed, and a text of 120 accented letters or emoji is valid, since length is counted in Unicode characters;
     - prices `0`, `9999999999.99`, `10000000000`, `-1`, `1.005`, `NaN`, and a string;
     - a product from the file with no price gets its price text as its note, and one with a price gets none;
     - a product with both a price and a price note is invalid.
@@ -25,7 +26,7 @@ These tasks start only after the owner approves the whole change in chat and the
 - [ ] 1.3 Add `backend/src/domain/catalogDoubts.ts`: the doubts of a list of products, whether a draft can be published, and the positions that block it (business-catalog spec, "Price doubts" and "Reading the draft", scenario "Can it be published"; design D-3).
   - Tests first, in `backend/test/domain/catalogDoubts.test.ts`:
     - every rule of the doubts table, and their order;
-    - `half_name` with a priced neighbor in the same category, and none with a neighbor in another category or an excluded neighbor;
+    - `half_name` with a priced neighbor in the same category, and none with a neighbor in another category or an excluded neighbor, even when the product past the excluded one has a price;
     - an edited product has no `mismatch`, `unverified`, or `no_source`;
     - excluded products never block, and a draft with everything excluded cannot be published;
     - the spec's scenarios "A price that matches its text" and "A conversion mistake".
@@ -35,7 +36,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - the spec's scenario "A known catalog", with its exact list and hash;
     - a change in each field, in the order, or in the set of products changes the hash;
     - different ids give the same hash;
-    - a price given as `"2500.00"` and as `"2500.0"` is refused, since only the database's text with two decimals is accepted.
+    - a price given as `"2500.0"` instead of `"2500.00"` is refused, since only the database's text with two decimals is accepted.
   - Verify: the tests pass, and the module uses only `node:crypto`.
 - [ ] 1.5 Add the catalog file check to `backend/src/import/catalogFile.ts`. It returns the draft products in file order, the currency, and the record values, or every problem with the product's position and field, never the value (business-catalog spec, "Catalog file" and "All or nothing for catalogs").
   - Tests first, in `backend/test/import/catalogFile.test.ts`:
@@ -76,7 +77,7 @@ These tasks start only after the owner approves the whole change in chat and the
 ## 3. Commands
 
 - [ ] 3.1 Add `backend/scripts/import-catalog.ts`, for `dev` only (business-catalog spec, "Catalog import command", "All or nothing for catalogs", "One open draft per business", and "Import record for catalogs"; design D-11).
-  - Arguments `dev <business-id> <file> [--apply]`. The dry run prints counts only, and `--apply` writes in one transaction. `prod` is refused before anything is read.
+  - Arguments `dev <business-id> <file> [--apply]`. The dry run prints only the business's name, counts, and whether an open draft would be replaced, and `--apply` writes in one transaction. `prod` is refused before anything is read.
   - Reuse `readStackSettingsWithAwsCli` and `createDataApi`, injected as dependencies like `ImportDependencies`.
   - Tests first, in `backend/test/scripts/importCatalog.test.ts`, with fake dependencies:
     - one test per scenario of "Catalog import command";
@@ -104,10 +105,11 @@ These tasks start only after the owner approves the whole change in chat and the
     - the route, in `backend/test/app.catalog.test.ts` as in `app.openingHours.test.ts`: one test per scenario, a product has exactly seven fields, and the logs hold no request data.
   - Verify: the tests pass, and `sam validate --lint` passes on `infra/template.yaml`.
 - [ ] 4.2 Add `GET /businesses/{id}/catalog/draft` (business-catalog spec, "Admin catalog routes" and "Reading the draft").
-  - The route runs, in order: its log line, the admin key check, and its handler. `EditingOutcome` gains `published` and `conflict`.
+  - The route runs, in order: its log line, the admin key check, and its handler, with no body read. `EditingOutcome` gains `read` (design D-13).
   - Tests first, in `backend/test/app.catalog.test.ts` and the service test:
     - every scenario of "Admin catalog routes";
     - the body of "A draft with a doubt", and `canPublish`;
+    - a successful read is logged with the outcome `read`;
     - the log line holds no key, header, or product value.
   - Verify: the tests pass, and the existing opening hours route tests pass unchanged.
 - [ ] 4.3 Add `PUT /businesses/{id}/catalog/draft/items/{position}` (business-catalog spec, "Saving a draft product"; design D-6).
@@ -117,11 +119,15 @@ These tasks start only after the owner approves the whole change in chat and the
     - a body with an eighth field, or without `excluded`;
     - a body over 4 KB gets `invalid_item`;
     - `not_found` and `no_draft` are told apart;
+    - the order of the checks: an invalid body for an unknown business gets `invalid_item`, and a position outside a business with no draft gets `no_draft`;
     - a draft that is published or replaced between the first read and the save gets `no_draft`, and no product changes.
   - Verify: the tests pass.
 - [ ] 4.4 Add `POST /businesses/{id}/catalog/draft/publish` (business-catalog spec, "Publishing a catalog"; design D-7, D-8).
+  - `EditingOutcome` gains `published` and `conflict` (design D-13).
   - Tests first:
-    - every scenario of the requirement;
+    - every scenario of the requirement, including "Several problems at once";
+    - the order of the checks: a stale revision on a draft with everything excluded also gets `draft_changed`;
+    - a publish is logged with the outcome `published`, and each `409` with `conflict`;
     - `doubtful_prices` lists only products that are not excluded;
     - the doubts and the fingerprint are computed from the draft read at the sent revision;
     - a product with no price is published with its price note;
@@ -136,7 +142,7 @@ These tasks start only after the owner approves the whole change in chat and the
 - [ ] 5.1 Deploy `dev` with `infra/deploy.sh dev`.
   - Verify: `GET /businesses/{id}/catalog` for a seed business answers `{ "currency": null, "products": [] }`, and `GET /businesses` returns the same body as before the deploy.
 - [ ] 5.2 Run the whole `dev` flow with two files kept outside the repository:
-  - a file of 300 invented products with long descriptions (risk R-3);
+  - a file of 300 invented products, with every text at its longest and with accented letters (risk R-3);
   - one real menu's file, written by hand or exported by `catalog-lab` if its exporter exists (risk R-8), with at least one product with no price.
   - For each file:
     - a dry run, then `--apply`, then `--apply` again, which discards the first draft (design D-1);

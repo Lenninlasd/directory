@@ -11,7 +11,7 @@ The import command SHALL accept only a JSON file of the form `{ "model", "prompt
 
 #### Scenario: Fields of the file
 - **WHEN** a catalog file is checked
-- **THEN** it has exactly the fields of this table, and each value follows its rule. A text is trimmed before its length is counted
+- **THEN** it has exactly the fields of this table, and each value follows its rule. A text is trimmed, and the trimmed text is what is checked and stored. Its length is counted in Unicode characters
 
 | Field | Rule |
 |---|---|
@@ -63,7 +63,7 @@ A person SHALL store a catalog file as the draft of one active business of `dev`
 - **THEN** it refuses before reading the file or the database, says that catalogs reach `prod` with the promotion command, and exits with a non-zero code
 
 #### Scenario: Wrong arguments
-- **WHEN** the environment is missing or is not `dev`, the business id or the file path is missing, or the file cannot be read
+- **WHEN** the environment is missing or is neither `dev` nor `prod`, the business id or the file path is missing, or the file cannot be read
 - **THEN** the command prints the usage or the reason, exits with a non-zero code, and reads and writes nothing in any environment
 
 #### Scenario: An unknown or inactive business
@@ -72,7 +72,7 @@ A person SHALL store a catalog file as the draft of one active business of `dev`
 
 #### Scenario: What the command prints
 - **WHEN** the command prints a summary or a list of problems
-- **THEN** it shows no product name, price, price text, price note, or description, only counts, positions, and field names
+- **THEN** it shows no product name, price, price text, price note, or description, only the business's name, counts, positions, field names, and whether an open draft would be replaced
 
 ### Requirement: All or nothing for catalogs
 The import command SHALL check the whole file before it writes anything. If any part breaks a rule, it SHALL refuse the file, list every problem with the product's position and the field, and write nothing. A valid file SHALL be written in one transaction.
@@ -145,7 +145,7 @@ The system SHALL read the amount of a price text in the catalog's currency with 
 - **THEN** no amount is read
 
 ### Requirement: Price doubts
-The system SHALL compute the doubts of each draft product with the rules of the first scenario, every time the draft is read, from the stored values. Doubts in a file SHALL never be used. A product the admin has saved SHALL have no `mismatch`, `unverified`, or `no_source`, since the admin typed its price.
+The system SHALL compute the doubts of each draft product with the rules of the first scenario, every time the draft is read, from the stored values, and from the file for the import command's summary. Doubts in a file SHALL never be used. A product the admin has saved SHALL have no `mismatch`, `unverified`, or `no_source`, since the admin typed its price.
 
 #### Scenario: Doubts and their rules
 - **WHEN** the doubts of a product are computed
@@ -153,7 +153,7 @@ The system SHALL compute the doubts of each draft product with the rules of the 
 
 | Doubt | Rule |
 |---|---|
-| `half_name` | No price, no price text, and no description, and the product just before or after it in the same category has a price: it is likely half of a name written in two lines. A product with this doubt has no other |
+| `half_name` | No price, no price text, and no description, and the product just before or after it in the same category has a price: it is likely half of a name written in two lines. An excluded product next to it counts as no neighbor, and the search does not go past it. A product with this doubt has no other |
 | `missing_price` | No price |
 | `no_source` | A price with no price text |
 | `unverified` | A price whose price text gives no amount under "Reading a price text" |
@@ -237,6 +237,10 @@ The routes `GET /businesses/{id}/catalog/draft`, `PUT /businesses/{id}/catalog/d
 - **WHEN** the draft is published or replaced after the request arrives and before the product is saved
 - **THEN** the response is `404` with `{ "error": "no_draft" }`, and no product under review changes
 
+#### Scenario: Order of the checks when saving
+- **WHEN** a request to save a product breaks more than one rule
+- **THEN** after the admin key, the response is the first that fails of: the body (`invalid_item`), the business (`not_found`), the open draft (`no_draft`), and the position (`not_found`)
+
 ### Requirement: Content fingerprint
 The fingerprint of a published catalog SHALL be the SHA-256, as 64 lowercase hexadecimal characters, of the UTF-8 bytes of a JSON list with no spaces. The list SHALL have one list per product, ordered by position, holding position, category, name, variant, price, price note, currency, and description, in that order. A price SHALL be text with two decimals. Ids SHALL never be part of it.
 
@@ -274,6 +278,14 @@ The fingerprint of a published catalog SHALL be the SHA-256, as 64 lowercase hex
 #### Scenario: The draft changed after it was reviewed
 - **WHEN** `revision` differs from the draft's current revision, for example because a product was saved in another tab
 - **THEN** the response is `409` with `{ "error": "draft_changed" }`, and nothing changes
+
+#### Scenario: Order of the checks when publishing
+- **WHEN** a request to publish breaks more than one rule
+- **THEN** after the admin key, the response is the first that fails of: the body (`invalid_request`), the business (`not_found`), the open draft (`no_draft`), the revision (`draft_changed`), an empty draft (`empty_draft`), and doubtful prices (`doubtful_prices`)
+
+#### Scenario: Several problems at once
+- **WHEN** `revision` differs from the draft's current revision, and a product that is not excluded also has `mismatch`
+- **THEN** the response is `409` with `{ "error": "draft_changed" }`, since the doubts of a revision the admin did not review are not useful, and nothing changes
 
 #### Scenario: A missing or invalid revision
 - **WHEN** the body has no `revision`, or it is not a whole number

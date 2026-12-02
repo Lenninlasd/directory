@@ -56,7 +56,7 @@ Settled in chat on 2026-12-01, and revised on 2026-12-02. Decisions A, B, D, F, 
 
 ## Dependencies
 
-- **`add-catalog-storage` is merged and archived first.** Its tables and its "Catalog storage" requirement are what this change writes to and refers to.
+- **`add-catalog-storage` was merged and archived on 2026-12-02** (pull request #19). Its tables and its "Catalog storage" requirement are what this change writes to and refers to.
 - **`catalog-lab` exports the catalog file.** It is a separate project outside the SDD workflow, and it needs a small export script that writes the format of "Catalog file" from a run's `results.jsonl`, like its `scripts/export_front.py`. Until that script exists, the command is tested with invented files and checked in `dev` with a file written by hand (task 5.2).
 - **Promotion needs `prod`.** Until `finish-mvp-rollout` creates it, the promotion command is covered by tests only. Its first real run is listed under "Workflow follow-up" in tasks.md.
 

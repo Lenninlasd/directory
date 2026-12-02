@@ -41,7 +41,7 @@ Catalogs SHALL reach the tables of "Catalog storage" in `dev` only with the impo
 - **THEN** its catalog file is imported into `dev`, reviewed and published there through the admin routes, and then promoted to `prod`, never by hand in the database and never with a committed data migration
 
 #### Scenario: The same catalog in both environments
-- **WHEN** a catalog has been promoted
+- **WHEN** a catalog has been promoted, and `dev` has not published that business's catalog again since
 - **THEN** the latest published import of that business has the same content fingerprint in `dev` and in `prod`
 
 #### Scenario: Files in the repository
