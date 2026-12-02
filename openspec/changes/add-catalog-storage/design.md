@@ -63,3 +63,26 @@
 3. `prod` receives the migrations with its first deploy, from `finish-mvp-rollout`, or with the next deploy.
 
 **Rollback:** nothing uses the tables, so a previous backend version keeps working. Dropping them would take a new migration, written only if the catalog is abandoned.
+
+## Checked in dev
+
+On 2026-12-02, task 2.1, from commit `827438c`:
+
+- `infra/deploy.sh dev` found no stack changes and applied `006` to `009`, and `schema_migrations` lists the four files.
+- Each check ran in its own Data API transaction, which was always rolled back, with invented values for a seed business:
+  - Two controls were accepted: a valid import with a staging row, and a valid import with a product.
+  - Each of these was refused, by the expected constraint:
+
+    | Check | Constraint |
+    |---|---|
+    | a second draft for the same business | `catalog_imports_one_open_draft` |
+    | a published import without `content_sha256` | `catalog_imports_check` |
+    | a negative price in staging | `catalog_import_items_price_check` |
+    | a price with a price note in staging | `catalog_import_items_check` |
+    | two staging rows with one position | `catalog_import_items_import_id_position_key` |
+    | a negative price in `products` | `products_price_check` |
+    | a price with a price note in `products` | `products_check` |
+    | the currency `USD` in `products` | `products_currency_check` |
+
+- A `NUMERIC(12,2)` value reads back through the Data API as text with two decimals, both as the column and as `price::text`: `2500` as `"2500.00"` and `9.5` as `"9.50"`. `1.005` is stored as `"1.01"`, which confirms the rounding found in task 1.1.
+- The three tables are empty afterwards, and `GET /businesses` returns the same body, byte for byte, as before the deploy.

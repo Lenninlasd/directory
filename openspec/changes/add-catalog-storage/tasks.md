@@ -47,7 +47,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 2. Check in dev
 
-- [ ] 2.1 Deploy `dev` with `infra/deploy.sh dev`, then check the rules in the database with the AWS CLI (`aws rds-data execute-statement`), using invented values for a seed business. Remove what the check writes.
+- [x] 2.1 Deploy `dev` with `infra/deploy.sh dev`, then check the rules in the database with the AWS CLI (`aws rds-data execute-statement`), using invented values for a seed business. Remove what the check writes.
   - The checks. Each of these is refused:
     - a second draft for the same business;
     - a published import without `content_sha256`;
