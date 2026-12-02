@@ -2,6 +2,15 @@ import type { Execute } from '../db/dataApi.ts';
 import type { DraftItem, SavedProductFields } from '../domain/catalogItem.ts';
 import type { CatalogCurrency } from '../domain/catalogPrice.ts';
 import type { SourceKind } from '../import/catalogFile.ts';
+import {
+  readBoolean,
+  readCurrency,
+  readInteger,
+  readNullableString,
+  readPrice,
+  readString,
+  unexpected,
+} from './catalogRecords.ts';
 
 /**
  * SQL of the business catalog (business-catalog spec; add-catalog-api design D-1, D-6, D-7, and D-12).
@@ -166,59 +175,6 @@ LEFT JOIN products AS product ON product.business_id = business.id
 WHERE business.id = CAST(:businessId AS uuid) AND business.is_active = true
 ORDER BY product.position
 `;
-
-/** How PostgreSQL prints a non-negative `NUMERIC(12,2)`. */
-const DATABASE_PRICE_TEXT = /^(?:0|[1-9]\d*)\.\d{2}$/;
-
-// The error names the column, never the value: a value belongs to a menu.
-function unexpected(column: string): Error {
-  return new Error(`Unexpected value for column ${column} in a catalog record`);
-}
-
-function readString(record: Record<string, unknown>, column: string): string {
-  const value = record[column];
-  if (typeof value !== 'string') {
-    throw unexpected(column);
-  }
-  return value;
-}
-
-function readNullableString(record: Record<string, unknown>, column: string): string | null {
-  return record[column] === null ? null : readString(record, column);
-}
-
-function readInteger(record: Record<string, unknown>, column: string): number {
-  const value = record[column];
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    throw unexpected(column);
-  }
-  return value;
-}
-
-function readBoolean(record: Record<string, unknown>, column: string): boolean {
-  const value = record[column];
-  if (typeof value !== 'boolean') {
-    throw unexpected(column);
-  }
-  return value;
-}
-
-function readCurrency(record: Record<string, unknown>, column: string): CatalogCurrency {
-  const value = record[column];
-  if (value !== 'COP' && value !== 'EUR') {
-    throw unexpected(column);
-  }
-  return value;
-}
-
-/** A price as the database's text, such as "2500.00", and as a number for responses (design D-12). */
-function readPrice(record: Record<string, unknown>, column: string): { text: string | null; amount: number | null } {
-  const text = readNullableString(record, column);
-  if (text !== null && !DATABASE_PRICE_TEXT.test(text)) {
-    throw unexpected(column);
-  }
-  return { text, amount: text === null ? null : Number(text) };
-}
 
 export interface DraftSummary {
   importId: string;

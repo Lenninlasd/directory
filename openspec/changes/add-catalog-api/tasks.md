@@ -76,7 +76,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 3. Commands
 
-- [ ] 3.1 Add `backend/scripts/import-catalog.ts`, for `dev` only (business-catalog spec, "Catalog import command", "All or nothing for catalogs", "One open draft per business", and "Import record for catalogs"; design D-11).
+- [x] 3.1 Add `backend/scripts/import-catalog.ts`, for `dev` only (business-catalog spec, "Catalog import command", "All or nothing for catalogs", "One open draft per business", and "Import record for catalogs"; design D-11).
   - Arguments `dev <business-id> <file> [--apply]`. The dry run prints only the business's name, counts, and whether an open draft would be replaced, and `--apply` writes in one transaction. `prod` is refused before anything is read.
   - Reuse `readStackSettingsWithAwsCli` and `createDataApi`, injected as dependencies like `ImportDependencies`.
   - Tests first, in `backend/test/scripts/importCatalog.test.ts`, with fake dependencies:
@@ -85,7 +85,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - a database failure rolls back and exits non-zero;
     - the output never holds a product name, price, price text, price note, or description of the invented file.
   - Verify: the tests pass, and the command prints its usage when run with no arguments.
-- [ ] 3.2 Add `backend/scripts/promote-catalog.ts` (business-catalog spec, "Catalog promotion"; design D-9, D-10).
+- [x] 3.2 Add `backend/scripts/promote-catalog.ts` (business-catalog spec, "Catalog promotion"; design D-9, D-10).
   - Arguments `<google-place-id> [--apply]`. It reads both stacks, compares fingerprints, asks for `prod` to be typed, writes in one `prod` transaction, reads the products back, and recomputes the fingerprint.
   - Reuse the confirmation prompt of `import-businesses.ts`, with fake `dev` and `prod` databases in the tests.
   - Tests first, in `backend/test/scripts/promoteCatalog.test.ts`:

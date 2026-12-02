@@ -196,6 +196,76 @@ Fix them in the pipeline and run it again.
 
 **Errors.** If the `dev` cluster is paused, the first read fails with `DatabaseResumingException`. Nothing is written before the transaction begins, so run the command again after about 30 seconds. If a write fails, the transaction rolls back and the command prints `The import failed and was rolled back. Nothing was written.` with the error name only, since a database message can quote a private value.
 
+### Import, publish, and promote a catalog (add-catalog-api)
+
+Loads one menu's catalog, read by `catalog-lab`, as products of one business (business-catalog spec). A catalog is imported and reviewed in `dev` only, and reaches `prod` only by promotion, so `prod` publishes exactly what was reviewed. The catalog file never enters this repository: never copy it here, and never paste a product, price, or menu of a real business into an issue, a pull request, or this README. The commands print the business's name, counts, positions, field names, and fingerprints only.
+
+The example below uses an invented business with the id `0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10` and the place id `EXAMPLE_PLACE_ID_1`. Use the business's `id` from `GET /businesses`, and its place id from the pipeline's file.
+
+**1. Dry run in `dev`.** It checks the whole file, reads the business in `dev`, and prints the summary. It writes nothing. `import-catalog` accepts `dev` only, and refuses `prod` before it reads anything:
+
+```
+node backend/scripts/import-catalog.ts dev 0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10 <path-to>/menu.json
+```
+
+```
+Business: Panadería Ejemplo
+Products: 42
+Doubts: half_name 1, missing_price 3, no_source 0, unverified 1, mismatch 2, unlikely 2
+Products that block publishing: 3 (positions 7, 15, 30)
+Open draft: none
+Dry run: nothing was written. Run again with --apply to open this draft.
+```
+
+A refused file lists every problem with the product's position, from 0, and the field, never the value, and writes nothing:
+
+```
+Product at position 7, price: must be null or a number from 0 to 9999999999.99 with at most two decimals
+Refused: 1 problem. Nothing was written.
+```
+
+**2. Apply in `dev`.** The same command with `--apply` discards the business's open draft, if there is one, and opens a new one in one transaction. It prints the same summary and `Applied to dev: a draft with 42 products is open for review.` The published catalog does not change until the draft is published.
+
+**3. Review and publish in `dev`.** The admin routes take the `dev` admin key (see "Secret parameters"):
+
+```
+curl -s "$API_URL/businesses/$BUSINESS_ID/catalog/draft" -H "Authorization: Bearer $ADMIN_KEY"
+```
+
+Each product of the draft shows its price text from the menu next to its price, and its doubts. Compare the doubtful ones with the menu, and save each correction with its position. A saved product loses `mismatch`, `unverified`, and `no_source`. Use `"excluded": true` to leave a product out of the catalog:
+
+```
+curl -s -X PUT "$API_URL/businesses/$BUSINESS_ID/catalog/draft/items/7" -H "Authorization: Bearer $ADMIN_KEY" \
+  -H "content-type: application/json" \
+  -d '{"category":"Bebidas","name":"Limonada","variant":null,"price":8000,"priceNote":null,"description":null,"excluded":false}'
+```
+
+When the draft's `canPublish` is `true`, publish it with the `revision` you reviewed. If the draft changed since, the answer is `409 {"error":"draft_changed"}`: read it again first.
+
+```
+curl -s -X POST "$API_URL/businesses/$BUSINESS_ID/catalog/draft/publish" -H "Authorization: Bearer $ADMIN_KEY" \
+  -H "content-type: application/json" -d '{"revision":4}'
+```
+
+**4. Promote to `prod`.** `promote-catalog` names the business by its place id, since its `id` differs in each environment. The dry run prints both fingerprints and writes nothing:
+
+```
+node backend/scripts/promote-catalog.ts EXAMPLE_PLACE_ID_1           # dry run, asks nothing
+node backend/scripts/promote-catalog.ts EXAMPLE_PLACE_ID_1 --apply   # asks you to type prod
+```
+
+```
+Business: Panadería Ejemplo
+Products in dev: 41
+dev fingerprint:  <64 hexadecimal characters>
+prod fingerprint: none
+Dry run: nothing was written. Run again with --apply to promote this catalog to prod.
+```
+
+With `--apply` and `prod` typed, it writes the `dev` products in one `prod` transaction, reads them back, and commits only when their fingerprint is the `dev` one. It then prints `Promoted to prod: 41 products, fingerprint <hash>.` Otherwise it prints `The promotion was rolled back: ...` and `prod` stays as it was. When both fingerprints are already equal, it prints `prod is up to date: it publishes the same catalog as dev. Nothing was written.` Any answer other than `prod` prints `Stopped. prod was not changed.`
+
+**Errors.** As with the business import, a paused `dev` cluster fails the first read with `DatabaseResumingException`, and a failed write rolls back and prints the error name only, since a database message can quote a menu value.
+
 ## Rollback (002-T9, spec AC-6.3)
 
 A rollback puts the previous version back. It never undoes a migration.
