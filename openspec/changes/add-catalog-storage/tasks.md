@@ -17,7 +17,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - `NUMERIC(12,2)`.
   - Record the sections and the date in design.md, "Documentation checked".
   - Verify: design.md names each section checked, and nothing contradicts decisions D-3 to D-8.
-- [ ] 1.2 Add `backend/migrations/006_create_catalog_imports.sql`: one `CREATE TABLE catalog_imports` with the columns and constraints of design D-4, D-8, D-9, and D-10 ("Catalog storage", first scenario).
+- [x] 1.2 Add `backend/migrations/006_create_catalog_imports.sql`: one `CREATE TABLE catalog_imports` with the columns and constraints of design D-4, D-8, D-9, and D-10 ("Catalog storage", first scenario).
   - Tests first, in `backend/test/migrations/runMigrations.test.ts`:
     - the file holds one statement;
     - each column with its type and nullability, including `content_sha256` and `promoted_from`;

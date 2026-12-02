@@ -247,6 +247,42 @@ describe('migration files in backend/migrations', () => {
     const textColumns = columns.filter((column) => / TEXT /.test(column));
     expect(textColumns).toEqual([expect.stringContaining("CHECK (file_sha256 ~ '^[0-9a-f]{64}$')")]);
   });
+
+  /** The lines of a `CREATE TABLE` body: one per column or table constraint, without the trailing comma. */
+  function tableBody(sql: string): string[] {
+    const lines = sql.split('\n');
+    return lines
+      .slice(lines.findIndex((line) => line.startsWith('CREATE TABLE')) + 1)
+      .filter((line) => /^\s+\w/.test(line))
+      .map((line) => line.trim().replace(/,$/, ''));
+  }
+
+  // add-catalog-storage, infrastructure spec "Catalog storage": the record of each imported or promoted menu.
+  it('006_create_catalog_imports.sql creates the catalog import record (add-catalog-storage design D-4, D-8 to D-10)', () => {
+    const sql = readFileSync(join(directory, '006_create_catalog_imports.sql'), 'utf8');
+    expect(sql).toMatch(/^CREATE TABLE catalog_imports \(/m);
+    expect(tableBody(sql)).toEqual([
+      'id UUID PRIMARY KEY DEFAULT gen_random_uuid()',
+      'business_id UUID NOT NULL REFERENCES businesses (id)',
+      "status TEXT NOT NULL CHECK (status IN ('draft', 'published', 'discarded'))",
+      "source_kind TEXT NOT NULL CHECK (source_kind IN ('pdf', 'image', 'text'))",
+      "source_sha256 TEXT NOT NULL CHECK (source_sha256 ~ '^[0-9a-f]{64}$')",
+      'model TEXT NOT NULL',
+      'prompt_version TEXT NOT NULL',
+      "currency TEXT NOT NULL CHECK (currency IN ('COP', 'EUR'))",
+      'revision INTEGER NOT NULL DEFAULT 0',
+      "content_sha256 TEXT NULL CHECK (content_sha256 ~ '^[0-9a-f]{64}$')",
+      'promoted_from UUID NULL',
+      'imported_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP',
+      'published_at TIMESTAMPTZ NULL',
+      // Scenario "A published import without its fingerprint".
+      "CHECK (status <> 'published' OR content_sha256 IS NOT NULL)",
+    ]);
+    // Design D-9: a mistaken delete must never remove a catalog silently.
+    expect(sql).not.toMatch(/ON DELETE/i);
+    // Scenario "No menu file", and the products under review live in their own table (design D-1).
+    expect(sql).not.toMatch(/\b(items|file|menu)\b\s+(TEXT|BYTEA|JSONB?)\b/i);
+  });
 });
 
 describe('dev seed in backend/seeds', () => {
