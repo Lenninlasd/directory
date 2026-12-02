@@ -17,7 +17,10 @@
   - RDS Data API, "Limitations": a response is at most 1 MiB, and one row of a result at most 64 KB. With one row per product, no row comes near the row limit. `ExecuteStatement`: `sql` is at most 65,536 characters.
   - RDS Data API, `ResultSetOptions`: `decimalReturnType` defaults to `STRING`, so a `numeric(12,2)` value comes back as text with two decimals, such as `"2500.00"`.
   - PostgreSQL 17 manual, section 7.8.4: the data-modifying statements of one `WITH` run on the same snapshot, in an order that is not defined, and see each other's results only through `RETURNING`. Aurora PostgreSQL 17.11 is compatible with PostgreSQL 17.11.
-  - Still to check (task 2.1): `jsonb_to_recordset` and `INSERT … SELECT … RETURNING` in the PostgreSQL 17 manual.
+- **Documentation checked on 2026-12-02, task 2.1** (PostgreSQL 17 manual):
+  - Section 9.16, `jsonb_to_recordset ( jsonb ) → setof record` "expands the top-level JSON array of objects to a set of rows", whose structure the query defines with an `AS` clause. Keys are matched to column names, other keys are ignored, a missing key gives `NULL`, and "a JSON null value is converted to an SQL null in all cases". Any other value goes through the column type's input conversion, so a JSON number such as `9.5` becomes `numeric` `9.50`.
+    - The manual does not say whether the rows keep the order of the array, nor whether keys are matched case-sensitively. So each product carries its `position` in the JSON, and the keys are written exactly as the column names, in lowercase.
+  - `INSERT` (SQL Commands): the rows may come from "a query (`SELECT` statement)", and `RETURNING` returns values "based on each row actually inserted". Section 7.8.4: an `INSERT … RETURNING` may be a sub-statement of `WITH`, "`RETURNING` data is the only way to communicate changes between different `WITH` sub-statements", and a data-modifying sub-statement that nothing reads "will be executed nonetheless". This last point is why D-6 and D-7 make each part read the `RETURNING` of the import's update.
 
 ## Goals / Non-Goals
 

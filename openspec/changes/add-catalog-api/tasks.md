@@ -48,7 +48,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 2. Repository
 
-- [ ] 2.1 Add the draft queries to `backend/src/repositories/catalogRepository.ts` (design D-1, D-6).
+- [x] 2.1 Add the draft queries to `backend/src/repositories/catalogRepository.ts` (design D-1, D-6).
   - Check `jsonb_to_recordset` and `INSERT … SELECT … RETURNING` against the PostgreSQL 17 manual first, and record it in design.md, "Documentation checked".
   - The queries:
     - open a draft, given an `Execute` inside a transaction, as two statements in this order: discard the open draft, then insert the import record and its products in one `WITH` statement (design D-1);
@@ -64,7 +64,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - saving keeps `price_text`, sets `edited`, and adds 1 to `revision` in the same statement, and the product's update reads the `RETURNING` of the import's update;
     - saving tells whether a product was saved, so the service can answer `no_draft`.
   - Verify: the tests pass.
-- [ ] 2.2 Add the publish statement and the public read to the same repository (design D-7, D-12).
+- [x] 2.2 Add the publish statement and the public read to the same repository (design D-7, D-12).
   - Publish is one statement with a `WITH` clause, matching the draft on business, status, and revision, storing `content_sha256`, and copying the staging rows that are not excluded. The deletion and the insertion read the `RETURNING` of the import's update. It returns how many products were published, or no row when the revision did not match.
   - The public read is one statement that tells "no active business" from "active with no catalog", with products ordered by `position`.
   - Tests first, in the same test file:
