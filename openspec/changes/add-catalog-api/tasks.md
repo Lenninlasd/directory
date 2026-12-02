@@ -11,7 +11,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 1. Catalog rules (domain)
 
-- [ ] 1.1 Port the price reading of `catalog-lab/src/catalog_lab/prices.py` to `backend/src/domain/catalogPrice.ts`: read a price text in `COP` or `EUR`, and tell whether a price is unlikely (business-catalog spec, "Reading a price text"; design D-4).
+- [x] 1.1 Port the price reading of `catalog-lab/src/catalog_lab/prices.py` to `backend/src/domain/catalogPrice.ts`: read a price text in `COP` or `EUR`, and tell whether a price is unlikely (business-catalog spec, "Reading a price text"; design D-4).
   - Tests first, in `backend/test/domain/catalogPrice.test.ts`: every row of the spec's tables, and every case of `catalog-lab/tests/test_prices.py`, each named with its PRICE id (risk R-2).
   - Verify: the tests pass, and the module imports nothing from Express, Lambda, or the database.
 - [ ] 1.2 Add the draft product and its field rules to `backend/src/domain/catalogItem.ts`, shared by the file and the product route (business-catalog spec, "Catalog file" and "Price note"; design D-2, D-5).
