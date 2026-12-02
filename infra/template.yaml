@@ -238,6 +238,32 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /businesses/{id}/opening-hours
             Method: PUT
+        # The business catalog routes (business-catalog spec). The public one needs no key; Express checks the
+        # admin key on the other three, which are deployed to prod too, where no draft exists (add-catalog-api D-13).
+        ReadPublicCatalog:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /businesses/{id}/catalog
+            Method: GET
+        ReadCatalogDraft:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /businesses/{id}/catalog/draft
+            Method: GET
+        SaveCatalogDraftItem:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /businesses/{id}/catalog/draft/items/{position}
+            Method: PUT
+        PublishCatalogDraft:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /businesses/{id}/catalog/draft/publish
+            Method: POST
     # backend/Makefile bundles with esbuild through pnpm (plan section 7). Needs build_in_source (samconfig.toml).
     Metadata:
       BuildMethod: makefile

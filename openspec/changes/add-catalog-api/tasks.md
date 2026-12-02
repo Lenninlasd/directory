@@ -98,13 +98,13 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 4. API
 
-- [ ] 4.1 Add `GET /businesses/{id}/catalog` (business-catalog spec, "Public catalog"; design D-13).
+- [x] 4.1 Add `GET /businesses/{id}/catalog` (business-catalog spec, "Public catalog"; design D-13).
   - Add `backend/src/services/catalogService.ts` and `backend/src/http/catalogHandlers.ts`, the route in `app.ts`, the wiring in `handlers/lambda.ts`, and the `HttpApi` event in `infra/template.yaml`.
   - Tests first:
     - the service, in `backend/test/services/catalogService.test.ts`: a malformed id never reaches the repository;
     - the route, in `backend/test/app.catalog.test.ts` as in `app.openingHours.test.ts`: one test per scenario, a product has exactly seven fields, and the logs hold no request data.
   - Verify: the tests pass, and `sam validate --lint` passes on `infra/template.yaml`.
-- [ ] 4.2 Add `GET /businesses/{id}/catalog/draft` (business-catalog spec, "Admin catalog routes" and "Reading the draft").
+- [x] 4.2 Add `GET /businesses/{id}/catalog/draft` (business-catalog spec, "Admin catalog routes" and "Reading the draft").
   - The route runs, in order: its log line, the admin key check, and its handler, with no body read. `EditingOutcome` gains `read` (design D-13).
   - Tests first, in `backend/test/app.catalog.test.ts` and the service test:
     - every scenario of "Admin catalog routes";
@@ -112,7 +112,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - a successful read is logged with the outcome `read`;
     - the log line holds no key, header, or product value.
   - Verify: the tests pass, and the existing opening hours route tests pass unchanged.
-- [ ] 4.3 Add `PUT /businesses/{id}/catalog/draft/items/{position}` (business-catalog spec, "Saving a draft product"; design D-6).
+- [x] 4.3 Add `PUT /businesses/{id}/catalog/draft/items/{position}` (business-catalog spec, "Saving a draft product"; design D-6).
   - Tests first:
     - every scenario of the requirement, including "Writing a price note";
     - positions `-1`, `1.5`, `abc`, and the number of products;
@@ -122,7 +122,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - the order of the checks: an invalid body for an unknown business gets `invalid_item`, and a position outside a business with no draft gets `no_draft`;
     - a draft that is published or replaced between the first read and the save gets `no_draft`, and no product changes.
   - Verify: the tests pass.
-- [ ] 4.4 Add `POST /businesses/{id}/catalog/draft/publish` (business-catalog spec, "Publishing a catalog"; design D-7, D-8).
+- [x] 4.4 Add `POST /businesses/{id}/catalog/draft/publish` (business-catalog spec, "Publishing a catalog"; design D-7, D-8).
   - `EditingOutcome` gains `published` and `conflict` (design D-13).
   - Tests first:
     - every scenario of the requirement, including "Several problems at once";

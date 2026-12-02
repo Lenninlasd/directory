@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { RDSDataClient } from '@aws-sdk/client-rds-data';
 import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import serverless from 'serverless-http';
-import { createApp, type EditingDependencies } from '../app.ts';
+import { createApp, type CatalogRouteDependencies, type EditingDependencies } from '../app.ts';
 import { createDataApi, readDataApiConfig, requireVariable, type Execute } from '../db/dataApi.ts';
 import type { CallModel } from '../interpretation/openingHoursInterpretation.ts';
 import {
@@ -10,21 +10,38 @@ import {
   findActiveBusinessRows,
   updateActiveBusinessOpeningHours,
 } from '../repositories/businessRepository.ts';
+import {
+  findCatalogBusiness,
+  findDraft,
+  findPublicCatalog,
+  publishDraft,
+  saveDraftItem,
+} from '../repositories/catalogRepository.ts';
 import { listActiveBusinesses, type FindActiveBusinessRows } from '../services/businessService.ts';
+import {
+  publishCatalogDraft,
+  readCatalogDraft,
+  readPublicCatalog,
+  saveCatalogDraftItem,
+  type CatalogDependencies,
+} from '../services/catalogService.ts';
 import { interpretBusinessOpeningHours, saveBusinessOpeningHours } from '../services/openingHoursService.ts';
 
 export interface HandlerDependencies {
   findRows: FindActiveBusinessRows;
   logError: (error: unknown) => void;
   editing: EditingDependencies;
+  /** The business catalog routes (business-catalog spec). The exported `handler` always passes them. */
+  catalog?: CatalogRouteDependencies;
 }
 
 /** Lambda entry for API Gateway HTTP API events. It contains no business rules. */
-export function createHandler({ findRows, logError, editing }: HandlerDependencies) {
+export function createHandler({ findRows, logError, editing, catalog }: HandlerDependencies) {
   const app = createApp({
     listBusinesses: () => listActiveBusinesses(findRows),
     logError,
     editing,
+    ...(catalog === undefined ? {} : { catalog }),
   });
   return serverless(app);
 }
@@ -80,6 +97,15 @@ function createCallModel(apiKey: string): CallModel {
   return (params) => client.messages.create(params);
 }
 
+/** The catalog repository through the Data API. Each call is one statement, so the role needs no transaction. */
+const catalogRepository: CatalogDependencies = {
+  findPublicCatalog: (businessId) => findPublicCatalog(executeThroughDataApi, businessId),
+  findCatalogBusiness: (businessId) => findCatalogBusiness(executeThroughDataApi, businessId),
+  findDraft: (businessId) => findDraft(executeThroughDataApi, businessId),
+  saveDraftItem: (businessId, position, fields) => saveDraftItem(executeThroughDataApi, businessId, position, fields),
+  publishDraft: (publication) => publishDraft(executeThroughDataApi, publication),
+};
+
 export const handler = createHandler({
   findRows: findRowsThroughDataApi,
   // Each failure with its cause, for CloudWatch. It never receives headers, keys, or request text.
@@ -99,5 +125,11 @@ export const handler = createHandler({
       }),
     // One JSON line per editing request, for CloudWatch Logs Insights (design D-12).
     logRequest: (entry) => console.log(JSON.stringify(entry)),
+  },
+  catalog: {
+    readPublicCatalog: (input) => readPublicCatalog(input, catalogRepository),
+    readCatalogDraft: (input) => readCatalogDraft(input, catalogRepository),
+    saveCatalogDraftItem: (input) => saveCatalogDraftItem(input, catalogRepository),
+    publishCatalogDraft: (input) => publishCatalogDraft(input, catalogRepository),
   },
 });
