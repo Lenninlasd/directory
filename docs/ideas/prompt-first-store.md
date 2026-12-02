@@ -146,6 +146,57 @@ The owner runs the store from WhatsApp, and customers pay online. Each needs its
 
 - **Exit test:** decided with the numbers of step 6, not before.
 
+## The catalog path
+
+Added on 2026-12-02, after discussing `add-catalog-api` with the owner. Nothing here is approved.
+
+`add-catalog-storage` and `add-catalog-api` start the catalog before drops, with menus read by `catalog-lab`. This section says how the catalog grows from importing a whole menu to changes asked in a prompt or a file, in three phases.
+
+**One pipeline for every input.** A file, a pasted text, and a prompt all end in the same place: a list of operations on the current catalog, never a new catalog written from scratch.
+
+```
+input (file, text, or prompt)
+  ─► [AI] proposes operations: add_product, update_product, set_price, remove_product
+  ─► [code] checks prices and fields, computes the before and after
+  ─► the owner confirms
+  ─► every operation is applied, or none
+```
+
+A new business is the case where every operation is `add_product`. An updated menu mixes additions, changes, and removals. A prompt usually holds one or two operations. This is principle 2, and it is how opening hours editing already works.
+
+### Phase 1: replace the whole catalog (`add-catalog-api`)
+
+- **Input:** a file exported by `catalog-lab`, imported into `dev` from the developer's machine, reviewed and published through the admin routes, then promoted to `prod`.
+- **Changes:** importing a new full file replaces the catalog, with new product ids (Owner decision D of that change).
+- **Not covered:** prompts, files with only some products, and uploads from the web.
+- **Why first:** it is already designed, and the changes owners ask for on real catalogs show what phase 2 needs.
+- **Exit test:** a real menu is published in `dev` and promoted to `prod`, with the same content fingerprint in both.
+
+### Phase 2: changes by prompt or text (`edit-catalog-with-prompts`)
+
+- **Input:** a Spanish request, such as "sube los brownies a 8.000 y quita el jugo de mora", or a pasted text with new products.
+- The model receives the request and the current catalog, and returns operations. Code checks each price with the rules of phase 1 and shows the before and after.
+- It fits in the current Lambda: text only, like opening hours (2 to 6 seconds measured).
+- Two technical changes come with it:
+  - **Stable product ids.** Publishing applies only the differences instead of replacing everything. Drops and reservations need the same ids.
+  - **Transactions in the Lambda** (`rds-data:BeginTransaction`, `CommitTransaction`, and `RollbackTransaction`). Several operations applied together are simpler in a transaction than in one statement, and reservations need it anyway (principle 4). It changes "Least privilege and secrets" of the infrastructure spec.
+- The staging table of phase 1 stays: the proposed catalog is a draft, and publishing compares it with the live one.
+- **Exit test:** as in step 5, 95% of real requests need no second attempt, and no change touches a product nobody mentioned.
+
+### Phase 3: files from the web (`import-catalog-from-files`, step 7)
+
+- **Input:** a PDF or photos uploaded by the owner.
+- The extraction runs in an asynchronous job, since reading a file can take longer than the Lambda's 10 seconds. It needs file storage, which needs approval.
+- The result is compared with the current catalog and becomes the same list of operations as phase 2. Only the input is new.
+- **Exit test:** the one of step 7.
+
+| | Phase 1 | Phase 2 | Phase 3 |
+|---|---|---|---|
+| Input | A `catalog-lab` file | A prompt or a text | A PDF or photos from the web |
+| Changes | Replace everything | Add, change, remove | Add, change, remove |
+| Product ids | New on each publish | Stable | Stable |
+| Where the model runs | The developer's machine | The Lambda | An asynchronous job |
+
 ## How to know it worked
 
 | Measure | Goal |

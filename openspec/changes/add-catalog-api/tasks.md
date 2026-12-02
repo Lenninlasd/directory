@@ -50,22 +50,25 @@ These tasks start only after the owner approves the whole change in chat and the
 - [ ] 2.1 Add the draft queries to `backend/src/repositories/catalogRepository.ts` (design D-1, D-6).
   - Check `jsonb_to_recordset` and `INSERT … SELECT … RETURNING` against the PostgreSQL 17 manual first, and record it in design.md, "Documentation checked".
   - The queries:
-    - open a draft: discard the open one, insert the import record, and insert its products in one statement, given an `Execute` inside a transaction;
+    - open a draft, given an `Execute` inside a transaction, as two statements in this order: discard the open draft, then insert the import record and its products in one `WITH` statement (design D-1);
     - read the active business with its draft's revision and number of products;
     - read the draft's products, ordered by position;
-    - save one product and add 1 to the revision, in one statement.
+    - save one product and add 1 to the revision, in one statement where the product's update reads the `RETURNING` of the revision's update (design D-6).
   - Every value is a named string parameter, cast in SQL, and every id comes from the caller, never from the body.
   - Tests first, in `backend/test/repositories/catalogRepository.test.ts`, with a fake `Execute` as in `businessRepository.test.ts`:
     - the SQL and parameters of each query;
     - records turned into products, with `price` kept as text for the fingerprint and turned into a number for responses (design D-12);
     - a record with an unexpected value throws;
-    - saving keeps `price_text`, sets `edited`, and adds 1 to `revision` in the same statement.
+    - opening a draft sends the discard first, as its own statement, then the insert;
+    - saving keeps `price_text`, sets `edited`, and adds 1 to `revision` in the same statement, and the product's update reads the `RETURNING` of the import's update;
+    - saving tells whether a product was saved, so the service can answer `no_draft`.
   - Verify: the tests pass.
 - [ ] 2.2 Add the publish statement and the public read to the same repository (design D-7, D-12).
-  - Publish is one statement with a `WITH` clause, matching the draft on business, status, and revision, storing `content_sha256`, and copying the staging rows that are not excluded. It returns how many products were published, or no row when the revision did not match.
+  - Publish is one statement with a `WITH` clause, matching the draft on business, status, and revision, storing `content_sha256`, and copying the staging rows that are not excluded. The deletion and the insertion read the `RETURNING` of the import's update. It returns how many products were published, or no row when the revision did not match.
   - The public read is one statement that tells "no active business" from "active with no catalog", with products ordered by `position`.
   - Tests first, in the same test file:
     - the publish statement is a single `WITH` statement with the revision and fingerprint parameters, and an empty result means `draft_changed`;
+    - the deletion and the insertion read the `RETURNING` of the import's update, so a revision that does not match touches no product;
     - prices come back as numbers in the public read;
     - the public read selects `price_note`, and never touches `catalog_import_items` or any private column of `businesses`.
   - Verify: the tests pass.
@@ -113,7 +116,8 @@ These tasks start only after the owner approves the whole change in chat and the
     - positions `-1`, `1.5`, `abc`, and the number of products;
     - a body with an eighth field, or without `excluded`;
     - a body over 4 KB gets `invalid_item`;
-    - `not_found` and `no_draft` are told apart.
+    - `not_found` and `no_draft` are told apart;
+    - a draft that is published or replaced between the first read and the save gets `no_draft`, and no product changes.
   - Verify: the tests pass.
 - [ ] 4.4 Add `POST /businesses/{id}/catalog/draft/publish` (business-catalog spec, "Publishing a catalog"; design D-7, D-8).
   - Tests first:
@@ -135,10 +139,10 @@ These tasks start only after the owner approves the whole change in chat and the
   - a file of 300 invented products with long descriptions (risk R-3);
   - one real menu's file, written by hand or exported by `catalog-lab` if its exporter exists (risk R-8), with at least one product with no price.
   - For each file:
-    - a dry run, then `--apply`;
+    - a dry run, then `--apply`, then `--apply` again, which discards the first draft (design D-1);
     - read the draft;
     - save a product with a corrected price, write a price note, and exclude a product;
-    - publish with a stale revision (`draft_changed`), then with the current one;
+    - publish with a stale revision (`draft_changed`) and check that `GET /businesses/{id}/catalog` did not change (design D-7), then publish with the current one;
     - read `GET /businesses/{id}/catalog`;
     - check that the stored `content_sha256` equals the fingerprint recomputed from the business's rows of `products`, read with the Data API. The public response has no positions, so it cannot be used (design D-8).
   - Verify: each response matches the spec. Record in design.md the date, the counts, and the largest import's size, with no product values. If the 300-product import fails, follow risk R-3 before going on.

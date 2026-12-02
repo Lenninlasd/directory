@@ -233,6 +233,10 @@ The routes `GET /businesses/{id}/catalog/draft`, `PUT /businesses/{id}/catalog/d
 - **WHEN** the same product is saved twice with the same values
 - **THEN** both responses are `200` with the same product, and the revision is 2 higher than before
 
+#### Scenario: The draft closes while saving
+- **WHEN** the draft is published or replaced after the request arrives and before the product is saved
+- **THEN** the response is `404` with `{ "error": "no_draft" }`, and no product under review changes
+
 ### Requirement: Content fingerprint
 The fingerprint of a published catalog SHALL be the SHA-256, as 64 lowercase hexadecimal characters, of the UTF-8 bytes of a JSON list with no spaces. The list SHALL have one list per product, ordered by position, holding position, category, name, variant, price, price note, currency, and description, in that order. A price SHALL be text with two decimals. Ids SHALL never be part of it.
 
