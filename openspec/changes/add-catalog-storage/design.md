@@ -1,5 +1,7 @@
 # Design: Add catalog storage
 
+> **Status: approved by the owner in chat on 2026-12-02**, together with `proposal.md`, the spec delta, and `tasks.md`.
+
 ## Context
 
 - **Motivation and owner decisions:** see proposal.md. The rules are in the "Catalog storage" delta. How the tables are written and read is the design of `add-catalog-api`.

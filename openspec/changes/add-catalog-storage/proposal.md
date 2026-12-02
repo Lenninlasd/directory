@@ -1,5 +1,7 @@
 # Proposal: Add catalog storage
 
+> **Status: approved by the owner in chat on 2026-12-02**, together with the spec delta, `design.md`, and `tasks.md`.
+
 ## Why
 
 The store of `docs/ideas/prompt-first-store.md` needs products and prices in the database before anything else: drops, reservations, and changes by prompt all act on a product. Today `catalog-lab` turns real menus into products, but its answers only reach the playground mock-up. This change adds only the tables that will hold them, so the data model is reviewed and deployed on its own. The commands and routes that use the tables come in `add-catalog-api`, which depends on this change (Owner decision F).
