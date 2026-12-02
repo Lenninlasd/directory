@@ -247,6 +247,109 @@ describe('migration files in backend/migrations', () => {
     const textColumns = columns.filter((column) => / TEXT /.test(column));
     expect(textColumns).toEqual([expect.stringContaining("CHECK (file_sha256 ~ '^[0-9a-f]{64}$')")]);
   });
+
+  /** The lines of a `CREATE TABLE` body: one per column or table constraint, without the trailing comma. */
+  function tableBody(sql: string): string[] {
+    const lines = sql.split('\n');
+    return lines
+      .slice(lines.findIndex((line) => line.startsWith('CREATE TABLE')) + 1)
+      .filter((line) => /^\s+\w/.test(line))
+      .map((line) => line.trim().replace(/,$/, ''));
+  }
+
+  // add-catalog-storage, infrastructure spec "Catalog storage": the record of each imported or promoted menu.
+  it('006_create_catalog_imports.sql creates the catalog import record (add-catalog-storage design D-4, D-8 to D-10)', () => {
+    const sql = readFileSync(join(directory, '006_create_catalog_imports.sql'), 'utf8');
+    expect(sql).toMatch(/^CREATE TABLE catalog_imports \(/m);
+    expect(tableBody(sql)).toEqual([
+      'id UUID PRIMARY KEY DEFAULT gen_random_uuid()',
+      'business_id UUID NOT NULL REFERENCES businesses (id)',
+      "status TEXT NOT NULL CHECK (status IN ('draft', 'published', 'discarded'))",
+      "source_kind TEXT NOT NULL CHECK (source_kind IN ('pdf', 'image', 'text'))",
+      "source_sha256 TEXT NOT NULL CHECK (source_sha256 ~ '^[0-9a-f]{64}$')",
+      'model TEXT NOT NULL',
+      'prompt_version TEXT NOT NULL',
+      "currency TEXT NOT NULL CHECK (currency IN ('COP', 'EUR'))",
+      'revision INTEGER NOT NULL DEFAULT 0',
+      "content_sha256 TEXT NULL CHECK (content_sha256 ~ '^[0-9a-f]{64}$')",
+      'promoted_from UUID NULL',
+      'imported_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP',
+      'published_at TIMESTAMPTZ NULL',
+      // Scenario "A published import without its fingerprint".
+      "CHECK (status <> 'published' OR content_sha256 IS NOT NULL)",
+    ]);
+    // Design D-9: a mistaken delete must never remove a catalog silently.
+    expect(sql).not.toMatch(/ON DELETE/i);
+    // Scenario "No menu file", and the products under review live in their own table (design D-1).
+    expect(sql).not.toMatch(/\b(items|file|menu)\b\s+(TEXT|BYTEA|JSONB?)\b/i);
+  });
+
+  // Scenario "One open draft per business": the database refuses a second draft, whatever the code does.
+  it('007_create_catalog_imports_open_draft_index.sql allows one open draft per business (add-catalog-storage design D-3)', () => {
+    const sql = readFileSync(join(directory, '007_create_catalog_imports_open_draft_index.sql'), 'utf8');
+    const statement = sql
+      .split('\n')
+      .filter((line) => !line.startsWith('--'))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    expect(statement).toBe(
+      "CREATE UNIQUE INDEX catalog_imports_one_open_draft ON catalog_imports (business_id) WHERE status = 'draft';",
+    );
+  });
+
+  // The staging table: the products under review, with the review columns that never reach `products`.
+  it('008_create_catalog_import_items.sql creates the staging table (add-catalog-storage design D-4 to D-6, D-9)', () => {
+    const sql = readFileSync(join(directory, '008_create_catalog_import_items.sql'), 'utf8');
+    expect(sql).toMatch(/^CREATE TABLE catalog_import_items \(/m);
+    expect(tableBody(sql)).toEqual([
+      'id UUID PRIMARY KEY DEFAULT gen_random_uuid()',
+      'import_id UUID NOT NULL REFERENCES catalog_imports (id)',
+      'position INTEGER NOT NULL CHECK (position >= 0)',
+      'category TEXT NULL',
+      'name TEXT NOT NULL',
+      'variant TEXT NULL',
+      'price_text TEXT NULL',
+      'price NUMERIC(12,2) NULL CHECK (price >= 0)',
+      'price_note TEXT NULL',
+      'description TEXT NULL',
+      'excluded BOOLEAN NOT NULL DEFAULT false',
+      'edited BOOLEAN NOT NULL DEFAULT false',
+      // One product per position in an import (design D-6).
+      'UNIQUE (import_id, position)',
+      // Scenario "A price and a price note" (design D-5).
+      'CHECK (price IS NULL OR price_note IS NULL)',
+    ]);
+    // Design D-9: deleting an import must never take its products with it silently.
+    expect(sql).not.toMatch(/ON DELETE/i);
+  });
+
+  // The live catalog the public reads: no review columns (scenario "Review columns stay out of the live catalog").
+  it('009_create_products.sql creates the live catalog (add-catalog-storage design D-4, D-5, D-7, D-9)', () => {
+    const sql = readFileSync(join(directory, '009_create_products.sql'), 'utf8');
+    expect(sql).toMatch(/^CREATE TABLE products \(/m);
+    const body = tableBody(sql);
+    expect(body).toEqual([
+      'id UUID PRIMARY KEY DEFAULT gen_random_uuid()',
+      'business_id UUID NOT NULL REFERENCES businesses (id)',
+      'import_id UUID NOT NULL REFERENCES catalog_imports (id)',
+      'position INTEGER NOT NULL',
+      'category TEXT NULL',
+      'name TEXT NOT NULL',
+      'variant TEXT NULL',
+      'price NUMERIC(12,2) NULL CHECK (price >= 0)',
+      'price_note TEXT NULL',
+      "currency TEXT NOT NULL CHECK (currency IN ('COP', 'EUR'))",
+      'description TEXT NULL',
+      // Scenario "A price and a price note" (design D-5).
+      'CHECK (price IS NULL OR price_note IS NULL)',
+    ]);
+    expect(body.join('\n')).not.toMatch(/\b(price_text|excluded|edited)\b/);
+    // Design D-7: publishing deletes and inserts in one statement, so no unique constraint on the position.
+    expect(sql).not.toMatch(/\bUNIQUE\b/i);
+    // Design D-9: a mistaken delete must never remove a published catalog silently.
+    expect(sql).not.toMatch(/ON DELETE/i);
+  });
 });
 
 describe('dev seed in backend/seeds', () => {
