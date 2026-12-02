@@ -172,19 +172,23 @@ A documented command sequence SHALL deploy the backend, run migrations, build th
 - **THEN** the deployment documentation explains how to return to the previous backend and frontend version
 
 ### Requirement: Business data loading
-Business rows of every environment SHALL be added or changed only through versioned SQL data migrations in `backend/migrations/`, reviewed in a pull request and applied by the migration mechanism, like schema changes. The one exception is opening hours, which may also be changed through the editing routes of the business-editing spec.
+Business rows of every environment SHALL be added, changed, or deactivated only with the import command of the business-import spec, run by a person from their machine, and reviewed in `dev` before `prod`. No business values SHALL be committed to the repository. The one exception is opening hours, which may also be changed through the editing routes of the business-editing spec.
 
 #### Scenario: Adding or changing a business (002 AC-7.1)
 - **WHEN** a business has to be added, changed, or deactivated
-- **THEN** it is done with a data migration reviewed in a pull request, never by hand in the database
+- **THEN** it is changed in the pipeline's handoff file and loaded with the import command, never by hand in the database and never with a committed data migration
 
 #### Scenario: Changing opening hours
 - **WHEN** a business's opening hours change
-- **THEN** they may be changed with a data migration or through the editing routes in admin mode, and in both cases they follow "Opening hours for writing"
+- **THEN** they may be changed through the editing routes in admin mode, following "Opening hours for writing", or arrive with the next import, as defined in "Opening hours edited in admin mode" of the business-import spec
 
 #### Scenario: Only public business data (002 AC-7.2)
-- **WHEN** a data migration is written
-- **THEN** it contains only public business contact information, and no visitor data
+- **WHEN** a file is committed to the repository
+- **THEN** the only business data it holds is invented and public in form, for tests and the `dev` seed: never a value of a real business, never a private field value, and no visitor data
+
+#### Scenario: Review before prod
+- **WHEN** businesses are loaded into `prod`
+- **THEN** they come from the file last imported into `dev`, as defined in "Review in dev before prod" of the business-import spec
 
 #### Scenario: The `dev` seed (002 AC-7.3)
 - **WHEN** the migration script runs in `prod`
@@ -227,3 +231,44 @@ The infrastructure SHALL NOT include the items in the table of the first scenari
 #### Scenario: A change proposes an excluded item
 - **WHEN** a change adds an item from the table
 - **THEN** the same change removes its row from the table and specifies the new behavior as requirements
+
+### Requirement: Catalog storage
+The database of each environment SHALL store catalog imports, the products under review, and the published products in separate tables, with the rules of the first scenario enforced by the database itself. No code path can store a negative price, another currency, a second open draft, a published import without its fingerprint, or the menu file.
+
+#### Scenario: Tables and rules
+- **WHEN** the database of an environment is inspected
+- **THEN** it has the tables of this table, each with its rules
+
+| Table | Holds | Rules |
+|---|---|---|
+| `catalog_imports` | One row per imported or promoted menu: the business, status, the menu's kind and SHA-256, model, prompt version, currency, revision, the SHA-256 of the published content, the import it was promoted from, and the times it was imported and published | Belongs to an existing business. Status is `draft`, `published`, or `discarded`. Kind is `pdf`, `image`, or `text`. Both SHA-256 values are 64 lowercase hexadecimal characters. Currency is `COP` or `EUR`. The revision starts at 0. A published import has its content SHA-256 |
+| `catalog_import_items` | One row per product under review: the import, position, category, name, variant, price text, price, price note, description, and whether it is excluded or was saved by the admin | Belongs to an existing import. One product per position in an import. Price is empty or from 0 with two decimals. A product with a price has no price note |
+| `products` | One row per published product: the business, the import it came from, position, category, name, variant, price, price note, currency, and description | Belongs to an existing business and import. Price is empty or from 0 with two decimals. Currency is `COP` or `EUR`. A product with a price has no price note |
+
+#### Scenario: One open draft per business
+- **WHEN** a business already has a catalog import with status `draft`, and another one with status `draft` is written for it
+- **THEN** the database refuses the second one
+
+#### Scenario: A negative price or another currency
+- **WHEN** a product under review or a published product has a negative price, or a published product has a currency other than `COP` or `EUR`
+- **THEN** the database refuses it
+
+#### Scenario: A price and a price note
+- **WHEN** a product under review or a published product has both a price and a price note
+- **THEN** the database refuses it
+
+#### Scenario: A published import without its fingerprint
+- **WHEN** a catalog import is marked as published without a content SHA-256
+- **THEN** the database refuses it
+
+#### Scenario: Review columns stay out of the live catalog
+- **WHEN** the columns of `products` are inspected
+- **THEN** it has no price text, excluded flag, or saved-by-admin flag, since those belong only to the products under review
+
+#### Scenario: No menu file
+- **WHEN** the columns of the three tables are inspected
+- **THEN** none holds the menu file or its contents, only its kind and SHA-256
+
+#### Scenario: The deployed backend
+- **WHEN** the migrations run right after a stack update, as in "Database migrations"
+- **THEN** the previous and the new backend work as before, since neither reads nor writes the new tables
