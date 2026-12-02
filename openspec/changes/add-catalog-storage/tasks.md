@@ -25,7 +25,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - the foreign key to `businesses` without `ON DELETE CASCADE`;
     - no column for the menu file and no `items` column.
   - Verify: the tests pass.
-- [ ] 1.3 Add `backend/migrations/007_create_catalog_imports_open_draft_index.sql`: the partial unique index of design D-3 ("Catalog storage", scenario "One open draft per business").
+- [x] 1.3 Add `backend/migrations/007_create_catalog_imports_open_draft_index.sql`: the partial unique index of design D-3 ("Catalog storage", scenario "One open draft per business").
   - Tests first, in the same test file: one statement, `UNIQUE`, on `business_id`, with `WHERE status = 'draft'`.
   - Verify: the tests pass.
 - [ ] 1.4 Add `backend/migrations/008_create_catalog_import_items.sql`: one `CREATE TABLE catalog_import_items` with the columns and constraints of design D-4, D-5, D-6, and D-9.

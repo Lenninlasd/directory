@@ -283,6 +283,20 @@ describe('migration files in backend/migrations', () => {
     // Scenario "No menu file", and the products under review live in their own table (design D-1).
     expect(sql).not.toMatch(/\b(items|file|menu)\b\s+(TEXT|BYTEA|JSONB?)\b/i);
   });
+
+  // Scenario "One open draft per business": the database refuses a second draft, whatever the code does.
+  it('007_create_catalog_imports_open_draft_index.sql allows one open draft per business (add-catalog-storage design D-3)', () => {
+    const sql = readFileSync(join(directory, '007_create_catalog_imports_open_draft_index.sql'), 'utf8');
+    const statement = sql
+      .split('\n')
+      .filter((line) => !line.startsWith('--'))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    expect(statement).toBe(
+      "CREATE UNIQUE INDEX catalog_imports_one_open_draft ON catalog_imports (business_id) WHERE status = 'draft';",
+    );
+  });
 });
 
 describe('dev seed in backend/seeds', () => {
