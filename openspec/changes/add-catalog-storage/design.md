@@ -12,7 +12,14 @@
   - RDS Data API, "Limitations": one row of a result is at most 64 KB, and a response at most 1 MiB. With one row per product, no row comes near that limit.
   - RDS Data API, `ResultSetOptions`: `decimalReturnType` defaults to `STRING`, so a `numeric` value comes back as text, as AWS recommends for money.
   - PostgreSQL 17 manual, section 7.8.4: the data-modifying statements of one `WITH` run on the same snapshot, in an order that is not defined. This matters for D-7.
-  - Still to check while writing the migrations (task 1.1): `CREATE UNIQUE INDEX … WHERE`, a table-level `UNIQUE` on two columns, a `CHECK` that spans two columns, and `NUMERIC(12,2)`, in the PostgreSQL 17 manual.
+- **Documentation checked on 2026-12-02, task 1.1** (PostgreSQL 17 manual). The engine is `aurora-postgresql` `17.11` (`infra/template.yaml`). "Amazon Aurora PostgreSQL updates" lists it as compatible with PostgreSQL 17.11, as checked for `import-businesses` on 2026-11-22, and no limitation was found on these constructs.
+  - `CREATE INDEX` (SQL Commands): the synopsis ends with `[ WHERE predicate ]`, "the constraint expression for a partial index", and the page names the use of `WHERE` with `UNIQUE` "to enforce uniqueness over a subset of a table". This supports D-3.
+  - Section 5.5.1, "Check Constraints": "A check constraint can also refer to several columns", written as a table constraint. This supports the two-column checks of D-5 and D-8.
+  - Section 5.5.3, "Unique Constraints": a unique constraint on a group of columns is a table constraint with the columns separated by commas. Two `NULL`s are not equal by default, which does not matter here because `import_id` and `position` are `NOT NULL` (D-6).
+  - Section 8.1.2, "Arbitrary Precision Numbers":
+    - A value with more fractional digits than the declared scale is **rounded**, not refused: `1.005` is stored as `1.01`. A value with more than 12 − 2 = 10 digits left of the point raises an error.
+    - So the database keeps every price to two decimals, but it cannot refuse a third one. `add-catalog-api` must refuse it in code before writing, as its field rules already require.
+    - A column with a declared scale "will coerce input values to that scale". The page does not state how such a value is printed. That a `NUMERIC(12,2)` value reads back as text with two decimals, such as `2500.00`, which `add-catalog-api`'s fingerprint relies on, is to be observed in `dev` in task 2.1.
 
 ## Goals / Non-Goals
 

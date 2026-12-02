@@ -10,7 +10,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 1. Migrations
 
-- [ ] 1.1 Check the constructs the migrations use against the PostgreSQL 17 manual, and confirm Aurora PostgreSQL 17.11 compatibility:
+- [x] 1.1 Check the constructs the migrations use against the PostgreSQL 17 manual, and confirm Aurora PostgreSQL 17.11 compatibility:
   - `CREATE UNIQUE INDEX … WHERE`;
   - a table-level `UNIQUE` on two columns;
   - a `CHECK` that spans two columns;
