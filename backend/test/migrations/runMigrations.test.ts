@@ -297,6 +297,32 @@ describe('migration files in backend/migrations', () => {
       "CREATE UNIQUE INDEX catalog_imports_one_open_draft ON catalog_imports (business_id) WHERE status = 'draft';",
     );
   });
+
+  // The staging table: the products under review, with the review columns that never reach `products`.
+  it('008_create_catalog_import_items.sql creates the staging table (add-catalog-storage design D-4 to D-6, D-9)', () => {
+    const sql = readFileSync(join(directory, '008_create_catalog_import_items.sql'), 'utf8');
+    expect(sql).toMatch(/^CREATE TABLE catalog_import_items \(/m);
+    expect(tableBody(sql)).toEqual([
+      'id UUID PRIMARY KEY DEFAULT gen_random_uuid()',
+      'import_id UUID NOT NULL REFERENCES catalog_imports (id)',
+      'position INTEGER NOT NULL CHECK (position >= 0)',
+      'category TEXT NULL',
+      'name TEXT NOT NULL',
+      'variant TEXT NULL',
+      'price_text TEXT NULL',
+      'price NUMERIC(12,2) NULL CHECK (price >= 0)',
+      'price_note TEXT NULL',
+      'description TEXT NULL',
+      'excluded BOOLEAN NOT NULL DEFAULT false',
+      'edited BOOLEAN NOT NULL DEFAULT false',
+      // One product per position in an import (design D-6).
+      'UNIQUE (import_id, position)',
+      // Scenario "A price and a price note" (design D-5).
+      'CHECK (price IS NULL OR price_note IS NULL)',
+    ]);
+    // Design D-9: deleting an import must never take its products with it silently.
+    expect(sql).not.toMatch(/ON DELETE/i);
+  });
 });
 
 describe('dev seed in backend/seeds', () => {
