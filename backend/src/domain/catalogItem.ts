@@ -26,6 +26,15 @@ export interface DraftProduct {
   description: string | null;
 }
 
+/** A product under review with its position in the file and its review flags, as `catalog_import_items` holds it. */
+export interface DraftItem extends DraftProduct {
+  position: number;
+  /** Left out of publishing by the admin. */
+  excluded: boolean;
+  /** Saved by the admin, who typed its price. */
+  edited: boolean;
+}
+
 /** What the admin may change in a product under review: everything but the price text, which is kept. */
 export type SavedProductFields = Omit<DraftProduct, 'priceText'>;
 

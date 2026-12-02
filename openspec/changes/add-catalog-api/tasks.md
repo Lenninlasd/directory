@@ -23,7 +23,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - a product from the file with no price gets its price text as its note, and one with a price gets none;
     - a product with both a price and a price note is invalid.
   - Verify: the tests pass.
-- [ ] 1.3 Add `backend/src/domain/catalogDoubts.ts`: the doubts of a list of products, whether a draft can be published, and the positions that block it (business-catalog spec, "Price doubts" and "Reading the draft", scenario "Can it be published"; design D-3).
+- [x] 1.3 Add `backend/src/domain/catalogDoubts.ts`: the doubts of a list of products, whether a draft can be published, and the positions that block it (business-catalog spec, "Price doubts" and "Reading the draft", scenario "Can it be published"; design D-3).
   - Tests first, in `backend/test/domain/catalogDoubts.test.ts`:
     - every rule of the doubts table, and their order;
     - `half_name` with a priced neighbor in the same category, and none with a neighbor in another category or an excluded neighbor, even when the product past the excluded one has a price;
