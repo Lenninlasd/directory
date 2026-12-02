@@ -140,7 +140,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - save a product with a corrected price, write a price note, and exclude a product;
     - publish with a stale revision (`draft_changed`), then with the current one;
     - read `GET /businesses/{id}/catalog`;
-    - check that the stored `content_sha256` equals the fingerprint computed from the public response.
+    - check that the stored `content_sha256` equals the fingerprint recomputed from the business's rows of `products`, read with the Data API. The public response has no positions, so it cannot be used (design D-8).
   - Verify: each response matches the spec. Record in design.md the date, the counts, and the largest import's size, with no product values. If the 300-product import fails, follow risk R-3 before going on.
   - Also run `promote-catalog` as a dry run if `prod` exists, and record the two fingerprints it prints.
 
