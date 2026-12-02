@@ -31,7 +31,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - excluded products never block, and a draft with everything excluded cannot be published;
     - the spec's scenarios "A price that matches its text" and "A conversion mistake".
   - Verify: the tests pass.
-- [ ] 1.4 Add `backend/src/domain/catalogFingerprint.ts`: the content fingerprint of a list of published products (business-catalog spec, "Content fingerprint"; design D-8).
+- [x] 1.4 Add `backend/src/domain/catalogFingerprint.ts`: the content fingerprint of a list of published products (business-catalog spec, "Content fingerprint"; design D-8).
   - Tests first, in `backend/test/domain/catalogFingerprint.test.ts`:
     - the spec's scenario "A known catalog", with its exact list and hash;
     - a change in each field, in the order, or in the set of products changes the hash;
