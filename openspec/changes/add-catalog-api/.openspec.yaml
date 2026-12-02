@@ -1,2 +1,5 @@
 schema: spec-driven
 created: 2026-12-01
+# Owner decisions A to H were settled in chat on 2026-12-01 and 2026-12-02 (proposal, "Owner decisions").
+# Revised on 2026-12-02 after a coherence review: statement order, check order, trimmed texts, and log outcomes.
+x-approved: "2026-12-02, by the project owner in chat"
