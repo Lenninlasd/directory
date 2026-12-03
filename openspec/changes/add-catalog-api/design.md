@@ -73,3 +73,33 @@
 4. Once `prod` exists: deploy it, and promote one catalog (Workflow follow-up in tasks.md).
 
 **Rollback:** deploying the previous backend version removes the routes. The tables and their data stay, as `add-catalog-storage` left them.
+
+## Check in dev (task 5.2)
+
+**Invented file, 2026-12-03** (risk R-3). The file held 300 invented products in 10 categories, in `COP`. Every category name, name, variant, and price text had 120 characters, and every description 500, full of accented letters. One product was the exception, with no texts, so it had the doubt `half_name`. The file was 320,854 bytes. It was imported into the seed business `00000000-0000-4000-8000-000000000001`.
+
+| Step | Result |
+|---|---|
+| Dry run | 300 products, 3 that block publishing (positions 7, 15, 30), nothing written |
+| `--apply`, then `--apply` again | Both passed, in about 3 s each. The first draft became `discarded`, and one open draft with 300 products remained (D-1) |
+| Read the draft | `200`, 356,303 bytes, `revision` 0, `canPublish` false. So R-3 did not happen: neither the import nor the read needed to be split |
+| Save three products: a corrected price, a price note, an exclusion | Each `200`, the revision rose to 1, 2, and 3, and `canPublish` became true after the third |
+| Publish with revision 2 | `409 draft_changed`, and `GET /businesses/{id}/catalog` was byte-identical before and after (D-7) |
+| Publish with revision 3 | `200`, 299 products, the response equal to `GET /businesses/{id}/catalog`, without the excluded product, and the products with no price kept their notes |
+| Fingerprint | The stored `content_sha256` equals the fingerprint recomputed from the business's 299 rows of `products`, read with the Data API (D-8) |
+| Promotion dry run | Not run: `alameda-prod` does not exist yet (R-7), and seed businesses have no place id (D-10) |
+
+**Real menu, 2026-12-03** (risk R-8). The file was written by hand, kept outside the repository, and held one real business's menu: 132 products, in `COP`, 44,768 bytes. It had no product with no price, so it was imported from a private copy where one product had its price removed and the price text `Precio del día`. Every other price text matched its price, so the dry run found no other doubt.
+
+| Step | Result |
+|---|---|
+| Dry run | 132 products, 1 `missing_price`, nothing that blocks publishing |
+| `--apply`, then `--apply` again | The first draft became `discarded`, and one open draft remained (D-1) |
+| Read the draft | `200`, 44,718 bytes, `revision` 0, `canPublish` true |
+| Save three products | A product saved with its own price, since no price needed correcting; the product with no price given the note `Según temporada`; one product excluded. Each `200`, and the revision rose to 3 |
+| Publish with revision 2 | `409 draft_changed`, and the public catalog was byte-identical before and after (D-7) |
+| Publish with revision 3 | `200`, 131 products in file order, the response equal to `GET /businesses/{id}/catalog`, without the excluded product. The product with no price was published with a `null` price and its note |
+| Fingerprint | The stored `content_sha256` equals the fingerprint recomputed from the business's 131 rows of `products` (D-8) |
+| Promotion dry run | Not run: `alameda-prod` does not exist yet (R-7) |
+
+The largest import was the invented one, 320,854 bytes, and the largest response its draft, 356,303 bytes.
