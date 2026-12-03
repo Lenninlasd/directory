@@ -139,7 +139,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 5. Check in dev
 
-- [ ] 5.1 Deploy `dev` with `infra/deploy.sh dev`.
+- [x] 5.1 Deploy `dev` with `infra/deploy.sh dev`.
   - Verify: `GET /businesses/{id}/catalog` for a seed business answers `{ "currency": null, "products": [] }`, and `GET /businesses` returns the same body as before the deploy.
 - [ ] 5.2 Run the whole `dev` flow with two files kept outside the repository:
   - a file of 300 invented products, with every text at its longest and with accented letters (risk R-3);
