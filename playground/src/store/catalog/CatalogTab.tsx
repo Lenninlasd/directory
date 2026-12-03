@@ -146,9 +146,9 @@ function PublicCatalog({ menu, catalog }: { menu: MenuImport; catalog: Catalog }
 
       <div className={`mx-auto max-w-2xl px-5 md:max-w-6xl ${columns}`}>
         {hasNav && (
-          <aside aria-label="Categorías" className="sticky top-[8.75rem] hidden self-start md:block">
+          <aside aria-label="Categorías" className="sticky top-[7.75rem] hidden self-start md:block">
             <p className={`${eyebrow} mb-4 text-roast`}>Categorías</p>
-            <ul className="max-h-[calc(100dvh-12rem)] overflow-y-auto border-l border-hairline">
+            <ul className="max-h-[calc(100dvh-11rem)] overflow-y-auto border-l border-hairline">
               {sections.map(([section], index) => (
                 <li key={section}>
                   <button
@@ -231,7 +231,7 @@ function PublicCatalog({ menu, catalog }: { menu: MenuImport; catalog: Catalog }
 
         <aside
           aria-label="Tu pedido"
-          className="sticky top-[8.75rem] hidden max-h-[calc(100dvh-10.75rem)] self-start overflow-hidden rounded-2xl border border-hairline bg-paper shadow-[0_24px_48px_-28px_rgb(42_31_27/0.35)] lg:flex lg:flex-col"
+          className="sticky top-[7.75rem] hidden max-h-[calc(100dvh-9rem)] self-start overflow-hidden rounded-2xl border border-hairline bg-paper shadow-[0_24px_48px_-28px_rgb(42_31_27/0.35)] lg:flex lg:flex-col"
         >
           {cart()}
         </aside>

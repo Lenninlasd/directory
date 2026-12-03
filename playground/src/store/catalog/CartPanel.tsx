@@ -64,7 +64,7 @@ export function CartPanel({ businessName, currency, lines, onChange, onRemove, o
 
   return (
     <div className="flex max-h-full min-h-0 flex-col font-text text-espresso">
-      <header className="flex items-center gap-3 px-6 pt-6 pb-4">
+      <header className="flex min-h-16 items-center gap-3 px-6 pt-3 pb-2">
         <h2 className="font-display text-2xl font-normal tracking-tight">Tu pedido</h2>
         {summary.count > 0 && (
           <span
@@ -74,15 +74,25 @@ export function CartPanel({ businessName, currency, lines, onChange, onRemove, o
             {summary.count}
           </span>
         )}
-        {onClose !== undefined && (
-          <button
-            onClick={onClose}
-            aria-label="Cerrar pedido"
-            className="-mr-2 ml-auto grid size-11 place-items-center rounded-full hover:bg-espresso/5"
-          >
-            <CloseIcon className="size-5" />
-          </button>
-        )}
+        <div className="-mr-2 ml-auto flex items-center">
+          {lines.length > 0 && (
+            <button
+              onClick={onClear}
+              className="min-h-11 px-2 text-sm text-roast underline decoration-espresso/30 underline-offset-4 hover:text-espresso hover:decoration-espresso"
+            >
+              Vaciar
+            </button>
+          )}
+          {onClose !== undefined && (
+            <button
+              onClick={onClose}
+              aria-label="Cerrar pedido"
+              className="grid size-11 place-items-center rounded-full hover:bg-espresso/5"
+            >
+              <CloseIcon className="size-5" />
+            </button>
+          )}
+        </div>
       </header>
 
       {lines.length === 0 ? (
@@ -96,26 +106,27 @@ export function CartPanel({ businessName, currency, lines, onChange, onRemove, o
             {lines.map(({ product, units }) => {
               const title = productTitle(product);
               return (
-                <li key={product.id} className="py-4">
+                <li key={product.id} className="py-3">
                   <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-display text-[1.05rem] leading-snug break-words">{title}</p>
-                      <p className="mt-0.5 text-xs text-roast tabular-nums">
-                        {product.price === null ? 'Precio a consultar' : `${formatPrice(product.price, currency)} c/u`}
-                      </p>
-                    </div>
+                    <p className="min-w-0 flex-1 font-display text-[1.05rem] leading-snug break-words">{title}</p>
+                    {/* Negative margins: the 36-44px target does not make the row taller than the name. */}
                     <button
                       onClick={() => onRemove(product.id)}
                       aria-label={`Eliminar ${title} del pedido`}
-                      className="-mt-2 -mr-3 grid size-11 shrink-0 place-items-center rounded-full text-roast transition-colors hover:bg-terracotta/10 hover:text-terracotta"
+                      className="-my-1.5 -mr-2 grid size-9 shrink-0 place-items-center rounded-full text-roast transition-colors hover:bg-terracotta/10 hover:text-terracotta pointer-coarse:-my-2.5 pointer-coarse:size-11"
                     >
                       <TrashIcon className="size-[1.125rem]" />
                     </button>
                   </div>
-                  <div className="mt-3 flex items-center justify-between gap-3">
-                    <Stepper label={title} units={units} onChange={(by) => onChange(product.id, by)} />
-                    <p className="font-semibold tabular-nums">
-                      {product.price === null ? '—' : formatPrice(units * product.price, currency)}
+                  <div className="mt-2 flex items-center justify-between gap-3">
+                    <Stepper compact label={title} units={units} onChange={(by) => onChange(product.id, by)} />
+                    <p className="text-right leading-tight tabular-nums">
+                      <span className="block font-semibold">
+                        {product.price === null ? 'A consultar' : formatPrice(units * product.price, currency)}
+                      </span>
+                      {product.price !== null && units > 1 && (
+                        <span className="block text-xs text-roast">{formatPrice(product.price, currency)} c/u</span>
+                      )}
                     </p>
                   </div>
                 </li>
@@ -123,10 +134,10 @@ export function CartPanel({ businessName, currency, lines, onChange, onRemove, o
             })}
           </ul>
 
-          <footer className="space-y-4 px-6 pt-5 pb-6">
+          <footer className="space-y-3 px-6 pt-4 pb-5">
             <div className="flex items-end justify-between gap-3">
               <span className="pb-1 text-xs font-semibold tracking-[0.18em] text-roast uppercase">Total</span>
-              <span className="text-right font-display text-3xl tracking-tight tabular-nums">
+              <span className="text-right font-display text-[1.75rem] leading-tight tracking-tight tabular-nums">
                 <TotalText summary={summary} currency={currency} />
               </span>
             </div>
@@ -143,13 +154,6 @@ export function CartPanel({ businessName, currency, lines, onChange, onRemove, o
               Enviar pedido por WhatsApp
               <HoverArrow />
             </a>
-            <p className="text-center text-xs text-roast">Se abre WhatsApp con tu pedido listo para enviar.</p>
-            <button
-              onClick={onClear}
-              className="mx-auto block min-h-11 px-3 text-sm text-roast underline decoration-espresso/30 underline-offset-4 hover:text-espresso hover:decoration-espresso"
-            >
-              Vaciar pedido
-            </button>
           </footer>
         </>
       )}
