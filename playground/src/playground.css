@@ -15,4 +15,35 @@
   --color-danger: #b91c1c;
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Store catalog ("boutique"): warm paper, espresso ink, a fresh terracotta accent. Fonts load in index.html. */
+  --color-cream: #f7f2e9;
+  --color-paper: #fffcf6;
+  --color-espresso: #2a1f1b;
+  --color-roast: #6d5d55;
+  --color-hairline: #2a1f1b24;
+  --color-terracotta: #b4472e;
+  --color-sage: #dfe6d5;
+  --color-moss: #4a5530;
+
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-text: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --ease-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --animate-pop: pop 0.25s var(--ease-soft) both;
+  --animate-rise: rise 0.4s var(--ease-soft) both;
+
+  @keyframes pop {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+  }
+
+  @keyframes rise {
+    from {
+      transform: translateY(12px);
+      opacity: 0;
+    }
+  }
 }

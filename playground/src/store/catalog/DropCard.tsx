@@ -1,5 +1,6 @@
 import { formatDay, formatDayAndHour, formatPrice } from '../format.ts';
 import type { Currency, Drop } from '../types.ts';
+import { HoverArrow } from './CartPanel.tsx';
 import { orderUrl } from './order.ts';
 
 interface DropCardProps {
@@ -11,13 +12,19 @@ interface DropCardProps {
 export function DropCard({ drop, businessName, currency }: DropCardProps) {
   const open = drop.status === 'open' && new Date(drop.deadline) > new Date();
   return (
-    <article className={`rounded-2xl p-5 ${open ? 'bg-teal-900 text-white' : 'bg-stone-200 text-stone-700'}`}>
-      <p className="text-sm font-medium first-letter:uppercase">{formatDay(drop.date)}</p>
-      <div className="mt-1 flex items-baseline justify-between gap-3">
-        <h2 className="min-w-0 text-xl font-bold break-words">{drop.name}</h2>
-        <p className="shrink-0 text-lg font-semibold tabular-nums">{formatPrice(drop.price, currency)}</p>
+    <article
+      className={`rounded-2xl p-6 md:p-8 ${open ? 'bg-sage text-espresso' : 'border border-hairline text-roast'}`}
+    >
+      <p className="text-xs font-semibold tracking-[0.18em] uppercase">
+        <span className={open ? 'text-terracotta' : ''}>Tanda</span> · {formatDay(drop.date)}
+      </p>
+      <div className="mt-3 flex items-baseline justify-between gap-4">
+        <h2 className="min-w-0 font-display text-3xl leading-tight font-normal tracking-tight break-words">
+          {drop.name}
+        </h2>
+        <p className="shrink-0 font-display text-2xl tabular-nums">{formatPrice(drop.price, currency)}</p>
       </div>
-      <p className="mt-1 text-sm">
+      <p className={`mt-2 text-sm ${open ? 'text-moss' : ''}`}>
         {open ? `${drop.units} unidades · pedidos hasta el ${formatDayAndHour(drop.deadline)}` : 'Pedidos cerrados'}
       </p>
       {open && (
@@ -29,9 +36,10 @@ export function DropCard({ drop, businessName, currency }: DropCardProps) {
           )}
           target="_blank"
           rel="noreferrer"
-          className="mt-4 flex min-h-12 items-center justify-center rounded-lg bg-white px-4 font-medium text-teal-900"
+          className="group mt-5 inline-flex min-h-12 items-center justify-center rounded-full bg-espresso px-6 font-medium text-cream transition-colors hover:bg-black"
         >
           Pedir por WhatsApp
+          <HoverArrow />
         </a>
       )}
     </article>
