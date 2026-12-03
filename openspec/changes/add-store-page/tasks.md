@@ -1,0 +1,119 @@
+# Tasks: Add a read-only store page
+
+These tasks start only after the owner approves the whole change in chat and the approval is recorded in `.openspec.yaml`.
+
+**How to work each task:**
+
+- Write the tests first, and confirm they fail for the right reason before writing the code.
+- A task that adds or changes behavior ends with `pnpm -r lint`, `pnpm -r typecheck`, `pnpm -r test`, and `pnpm spec:validate` passing. Then the agent stops and reports, and the human commits.
+- No test calls the real API. Frontend tests use a fresh `QueryClient` and a mocked `fetch` or API module, as `useBusinesses.test.tsx` does.
+- Tests and fixtures use invented catalogs only, such as "Limonada" at `8.000`, "Café" at `2,50 €`, or "Sopa del día" with `Precio del día`. No real menu, product, or price is written to the repository (infrastructure spec, "Catalog data loading").
+
+## 1. `hasCatalog` in the business list (backend)
+
+- [ ] 1.1 Add `has_catalog` to the list query in `backend/src/repositories/businessRepository.ts`, `hasCatalog` to `BusinessRow` and `Business` in `backend/src/domain/business.ts`, and pass it through `backend/src/services/businessService.ts` (directory spec, "Business list API"; design D-1).
+  - Tests first:
+    - `backend/test/repositories/businessRepository.test.ts`: the SQL selects `has_catalog` with an `EXISTS` over `products`, still lists its columns explicitly, and a record with a non-boolean `has_catalog` is refused like any other column;
+    - `backend/test/services/businessService.test.ts`: `hasCatalog` `true` and `false` are passed through unchanged;
+    - the app test of `GET /businesses`: each business has exactly the twelve fields of the spec, in the example's shape.
+  - Verify: the tests pass, and no migration, route, or IAM change is part of the diff.
+
+## 2. Routing and data (frontend)
+
+- [ ] 2.1 Add `hasCatalog: boolean` to `Business` in `frontend/src/api/businesses.ts`, and update the test fixtures that build businesses (directory spec, "Business list API").
+  - Tests first: `frontend/test/api/businesses.test.ts` reads `hasCatalog` from a response.
+  - Verify: the tests pass, and `pnpm -r typecheck` finds no fixture without the field.
+- [ ] 2.2 Add `frontend/src/routing.ts` with `parseRoute`, `storePath`, `navigate`, and `useRoute` (directory spec, "Store page address"; design D-2, D-3).
+  - Tests first, in `frontend/test/routing.test.ts`:
+    - `parseRoute` gives the store route for `/negocios/{uuid}` and for `/negocios/abc`, and the directory for `/`, `/negocios`, `/negocios/`, `/otra`, and `/businesses/x`;
+    - `storePath` builds `/negocios/{id}`;
+    - `useRoute` changes after `navigate`, and again after a `popstate` event, and `navigate` stores the given state in `history.state`.
+  - Verify: the tests pass.
+- [ ] 2.3 Add `fetchCatalog` and `CatalogNotFoundError` in `frontend/src/api/catalog.ts`, `catalogQueryKey` in `frontend/src/features/store/queryKeys.ts`, and `useCatalog` in `frontend/src/features/store/useCatalog.ts` (business-catalog spec, "Public catalog"; directory spec, "Store page states"; design D-7).
+  - Tests first:
+    - `frontend/test/api/catalog.test.ts`: the request goes to `${VITE_API_BASE_URL}/businesses/{id}/catalog`; a `200` returns the currency and the products; a `404` throws `CatalogNotFoundError`; any other status throws a plain error;
+    - `frontend/test/features/store/useCatalog.test.tsx`: a `404` ends in error after one call, a `500` is retried twice, and the query is not run for an id that is not a UUID.
+  - Verify: the tests pass.
+- [ ] 2.4 Add the catalog view in `frontend/src/features/store/catalogView.ts` and the price format in `frontend/src/features/store/price.ts` (directory spec, "Store page catalog" and "Store page prices"; design D-8, D-9).
+  - Tests first, one per scenario of those two requirements:
+    - `frontend/test/features/store/catalogView.test.ts`: sections and parts, numbered headings and counts, "Otros", sizes of a product, names that differ only in case or accents, a row without a variant, shared and differing descriptions, and the same name in two parts staying apart;
+    - `frontend/test/features/store/price.test.ts`: every row of the price table, with U+00A0 after `$` and before `€`, a price note, and no price and no note.
+  - Verify: the tests pass, and neither module imports React.
+- [ ] 2.5 Add `activeSection(headingTops, threshold)` to `frontend/src/features/store/activeSection.ts` (directory spec, "Store page category bar", scenario "Reading"; design D-10).
+  - Tests first, in `frontend/test/features/store/activeSection.test.ts`: no heading reached gives `0`, the last heading at or above the threshold wins, and a heading exactly at the threshold counts.
+  - Verify: the tests pass.
+- [ ] 2.6 Add `todayHours(openingHours, date)` to `frontend/src/features/store/todayHours.ts`, exporting the one-day formatter of `frontend/src/features/businesses/openingHours.ts` for it (directory spec, "Store page business summary", scenarios "Hours of today" and "Closed today"; design D-16).
+  - Tests first, in `frontend/test/features/store/todayHours.test.ts`: a Saturday with 08:00 to 14:00 gives "Hoy · 8:00 a. m. – 2:00 p. m."; two ranges in one day are joined by " y "; a day without ranges gives "Hoy · Cerrado"; no ranges at all give `null`; a Sunday date (`getDay()` 0) reads the ranges of day 7.
+  - Verify: the tests pass, and `frontend/test/features/businesses/openingHours.test.ts` passes unchanged.
+
+## 3. Look and text (frontend)
+
+- [ ] 3.1 Add the fonts and the store tokens (directory spec, "Store page look"; design D-11, D-12).
+  - Download the latin WOFF2 subsets of Fraunces (roman, `opsz` and `wght`) and Instrument Sans (`wght`) and their `OFL.txt` files into `frontend/src/assets/fonts/`, and note their sizes in `design.md`, "Open Questions".
+  - Add the `@font-face` rules with `font-display: swap`, and the tokens of D-12 with their contrast ratios in the comment of `frontend/src/index.css`.
+  - Record both fonts in `docs/dependencies.md`, in a new "Fonts" table, with the license, the folder, why, and the approval date.
+  - No automated test: the look is checked in task 6.1.
+  - Verify: `pnpm --filter frontend build` succeeds, `frontend/dist/assets/` holds the two hashed font files, `frontend/dist` has no top-level `404.html`, and no file of `frontend/` points to a font service.
+- [ ] 3.2 Add the store page and tile texts to `frontend/src/strings.ts` (directory spec, "Store page text").
+  - Tests first: `frontend/test/strings.test.ts` checks every row of the spec's wording table, including "1 producto" and "{n} productos".
+  - Verify: the tests pass.
+
+## 4. Store page (frontend)
+
+- [ ] 4.1 Add `StorePage` with its states, and render it from `App` on a store route, with `Directory` kept mounted under `hidden` (directory spec, "Store page states" and "Store page address"; design D-4, D-7, D-15).
+  - Tests first, in `frontend/test/features/store/StorePage.test.tsx`, with mocked API functions:
+    - "Cargando…" while the list or the catalog is pending;
+    - the load error and "Reintentar", with no technical detail, and "Reintentar" fetching both again;
+    - not found for an id that is not a UUID, for an id missing from the list, and for a catalog `404`, with the link "Ver todos los negocios" to `/`;
+    - "Este negocio aún no tiene catálogo." for an empty catalog, with no category bar;
+    - the browser title while the page is shown, and the directory's title after leaving.
+  - Verify: the tests pass, and `frontend/test/App.test.tsx` shows the directory at `/` and the store page at `/negocios/{id}`.
+- [ ] 4.2 Add `StoreHeader`, `BusinessSummary`, `CatalogSection`, and `ProductItem`, and lay out the page in two columns from `md`, with the summary and the categories on the left (directory spec, "Store page layout", "Store page header", "Store page business summary", "Store page catalog", "Store page prices", and "Store page is read-only"; design D-13, D-14, D-18, D-19).
+  - Tests first, in `frontend/test/features/store/StorePage.test.tsx`:
+    - the business name is the `h1`, each section is `h2`, each part is `h3`, and the summary is a region named "Información del negocio";
+    - the header shows "Pedidos en línea", the WhatsApp text, the counts, and the currency, leaves out the count of sections for one section, and leaves out the WhatsApp texts and the round label for a business without a valid number; the round label is `aria-hidden`;
+    - the summary shows "{categoría} · En tienda" or "Solo domicilios", the location, the hours of today, and "Información del negocio", and leaves out a missing description or hours;
+    - "Más" shows only when the clamped description overflows (stubbing `scrollHeight` and `clientHeight`, as `BusinessDetailDialog.test.tsx` does), and turns into "Menos" with `aria-expanded`;
+    - sections, parts, rows, and prices render as the view module says;
+    - no button or text of the page adds, counts, or totals products.
+  - Verify: the tests pass, and in the dev server's responsive mode the page has no overflow at 320 px, and from 768 px the summary scrolls away while the categories stay.
+- [ ] 4.3 Add `BusinessInfoDialog`, opened by "Información del negocio" (directory spec, "Store page information dialog"; design D-17).
+  - Tests first, in `frontend/test/features/store/BusinessInfoDialog.test.tsx`, with the dialog stand-ins of `test/setup.ts`:
+    - the title is the business name, with the category, the store type, and the whole description;
+    - the rows "Ubicación" with "Ver en Google Maps", "Horario" with the hours of today first and then the week, "Página web", and "Instagram" use the detail dialog's texts and links, and rows without data are left out;
+    - "Escribir por WhatsApp" links to the directory's WhatsApp URL with the greeting, or "Este negocio no tiene WhatsApp registrado" is shown;
+    - "Cerrar" closes it, focus returns to "Información del negocio", and the page's `overflow-hidden` class is added while it is open and removed after.
+  - Verify: the tests pass, and in the dev server the dialog is a sheet at phone width and centered from `sm`, and Escape and a tap outside close it.
+- [ ] 4.4 Add `CategoryBar`: tabs on phones, and from `md` a list in the left column headed by "Menú" and the hours of today; the marked section, scrolling to a section with reduced motion respected, and the tab row following the marked tab (directory spec, "Store page category bar" and "Store page accessibility"; design D-10, D-14).
+  - Tests first, in `frontend/test/features/store/CategoryBar.test.tsx`:
+    - no bar for one section;
+    - a `nav` named "Categorías del catálogo" with one button per section, in order, headed by "Menú" and, when the business has hours, the hours of today;
+    - activating an item calls `scrollIntoView` on its section with `smooth`, or `instant` when `matchMedia` reports reduced motion;
+    - the marked item has `aria-current="true"`.
+  - Verify: the tests pass, and in the dev server the marked item follows the scroll on a phone width and on a desktop width.
+
+## 5. Directory integration (frontend)
+
+- [ ] 5.1 Make a catalog tile a link with the "Catálogo" label, keep the dialog for other tiles and for every tile in admin mode, and handle scroll and focus on the way to the store page and back (directory spec, "Business tile", "Business detail dialog", and "Leaving the store page"; design D-5, D-6).
+  - Tests first:
+    - `frontend/test/features/businesses/BusinessTile.test.tsx`: a business with `hasCatalog` `true` gives a link to `/negocios/{id}` named "Ver catálogo de {nombre}" with the label "Catálogo"; in admin mode it gives the button "Ver detalles de {nombre}" and still shows the label; a business with `hasCatalog` `false` is unchanged;
+    - `frontend/test/features/businesses/Directory.test.tsx`: a plain click on a catalog tile navigates and opens no dialog; a click with Ctrl or Cmd does not call `navigate`; going back shows the same search text and category, and focuses the tile that was clicked; "Volver al directorio" after a tile calls `history.back()`, and after a direct visit navigates to `/`;
+    - the store page focuses its `h1` when it opens from a tile.
+  - Verify: the tests pass, and the existing dialog tests pass unchanged apart from fixtures with `hasCatalog`.
+
+## 6. Check in `dev`
+
+- [ ] 6.1 Deploy to `dev` with `infra/deploy.sh dev`, and check by hand, on Chrome desktop, Safari on iOS, and Chrome on Android (directory spec, all "Store page" requirements; infrastructure spec, "Frontend hosting"):
+  - `GET /businesses` has `hasCatalog` `true` exactly for the businesses with a published catalog in `dev`;
+  - a catalog tile opens the store page, back returns to the same search, category, scroll, and tile, and forward returns to the store page;
+  - opening and reloading a `/negocios/{id}` address works, and an unknown path shows the directory;
+  - the fonts load from the site's own address, with no request to another domain apart from the API, and the first load of a store page on a throttled "Fast 4G" connection is visible within about 3 seconds;
+  - the page reads well at 320 px, on a tablet, and on desktop, with reduced motion on and off, and the round label stops turning with reduced motion on;
+  - from 768 px the summary scrolls away and the categories stay in view; "Información del negocio" opens the dialog as a sheet on a phone and centered on desktop;
+  - whether visitors on a phone find "Escribir por WhatsApp" inside the dialog after reading the header's invitation (design, "Risks / Trade-offs").
+  - Verify: the results are written under "Check in dev" in `design.md`, with any problem fixed in the task it belongs to before this one is ticked.
+
+## Workflow follow-up
+
+- When the owner says so, archive with `pnpm exec openspec archive add-store-page --yes`, run `pnpm spec:validate`, and commit it as `[add-store-page] Archive change`, the last commit of the pull request.
+- `cache-public-reads`, if it goes ahead, must refresh `GET /businesses` after a catalog is published (design, "Risks / Trade-offs").
