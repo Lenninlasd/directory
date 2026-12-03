@@ -1,6 +1,16 @@
+import { businessFor } from './data/businessProfiles.ts';
 import { demoMenu } from './data/demoMenu.ts';
 import { interpret } from './commands/simulate.ts';
-import type { Catalog, CatalogProduct, Currency, ImportedProduct, Interpretation, MenuImport, MenuSummary } from './types.ts';
+import type {
+  Catalog,
+  CatalogProduct,
+  Currency,
+  ImportedProduct,
+  Interpretation,
+  MenuImport,
+  MenuSummary,
+  StoreBusiness,
+} from './types.ts';
 
 // Simulated: the only file that changes when store-api exists.
 
@@ -37,6 +47,14 @@ export async function fetchMenu(id: string): Promise<MenuImport> {
   const menu = menus.find((candidate) => candidate.id === id);
   if (menu === undefined) throw new Error(`Menu ${id} not found`);
   return menu;
+}
+
+/** In the product this is one business of `GET /businesses`. Here it is invented (data/businessProfiles.ts). */
+export async function fetchStoreBusiness(id: string): Promise<StoreBusiness> {
+  await wait(100);
+  const menu = menus.find((candidate) => candidate.id === id);
+  if (menu === undefined) throw new Error(`Menu ${id} not found`);
+  return businessFor(menu);
 }
 
 /** In the real API the server reads the catalog: the page never sends it. */

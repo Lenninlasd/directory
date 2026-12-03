@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { categoryLabel, formatPrice, groupBy, normalize } from '../format.ts';
-import type { Catalog, CatalogProduct, Currency, MenuImport } from '../types.ts';
+import { useStoreBusiness } from '../queries.ts';
+import type { Catalog, CatalogProduct, Currency, MenuImport, StoreBusiness } from '../types.ts';
 import { productTitle } from '../commands/operations.ts';
+import { BusinessInfoDialog, BusinessSummary, todayHours } from './BusinessInfo.tsx';
 import { CartPanel, summarize, TotalText } from './CartPanel.tsx';
 import { DropCard } from './DropCard.tsx';
 import { Stepper } from './Stepper.tsx';
@@ -15,6 +17,7 @@ interface CatalogTabProps {
 export function CatalogTab({ menu, catalog, onReview }: CatalogTabProps) {
   const [version, setVersion] = useState<'published' | 'golden'>('published');
   const shown = version === 'golden' && menu.golden !== null ? { products: menu.golden, drops: [] } : catalog;
+  const business = useStoreBusiness(menu.id);
 
   return (
     <>
@@ -41,7 +44,7 @@ export function CatalogTab({ menu, catalog, onReview }: CatalogTabProps) {
           </button>
         </div>
       ) : (
-        <PublicCatalog key={version} menu={menu} catalog={shown} />
+        <PublicCatalog key={version} menu={menu} catalog={shown} business={business.data ?? null} />
       )}
     </>
   );
@@ -78,9 +81,17 @@ const CURRENCY_NAMES: Record<Currency, string> = { COP: 'pesos colombianos', EUR
 
 const eyebrow = 'text-xs font-semibold tracking-[0.18em] uppercase';
 
-function PublicCatalog({ menu, catalog }: { menu: MenuImport; catalog: Catalog }) {
+interface PublicCatalogProps {
+  menu: MenuImport;
+  catalog: Catalog;
+  /** The directory's data of the business. null while it loads. */
+  business: StoreBusiness | null;
+}
+
+function PublicCatalog({ menu, catalog, business }: PublicCatalogProps) {
   const [units, setUnits] = useState<Record<string, number>>({});
   const [cartOpen, setCartOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const tabs = useRef<HTMLUListElement>(null);
 
   // "Bebidas / Frías" and "Bebidas / Calientes" are two parts of the same section.
@@ -121,14 +132,17 @@ function PublicCatalog({ menu, catalog }: { menu: MenuImport; catalog: Catalog }
     />
   );
 
-  // Phones: one column, categories as tabs, the cart as a drawer. md: categories on the left. lg: the cart on the right.
-  const columns = hasNav
-    ? 'md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:gap-10 lg:grid-cols-[11rem_minmax(0,1fr)_21rem] lg:gap-12'
-    : 'lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-12';
+  // Phones: one column, the business under the header, categories as tabs, the cart as a drawer.
+  // md: a left column with the business and, under it, the categories, as delivery apps do. xl: the cart on the right;
+  // below xl the left column leaves too little room for the products and the cart at once.
+  const columns = 'md:grid md:grid-cols-[16rem_minmax(0,1fr)] md:gap-10 xl:grid-cols-[16rem_minmax(0,1fr)_21rem] xl:gap-12';
+  const today = business === null ? null : todayHours(business);
+  // Rendered twice, in the left column and on phones under the header. CSS shows one of them.
+  const businessSummary = business !== null && <BusinessSummary business={business} onMore={() => setInfoOpen(true)} />;
 
   return (
-    <div className="min-h-screen bg-cream pb-32 font-text text-espresso lg:pb-20">
-      <header className="relative mx-auto max-w-2xl px-5 pt-10 pb-10 md:max-w-6xl md:pt-16 md:pb-14">
+    <div className="min-h-screen bg-cream pb-32 font-text text-espresso xl:pb-20">
+      <header className="relative mx-auto max-w-2xl px-5 pt-10 pb-10 md:max-w-6xl md:pt-16 md:pb-14 xl:max-w-7xl">
         <p className={`${eyebrow} text-terracotta`}>Pedidos en línea</p>
         <h1 className="mt-4 max-w-3xl font-display text-[clamp(2.75rem,7vw,5rem)] leading-[0.98] font-light tracking-tight break-words md:pr-40">
           {menu.businessName}
@@ -144,11 +158,17 @@ function PublicCatalog({ menu, catalog }: { menu: MenuImport; catalog: Catalog }
         <Sticker />
       </header>
 
-      <div className={`mx-auto max-w-2xl px-5 md:max-w-6xl ${columns}`}>
-        {hasNav && (
-          <aside aria-label="Categorías" className="sticky top-[7.75rem] hidden self-start md:block">
-            <p className={`${eyebrow} mb-4 text-roast`}>Categorías</p>
-            <ul className="max-h-[calc(100dvh-11rem)] overflow-y-auto border-l border-hairline">
+      <div className={`mx-auto max-w-2xl px-5 md:max-w-6xl xl:max-w-7xl ${columns}`}>
+        <aside className="hidden md:block">
+          {businessSummary}
+          {hasNav && (
+            <nav
+              aria-label="Categorías"
+              className={`sticky top-[7.75rem] ${business === null ? '' : 'mt-8 border-t border-hairline pt-6'}`}
+            >
+              <p className={`${eyebrow} text-roast`}>Menú</p>
+              {today !== null && <p className="mt-1 text-sm text-roast">{today}</p>}
+              <ul className="mt-4 max-h-[calc(100dvh-14rem)] overflow-y-auto border-l border-hairline">
               {sections.map(([section], index) => (
                 <li key={section}>
                   <button
@@ -167,11 +187,14 @@ function PublicCatalog({ menu, catalog }: { menu: MenuImport; catalog: Catalog }
                   </button>
                 </li>
               ))}
-            </ul>
-          </aside>
-        )}
+              </ul>
+            </nav>
+          )}
+        </aside>
 
         <div className="min-w-0">
+          {business !== null && <div className="pb-10 md:hidden">{businessSummary}</div>}
+
           {catalog.drops.length > 0 && (
             <section aria-label="Tandas" className="space-y-4 pb-10">
               {catalog.drops.map((drop) => (
@@ -231,14 +254,14 @@ function PublicCatalog({ menu, catalog }: { menu: MenuImport; catalog: Catalog }
 
         <aside
           aria-label="Tu pedido"
-          className="sticky top-[7.75rem] hidden max-h-[calc(100dvh-9rem)] self-start overflow-hidden rounded-2xl border border-hairline bg-paper shadow-[0_24px_48px_-28px_rgb(42_31_27/0.35)] lg:flex lg:flex-col"
+          className="sticky top-[7.75rem] hidden max-h-[calc(100dvh-9rem)] self-start overflow-hidden rounded-2xl border border-hairline bg-paper shadow-[0_24px_48px_-28px_rgb(42_31_27/0.35)] xl:flex xl:flex-col"
         >
           {cart()}
         </aside>
       </div>
 
       {summary.count > 0 && (
-        <div className="fixed inset-x-4 bottom-4 z-10 motion-safe:animate-rise lg:hidden">
+        <div className="fixed inset-x-4 bottom-4 z-10 motion-safe:animate-rise xl:hidden">
           <button
             onClick={() => setCartOpen(true)}
             aria-expanded={cartOpen}
@@ -260,7 +283,7 @@ function PublicCatalog({ menu, catalog }: { menu: MenuImport; catalog: Catalog }
 
       <div
         onClick={() => setCartOpen(false)}
-        className={`fixed inset-0 z-20 bg-espresso/40 backdrop-blur-[2px] transition-opacity duration-300 lg:hidden ${
+        className={`fixed inset-0 z-20 bg-espresso/40 backdrop-blur-[2px] transition-opacity duration-300 xl:hidden ${
           cartOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       />
@@ -269,12 +292,14 @@ function PublicCatalog({ menu, catalog }: { menu: MenuImport; catalog: Catalog }
         aria-modal="true"
         aria-label="Tu pedido"
         inert={!cartOpen}
-        className={`fixed inset-y-0 right-0 z-30 flex w-full max-w-sm flex-col bg-paper shadow-2xl transition-transform duration-300 ease-soft sm:rounded-l-3xl lg:hidden ${
+        className={`fixed inset-y-0 right-0 z-30 flex w-full max-w-sm flex-col bg-paper shadow-2xl transition-transform duration-300 ease-soft sm:rounded-l-3xl xl:hidden ${
           cartOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
         {cart(() => setCartOpen(false))}
       </aside>
+
+      {business !== null && <BusinessInfoDialog business={business} open={infoOpen} onClose={() => setInfoOpen(false)} />}
     </div>
   );
 }

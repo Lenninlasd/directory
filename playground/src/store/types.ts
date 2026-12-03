@@ -64,6 +64,27 @@ export interface Drop {
   status: 'open' | 'closed';
 }
 
+/** A weekly opening range, as `GET /businesses` returns it. 1 is Monday, 7 is Sunday. Times are `HH:MM`. */
+export interface OpeningHoursRange {
+  dayOfWeek: number;
+  opens: string;
+  closes: string;
+}
+
+/** The business of a store: the fields of `GET /businesses` (directory spec, "Business list API") that the page shows. */
+export interface StoreBusiness {
+  name: string;
+  category: string;
+  locationSummary: string;
+  hasPhysicalStore: boolean;
+  whatsappNumber: string | null;
+  websiteUrl: string | null;
+  openingHours: OpeningHoursRange[];
+  mapsUrl: string | null;
+  description: string | null;
+  instagramUrl: string | null;
+}
+
 export interface Catalog {
   products: CatalogProduct[];
   drops: Drop[];
