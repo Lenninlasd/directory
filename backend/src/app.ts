@@ -1,6 +1,16 @@
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import { requireAdminKey, type ReadAdminKey } from './auth/adminKey.ts';
 import type { Business } from './domain/business.ts';
+import {
+  publicCatalogHandler,
+  publishDraftHandler,
+  readDraftHandler,
+  saveDraftItemHandler,
+  type PublishCatalogDraft,
+  type ReadCatalogDraft,
+  type ReadPublicCatalog,
+  type SaveCatalogDraftItem,
+} from './http/catalogHandlers.ts';
 import { logEditingRequest, readJsonBody, type LogEditingRequest } from './http/editingRequest.ts';
 import {
   interpretOpeningHoursHandler,
@@ -16,12 +26,25 @@ export interface EditingDependencies {
   logRequest: LogEditingRequest;
 }
 
+/** The business catalog routes (business-catalog spec). The admin routes also use `editing`'s key and log. */
+export interface CatalogRouteDependencies {
+  readPublicCatalog: ReadPublicCatalog;
+  readCatalogDraft: ReadCatalogDraft;
+  saveCatalogDraftItem: SaveCatalogDraftItem;
+  publishCatalogDraft: PublishCatalogDraft;
+}
+
 export interface AppDependencies {
   listBusinesses: () => Promise<Business[]>;
   /** Receives the failure for the logs. It never receives request data. */
   logError: (error: unknown) => void;
   /** The business-editing routes (business-editing spec). */
   editing: EditingDependencies;
+  /**
+   * The business catalog routes. The Lambda always passes them. Tests of the other routes leave them out, and
+   * then the catalog routes are not mounted.
+   */
+  catalog?: CatalogRouteDependencies;
 }
 
 /**
@@ -29,7 +52,7 @@ export interface AppDependencies {
  * An editing route runs, in this order: its log line, the admin key check, the JSON body, and its handler
  * (design D-7, D-12).
  */
-export function createApp({ listBusinesses, logError, editing }: AppDependencies): Express {
+export function createApp({ listBusinesses, logError, editing, catalog }: AppDependencies): Express {
   const app = express();
   const checkAdminKey = requireAdminKey(editing.readAdminKey);
 
@@ -53,6 +76,35 @@ export function createApp({ listBusinesses, logError, editing }: AppDependencies
     readJsonBody('invalid_opening_hours'),
     saveOpeningHoursHandler(editing.saveBusinessOpeningHours),
   );
+
+  if (catalog !== undefined) {
+    // add-catalog-api design D-13: the public route needs no key and writes no log line except failures.
+    app.get('/businesses/:id/catalog', publicCatalogHandler(catalog.readPublicCatalog));
+
+    // The admin catalog routes run like the other editing routes. The GET has no body to read.
+    app.get(
+      '/businesses/:id/catalog/draft',
+      logEditingRequest('GET /businesses/{id}/catalog/draft', editing.logRequest),
+      checkAdminKey,
+      readDraftHandler(catalog.readCatalogDraft),
+    );
+
+    app.put(
+      '/businesses/:id/catalog/draft/items/:position',
+      logEditingRequest('PUT /businesses/{id}/catalog/draft/items/{position}', editing.logRequest),
+      checkAdminKey,
+      readJsonBody('invalid_item'),
+      saveDraftItemHandler(catalog.saveCatalogDraftItem),
+    );
+
+    app.post(
+      '/businesses/:id/catalog/draft/publish',
+      logEditingRequest('POST /businesses/{id}/catalog/draft/publish', editing.logRequest),
+      checkAdminKey,
+      readJsonBody('invalid_request'),
+      publishDraftHandler(catalog.publishCatalogDraft),
+    );
+  }
 
   // Express 5 forwards errors from async handlers here. The body never includes error details (spec 001 AC-6.4).
   const handleError: ErrorRequestHandler = (error, _request, response, _next) => {

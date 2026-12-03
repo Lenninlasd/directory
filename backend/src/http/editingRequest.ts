@@ -1,7 +1,11 @@
 import { performance } from 'node:perf_hooks';
 import express, { type RequestHandler, type Response } from 'express';
 
-/** What happened to an editing request, for its log line (design D-12). */
+/**
+ * What happened to an editing request, for its log line (design D-12). `read`, `published`, and `conflict` are
+ * the admin catalog routes' (add-catalog-api design D-13): a handler always sets one, since a `200` without an
+ * outcome would be logged as `invalid`.
+ */
 export type EditingOutcome =
   | 'saved'
   | 'understood'
@@ -10,6 +14,9 @@ export type EditingOutcome =
   | 'not_found'
   | 'invalid'
   | 'unavailable'
+  | 'read'
+  | 'published'
+  | 'conflict'
   | 'error';
 
 /** One log line per editing request. It never holds headers, keys, or the request text (design D-12). */

@@ -1,6 +1,6 @@
 import { GetParameterCommand } from '@aws-sdk/client-ssm';
 import { describe, expect, it, vi } from 'vitest';
-import type { EditingDependencies } from '../../src/app.ts';
+import type { CatalogRouteDependencies, EditingDependencies } from '../../src/app.ts';
 import type { BusinessRow } from '../../src/domain/business.ts';
 import {
   createAnthropicClient,
@@ -344,5 +344,62 @@ describe('createAnthropicClient', () => {
 
     expect(client.timeout).toBe(7000);
     expect(client.maxRetries).toBe(0);
+  });
+});
+
+// add-catalog-api, task 4.1: the catalog routes, wired to the catalog service.
+describe('catalog routes through the handler', () => {
+  it('passes a public catalog request to the catalog service', async () => {
+    const readPublicCatalog = vi.fn<CatalogRouteDependencies['readPublicCatalog']>(async () => ({
+      status: 'found',
+      catalog: { currency: null, products: [] },
+    }));
+    const handler = createHandler({
+      findRows: async () => [],
+      logError: () => {},
+      editing: fakeEditing(),
+      catalog: {
+        readPublicCatalog,
+        readCatalogDraft: async () => ({ status: 'not_found' }),
+        saveCatalogDraftItem: async () => ({ status: 'not_found' }),
+        publishCatalogDraft: async () => ({ status: 'not_found' }),
+      },
+    });
+
+    const response = await invoke(handler, httpApiEvent(`/businesses/${BUSINESS_ID}/catalog`));
+
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({ currency: null, products: [] });
+    expect(readPublicCatalog).toHaveBeenCalledWith({ id: BUSINESS_ID });
+  });
+
+  // The exported handler is the one the Lambda runs: these show its catalog routes are mounted. Neither reaches
+  // the database: a malformed id answers before it, and a request with no key is refused before it.
+  it('mounts the public catalog route in the exported handler', async () => {
+    const { handler } = await import('../../src/handlers/lambda.ts');
+
+    const response = await invoke(handler, httpApiEvent('/businesses/not-a-uuid/catalog'));
+
+    expect(response.statusCode).toBe(404);
+    expect(response.body).toBe('{"error":"not_found"}');
+  });
+
+  it('mounts the admin catalog routes in the exported handler, behind the admin key', async () => {
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const { handler } = await import('../../src/handlers/lambda.ts');
+
+      for (const [path, method] of [
+        [`/businesses/${BUSINESS_ID}/catalog/draft`, 'GET'],
+        [`/businesses/${BUSINESS_ID}/catalog/draft/items/0`, 'PUT'],
+        [`/businesses/${BUSINESS_ID}/catalog/draft/publish`, 'POST'],
+      ] as const) {
+        const response = await invoke(handler, httpApiEvent(path, method));
+        expect(response.statusCode).toBe(401);
+        expect(response.body).toBe('{"error":"unauthorized"}');
+      }
+    } finally {
+      consoleLog.mockRestore();
+    }
   });
 });
