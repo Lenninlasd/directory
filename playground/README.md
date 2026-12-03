@@ -45,6 +45,7 @@ The "Tienda" view explores the store of `docs/ideas/prompt-first-store.md`: an o
   ```
 
 - To try it on a phone in the same Wi-Fi: `pnpm dev --host`. Everyone in that network can then see the menus.
+- Orders go to an invalid WhatsApp number. To receive them, add `VITE_ORDER_WHATSAPP=<phone number or username>` to `.env.development.local`, never to committed code. Restart `pnpm dev` after changing it.
 
 ## Add a view
 

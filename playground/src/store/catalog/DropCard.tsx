@@ -22,7 +22,11 @@ export function DropCard({ drop, businessName, currency }: DropCardProps) {
       </p>
       {open && (
         <a
-          href={orderUrl(businessName, [{ title: `${drop.name} (tanda del ${formatDay(drop.date)})`, units: 1 }])}
+          href={orderUrl(
+            businessName,
+            [{ title: `${drop.name} (tanda del ${formatDay(drop.date)})`, units: 1, price: drop.price }],
+            currency,
+          )}
           target="_blank"
           rel="noreferrer"
           className="mt-4 flex min-h-12 items-center justify-center rounded-lg bg-white px-4 font-medium text-teal-900"
