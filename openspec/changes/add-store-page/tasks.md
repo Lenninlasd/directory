@@ -7,6 +7,7 @@ These tasks start only after the owner approves the whole change in chat and the
 - Write the tests first, and confirm they fail for the right reason before writing the code.
 - A task that adds or changes behavior ends with `pnpm -r lint`, `pnpm -r typecheck`, `pnpm -r test`, and `pnpm spec:validate` passing. Then the agent stops and reports, and the human commits.
 - No test calls the real API. Frontend tests use a fresh `QueryClient` and a mocked `fetch` or API module, as `useBusinesses.test.tsx` does.
+- A component that renders a router `<Link>` or reads the route (the store page, its header, the tile, the directory) is tested inside `frontend/test/renderWithRouter.tsx`. A test that goes from the directory to a store page and back renders `App` with `createAppRouter(createMemoryHistory(...))`, since only the app's root route hides the directory.
 - Tests and fixtures use invented catalogs only, such as "Limonada" at `8.000`, "Café" at `2,50 €`, or "Sopa del día" with `Precio del día`. No real menu, product, or price is written to the repository (infrastructure spec, "Catalog data loading").
 
 ## 1. `hasCatalog` in the business list (backend)
@@ -66,17 +67,19 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 4. Store page (frontend)
 
-- [ ] 4.1 Add `StorePage` with its states, and render it from the store route of `router.tsx`, keyed by business id, with `Directory` kept mounted under `hidden` by the root route, and `App` rendering the `RouterProvider` (directory spec, "Store page states" and "Store page address"; design D-2, D-4, D-7, D-23).
+- [ ] 4.1 Add `StorePage` with its states, and render it from the store route of `router.tsx`, keyed by business id, with `Directory` kept mounted under `hidden` by the root route, and `App` rendering the `RouterProvider`. `main.tsx` creates the router once with `createAppRouter()` and passes it to `App`, so tests can pass a memory history. The store route's component reads `businessId` from the route and renders `<StorePage key={businessId} businessId={businessId} />`. `createAppRouter` sets `disableGlobalCatchBoundary: true` (directory spec, "Store page states" and "Store page address"; design D-2, D-4, D-7, D-23).
   - Tests first, in `frontend/test/features/store/StorePage.test.tsx`, with mocked API functions:
     - "Cargando…" while the list or the catalog is pending;
     - the load error and "Reintentar", with no technical detail, and "Reintentar" fetching both again;
-    - not found for an id that is not a UUID, for an id missing from the list, and for a catalog `404`, with the link "Ver todos los negocios" to `/`;
+    - not found for an id that is not a UUID, for an id missing from the list, and for a catalog `404`, with the router link "Ver todos los negocios" to `/`;
     - "Este negocio aún no tiene catálogo." for an empty catalog, with no category bar and no order;
-    - the browser title while the page is shown, and the directory's title after leaving.
-  - Verify: the tests pass, and `frontend/test/App.test.tsx` shows the directory at `/` and the store page at `/store/{id}`.
+    - the browser title while the page is shown, and the directory's title after leaving;
+    - `frontend/test/router.test.tsx`: `createAppRouter` disables the router's global error screen.
+  - Verify: the tests pass, and `frontend/test/App.test.tsx`, with a memory-history router, shows the directory at `/` and at an unknown path, and the store page at `/store/{id}`.
 - [ ] 4.2 Add `StoreHeader`, `BusinessSummary`, `CatalogSection`, and `ProductItem`, and lay out the page in two columns from `md`, with the summary and the categories on the left (directory spec, "Store page layout", "Store page header", "Store page business summary", "Store page catalog", and "Store page prices"; design D-13, D-14, D-18).
   - Tests first, in `frontend/test/features/store/StorePage.test.tsx`:
     - the business name is the `h1`, each section is `h2`, each part is `h3`, and the summary is a region named "Información del negocio";
+    - the top bar has "Volver al directorio", a router `<Link>` to `/` (task 5.1 adds going back after a tile);
     - the header shows "Pedidos en línea", the WhatsApp text, the counts, and the currency, leaves out the count of sections for one section, leaves out the WhatsApp texts for a business without a valid number, and shows only the name for a business without products;
     - the summary shows "{categoría} · En tienda" or "Solo domicilios", the location, the hours of today, and "Información del negocio", and leaves out a missing description or hours;
     - "Más" shows only when the clamped description overflows (stubbing `scrollHeight` and `clientHeight`, as `BusinessDetailDialog.test.tsx` does), and turns into "Menos" with `aria-expanded`;
@@ -117,7 +120,7 @@ These tasks start only after the owner approves the whole change in chat and the
 - [ ] 5.1 Make a catalog tile a link with the "Catálogo" label, keep the dialog for other tiles and for every tile in admin mode, and handle scroll and focus on the way to the store page and back (directory spec, "Business tile", "Business detail dialog", and "Leaving the store page"; design D-5, D-6).
   - Tests first:
     - `frontend/test/features/businesses/BusinessTile.test.tsx`: a business with `hasCatalog` `true` gives a link to `/store/{id}` named "Ver catálogo de {nombre}" with the label "Catálogo"; in admin mode it gives the button "Ver detalles de {nombre}" and still shows the label; a business with `hasCatalog` `false` is unchanged;
-    - `frontend/test/features/businesses/Directory.test.tsx`: a plain click on a catalog tile navigates and opens no dialog; a click with Ctrl or Cmd does not navigate in the app; going back shows the same search text and category, and focuses the tile that was clicked; "Volver al directorio" after a tile calls `router.history.back()`, and after a direct visit navigates to `/`;
+    - `frontend/test/features/businesses/Directory.test.tsx`: a plain click on a catalog tile navigates and opens no dialog; a click with Ctrl or Cmd does not navigate in the app; in `frontend/test/App.test.tsx`, with a memory-history router, going back shows the same search text and category, and focuses the tile that was clicked; "Volver al directorio" after a tile calls `router.history.back()`, and after a direct visit navigates to `/`;
     - the store page, opened from a tile, focuses its `h1`, or "Cargando…" first and then the `h1`, the not-found message, or the error message; focus does not move when it is no longer inside the replaced state.
   - First, rename `frontend/test/features/businesses/directory.test.ts` to `directoryFilters.test.ts`. On a case-insensitive file system TypeScript treats it and `Directory.test.tsx` as one file and keeps only the `.ts`, so `pnpm -r typecheck` never checks `Directory.test.tsx` (found in task 2.1). Verify with `tsc --listFilesOnly` that both files are listed.
   - The tile and directory tests render inside `renderWithRouter`.
@@ -129,6 +132,8 @@ These tasks start only after the owner approves the whole change in chat and the
   - `GET /businesses` has `hasCatalog` `true` exactly for the businesses with a published catalog in `dev`;
   - a catalog tile opens the store page, back returns to the same search, category, scroll, and tile, and forward returns to the store page;
   - opening and reloading a `/store/{id}` address works, and an unknown path shows the directory;
+  - with `?admin` the directory enters admin mode, every tile opens the dialog, and the address keeps `?admin`, as before the router;
+  - the gzip size of the main bundle, written in `design.md` next to the 88.5 kB measured before the router (task 2.2);
   - the fonts load from the site's own address, with no request to another domain apart from the API, and the first load of a store page on a throttled "Fast 4G" connection is visible within about 3 seconds;
   - the page reads well at 320 px, on a tablet, and on desktop, with reduced motion on and off;
   - from 768 px the summary scrolls away and the categories stay in view; "Información del negocio" opens the dialog as a sheet on a phone and centered on desktop;
