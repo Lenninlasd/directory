@@ -23,12 +23,12 @@ These tasks start only after the owner approves the whole change in chat and the
 - [ ] 2.1 Add `hasCatalog: boolean` to `Business` in `frontend/src/api/businesses.ts`, and update the test fixtures that build businesses (directory spec, "Business list API").
   - Tests first: `frontend/test/api/businesses.test.ts` reads `hasCatalog` from a response.
   - Verify: the tests pass, and `pnpm -r typecheck` finds no fixture without the field.
-- [ ] 2.2 Add `frontend/src/routing.ts` with `parseRoute`, `storePath`, `navigate`, and `useRoute` (directory spec, "Store page address"; design D-2, D-3).
-  - Tests first, in `frontend/test/routing.test.ts`:
-    - `parseRoute` gives the store route for `/store/{uuid}` and for `/store/abc`, and the directory for `/`, `/store`, `/store/`, `/otra`, `/negocios/{uuid}`, and `/businesses/x`;
-    - `storePath` builds `/store/{id}`;
-    - `useRoute` changes after `navigate`, and again after a `popstate` event, and `navigate` stores the given state in `history.state`.
-  - Verify: the tests pass.
+- [ ] 2.2 Install `@tanstack/react-router` with `pnpm --filter frontend add @tanstack/react-router`, record it in `docs/dependencies.md` (owner approval in chat, 2026-12-04), and add `frontend/src/router.tsx` with the route tree, the type registration, and a `renderWithRouter` test helper in `frontend/test/` (directory spec, "Store page address"; design D-2, D-3, D-5).
+  - Tests first, in `frontend/test/router.test.tsx`, with `createMemoryHistory`:
+    - `/store/{uuid}` and `/store/abc` match the store route with their `businessId`; `/`, `/store`, `/store/`, `/otra`, `/negocios/{uuid}`, and `/businesses/x` show the directory;
+    - a navigation with `state: { fromDirectory: true }` keeps the flag in the location's state, and going back returns to `/`;
+    - after going back, the window is not scrolled to the top by the router (D-5).
+  - Verify: the tests pass, `pnpm-lock.yaml` changes only for the router and its dependencies, and `docs/dependencies.md` has the new row.
 - [ ] 2.3 Add `fetchCatalog` and `CatalogNotFoundError` in `frontend/src/api/catalog.ts`, `catalogQueryKey` in `frontend/src/features/store/queryKeys.ts`, and `useCatalog` in `frontend/src/features/store/useCatalog.ts` (business-catalog spec, "Public catalog"; directory spec, "Store page states"; design D-7).
   - Tests first:
     - `frontend/test/api/catalog.test.ts`: the request goes to `${VITE_API_BASE_URL}/businesses/{id}/catalog`; a `200` returns the currency and the products; a `404` throws `CatalogNotFoundError`; any other status throws a plain error;
@@ -66,7 +66,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 4. Store page (frontend)
 
-- [ ] 4.1 Add `StorePage` with its states, and render it from `App` on a store route, keyed by business id, with `Directory` kept mounted under `hidden` (directory spec, "Store page states" and "Store page address"; design D-4, D-7, D-23).
+- [ ] 4.1 Add `StorePage` with its states, and render it from the store route of `router.tsx`, keyed by business id, with `Directory` kept mounted under `hidden` by the root route, and `App` rendering the `RouterProvider` (directory spec, "Store page states" and "Store page address"; design D-2, D-4, D-7, D-23).
   - Tests first, in `frontend/test/features/store/StorePage.test.tsx`, with mocked API functions:
     - "Cargando…" while the list or the catalog is pending;
     - the load error and "Reintentar", with no technical detail, and "Reintentar" fetching both again;
@@ -117,9 +117,10 @@ These tasks start only after the owner approves the whole change in chat and the
 - [ ] 5.1 Make a catalog tile a link with the "Catálogo" label, keep the dialog for other tiles and for every tile in admin mode, and handle scroll and focus on the way to the store page and back (directory spec, "Business tile", "Business detail dialog", and "Leaving the store page"; design D-5, D-6).
   - Tests first:
     - `frontend/test/features/businesses/BusinessTile.test.tsx`: a business with `hasCatalog` `true` gives a link to `/store/{id}` named "Ver catálogo de {nombre}" with the label "Catálogo"; in admin mode it gives the button "Ver detalles de {nombre}" and still shows the label; a business with `hasCatalog` `false` is unchanged;
-    - `frontend/test/features/businesses/Directory.test.tsx`: a plain click on a catalog tile navigates and opens no dialog; a click with Ctrl or Cmd does not call `navigate`; going back shows the same search text and category, and focuses the tile that was clicked; "Volver al directorio" after a tile calls `history.back()`, and after a direct visit navigates to `/`;
+    - `frontend/test/features/businesses/Directory.test.tsx`: a plain click on a catalog tile navigates and opens no dialog; a click with Ctrl or Cmd does not navigate in the app; going back shows the same search text and category, and focuses the tile that was clicked; "Volver al directorio" after a tile calls `router.history.back()`, and after a direct visit navigates to `/`;
     - the store page, opened from a tile, focuses its `h1`, or "Cargando…" first and then the `h1`, the not-found message, or the error message; focus does not move when it is no longer inside the replaced state.
-  - Verify: the tests pass, and the existing dialog tests pass unchanged apart from fixtures with `hasCatalog`.
+  - The tile and directory tests render inside `renderWithRouter`.
+  - Verify: the tests pass, and the existing dialog tests pass unchanged apart from fixtures with `hasCatalog` and the router wrapper.
 
 ## 6. Check in `dev`
 
