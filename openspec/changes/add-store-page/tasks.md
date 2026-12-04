@@ -30,23 +30,23 @@ These tasks start only after the owner approves the whole change in chat and the
     - a navigation with `state: { fromDirectory: true }` keeps the flag in the location's state, and going back returns to `/`;
     - after going back, the window is not scrolled to the top by the router (D-5).
   - Verify: the tests pass, `pnpm-lock.yaml` changes only for the router and its dependencies, and `docs/dependencies.md` has the new row.
-- [ ] 2.3 Add `fetchCatalog` and `CatalogNotFoundError` in `frontend/src/api/catalog.ts`, `catalogQueryKey` in `frontend/src/features/store/queryKeys.ts`, and `useCatalog` in `frontend/src/features/store/useCatalog.ts` (business-catalog spec, "Public catalog"; directory spec, "Store page states"; design D-7).
+- [x] 2.3 Add `fetchCatalog` and `CatalogNotFoundError` in `frontend/src/api/catalog.ts`, `catalogQueryKey` in `frontend/src/features/store/queryKeys.ts`, and `useCatalog` in `frontend/src/features/store/useCatalog.ts` (business-catalog spec, "Public catalog"; directory spec, "Store page states"; design D-7).
   - Tests first:
     - `frontend/test/api/catalog.test.ts`: the request goes to `${VITE_API_BASE_URL}/businesses/{id}/catalog`; a `200` returns the currency and the products; a `404` throws `CatalogNotFoundError`; any other status throws a plain error;
     - `frontend/test/features/store/useCatalog.test.tsx`: a `404` ends in error after one call, a `500` is retried twice, and the query is not run for an id that is not a UUID.
   - Verify: the tests pass.
-- [ ] 2.4 Add the catalog view in `frontend/src/features/store/catalogView.ts` and the price format in `frontend/src/features/store/price.ts` (directory spec, "Store page catalog" and "Store page prices"; design D-8, D-9).
+- [x] 2.4 Add the catalog view in `frontend/src/features/store/catalogView.ts` and the price format in `frontend/src/features/store/price.ts` (directory spec, "Store page catalog" and "Store page prices"; design D-8, D-9).
   - Tests first, one per scenario of those two requirements:
     - `frontend/test/features/store/catalogView.test.ts`: sections and parts, numbered headings and counts, "Otros", sizes of a product, names that differ only in case or accents, a row without a variant, shared and differing descriptions, and the same name in two parts staying apart;
     - `frontend/test/features/store/price.test.ts`: every row of the price table, with U+00A0 after `$` and before `€`, a price note, and no price and no note.
   - Verify: the tests pass, and neither module imports React.
-- [ ] 2.5 Add `activeSection(headingTops, threshold)` to `frontend/src/features/store/activeSection.ts` (directory spec, "Store page category bar", scenario "Reading"; design D-10).
+- [x] 2.5 Add `activeSection(headingTops, threshold)` to `frontend/src/features/store/activeSection.ts` (directory spec, "Store page category bar", scenario "Reading"; design D-10).
   - Tests first, in `frontend/test/features/store/activeSection.test.ts`: no heading reached gives `0`, the last heading at or above the threshold wins, and a heading exactly at the threshold counts.
   - Verify: the tests pass.
-- [ ] 2.6 Add `todayHours(openingHours, date)` to `frontend/src/features/store/todayHours.ts`, exporting the one-day formatter of `frontend/src/features/businesses/openingHours.ts` for it (directory spec, "Store page business summary", scenarios "Hours of today" and "Closed today"; design D-16).
+- [x] 2.6 Add `todayHours(openingHours, date)` to `frontend/src/features/store/todayHours.ts`, exporting the one-day formatter of `frontend/src/features/businesses/openingHours.ts` for it (directory spec, "Store page business summary", scenarios "Hours of today" and "Closed today"; design D-16).
   - Tests first, in `frontend/test/features/store/todayHours.test.ts`: a Saturday with 08:00 to 14:00 gives "Hoy · 8:00 a. m. – 2:00 p. m."; two ranges in one day are joined by " y "; a day without ranges gives "Hoy · Cerrado"; no ranges at all give `null`; a Sunday date (`getDay()` 0) reads the ranges of day 7.
   - Verify: the tests pass, and `frontend/test/features/businesses/openingHours.test.ts` passes unchanged.
-- [ ] 2.7 Add the order in `frontend/src/features/store/order.ts`, its message in `frontend/src/features/store/orderMessage.ts`, and an optional text to `buildWhatsappUrl` in `frontend/src/features/businesses/whatsapp.ts` (directory spec, "Store page quantities", "Store page order panel", scenarios "The amount of a line" and "The total", "Store page order message", and "Store page order memory", scenario "A catalog published again"; design D-20, D-21).
+- [x] 2.7 Add the order in `frontend/src/features/store/order.ts`, its message in `frontend/src/features/store/orderMessage.ts`, and an optional text to `buildWhatsappUrl` in `frontend/src/features/businesses/whatsapp.ts` (directory spec, "Store page quantities", "Store page order panel", scenarios "The amount of a line" and "The total", "Store page order message", and "Store page order memory", scenario "A catalog published again"; design D-20, D-21).
   - Tests first:
     - `frontend/test/features/store/order.test.ts`: `addUnit` and `removeUnit` from 0 to 2 and back, with the product leaving the order at 0; `removeLine`; `orderLines` in catalog order, dropping ids not in the catalog; `orderSummary` for every row of the total table; `parseSavedOrder` accepts `{"id":2}` and returns `{}` for invalid JSON, an array, zero, negative, or decimal units, and a non-number;
     - `frontend/test/features/store/orderMessage.test.ts`: the exact message of the scenario "Message format", the last line with only products with no price, and with every product priced;

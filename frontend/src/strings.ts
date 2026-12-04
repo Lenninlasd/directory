@@ -68,4 +68,22 @@ export const strings = {
   adminKeyLabel: 'Clave de administrador',
   adminKeyContinue: 'Continuar',
   wrongAdminKey: 'Clave incorrecta',
+
+  // Directory spec, "Store page text" (add-store-page).
+  /** The section of the products with no category. */
+  otherSection: 'Otros',
+  /** A price of 0. */
+  free: 'Gratis',
+  /** A product with no price and no price note. */
+  priceOnRequest: 'Precio a consultar',
+  /** `hours` comes from the one-day format of "Opening hours display", or is "Cerrado". */
+  todayHours: (hours: string): string => `Hoy · ${hours}`,
+
+  // Directory spec, "Store page order message": the lines of the WhatsApp message of an order.
+  orderMessageGreeting: (businessName: string): string => `Hola, quiero hacer este pedido en *${businessName}*:`,
+  orderMessageLine: (units: number, product: string, amount: string): string => `- ${units} × ${product}: ${amount}`,
+  orderMessagePriceOnRequest: 'precio a consultar',
+  orderMessageTotal: (total: string): string => `*Total: ${total}*`,
+  /** After a total that leaves out products with no price, in the message and in the order panel. */
+  orderPending: '+ lo que falta consultar',
 } as const;
