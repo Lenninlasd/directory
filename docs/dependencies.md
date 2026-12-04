@@ -39,6 +39,15 @@ Version ranges live in each `package.json` and exact versions in `pnpm-lock.yaml
 
 Tools outside the lockfile are documented with their required version in `infra/README.md`.
 
+## Fonts
+
+Font files kept in the repository and served by the site itself, never loaded from a font service. Each folder keeps the license file of each font.
+
+| Font | License | Folder | Why | Approved |
+|---|---|---|---|---|
+| Fraunces (variable, axes `opsz` and `wght`, roman, latin subset, WOFF2) | SIL Open Font License 1.1 | `frontend/src/assets/fonts/` (`Fraunces-OFL.txt`) | The serif of the store page: business name, section headings, and product names (add-store-page, Owner decision E, design D-11) | 2026-12-04, owner in chat |
+| Instrument Sans (variable, axis `wght`, latin subset, WOFF2) | SIL Open Font License 1.1 | `frontend/src/assets/fonts/` (`InstrumentSans-OFL.txt`) | The sans serif of the rest of the store page text (add-store-page, Owner decision E, design D-11) | 2026-12-04, owner in chat |
+
 ## Sources
 
 The entries up to 2026-11-02 come from section 8a of the archived spec 001 and section 9 of the archived spec 002, in `openspec/changes/archive/`.

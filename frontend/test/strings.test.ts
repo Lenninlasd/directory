@@ -81,3 +81,92 @@ describe('strings', () => {
     expect(strings.changedDays('lunes, miércoles y sábado')).toBe('Días con cambios: lunes, miércoles y sábado');
   });
 });
+
+// Directory spec, "Store page text", scenario "Wording table" (add-store-page), one row after another.
+// "Cargando…" and "Reintentar" are the directory's texts, checked above through the shared keys.
+describe('store page strings', () => {
+  const NBSP = ' ';
+
+  it('has the exact fixed texts of the wording table', () => {
+    expect(strings).toMatchObject({
+      backToDirectory: 'Volver al directorio',
+      catalogBadge: 'Catálogo',
+      onlineOrders: 'Pedidos en línea',
+      storeIntro: 'Elige con calma, arma tu pedido y envíalo por WhatsApp.',
+      businessInfo: 'Información del negocio',
+      showMore: 'Más',
+      showLess: 'Menos',
+      menuHeading: 'Menú',
+      categoryBarLabel: 'Categorías del catálogo',
+      otherSection: 'Otros',
+      free: 'Gratis',
+      priceOnRequest: 'Precio a consultar',
+      orderTitle: 'Tu pedido',
+      clearOrder: 'Vaciar',
+      closeOrder: 'Cerrar pedido',
+      emptyOrderTitle: 'Aún no has elegido nada.',
+      emptyOrderHint: 'Toca + en cualquier producto para empezar tu pedido.',
+      lineOnRequest: 'A consultar',
+      totalLabel: 'Total',
+      orderPending: '+ lo que falta consultar',
+      sendOrder: 'Enviar pedido por WhatsApp',
+      viewOrder: 'Ver pedido',
+      loading: 'Cargando…',
+      retry: 'Reintentar',
+      catalogLoadError: 'No pudimos cargar el catálogo. Inténtalo de nuevo.',
+      storeNotFound: 'No encontramos este negocio',
+      viewAllBusinesses: 'Ver todos los negocios',
+      noCatalog: 'Este negocio aún no tiene catálogo.',
+    });
+  });
+
+  it('names a tile that opens a store page and the browser title after the business', () => {
+    expect(strings.viewCatalogLabel('Café del Río')).toBe('Ver catálogo de Café del Río');
+    expect(strings.storePageTitle('Café del Río')).toBe('Café del Río · Directorio de Alameda del Río');
+  });
+
+  it('uses the singular and plural product count', () => {
+    expect(strings.productCount(1)).toBe('1 producto');
+    expect(strings.productCount(87)).toBe('87 productos');
+  });
+
+  it('counts the sections in plural, since a single section shows no count (scenario "One section")', () => {
+    expect(strings.sectionCount(14)).toBe('14 categorías');
+  });
+
+  it('names the currency of the prices', () => {
+    expect(strings.pricesIn).toEqual({ COP: 'Precios en pesos colombianos', EUR: 'Precios en euros' });
+  });
+
+  it('writes the hours of today, open or closed', () => {
+    expect(strings.todayHours('8:00 a. m. – 2:00 p. m.')).toBe('Hoy · 8:00 a. m. – 2:00 p. m.');
+    expect(strings.todayHours('Cerrado')).toBe('Hoy · Cerrado');
+  });
+
+  it('names the quantity controls and the remove button after the product', () => {
+    expect(strings.addUnitLabel('Jugo natural Mora')).toBe('Agregar Jugo natural Mora');
+    expect(strings.removeUnitLabel('Jugo natural Mora')).toBe('Quitar uno: Jugo natural Mora');
+    expect(strings.removeLineLabel('Jugo natural Mora')).toBe('Eliminar Jugo natural Mora del pedido');
+  });
+
+  it('writes the unit price of a line', () => {
+    expect(strings.unitPrice(`$${NBSP}8.000`)).toBe(`$${NBSP}8.000 c/u`);
+  });
+
+  // Once the order is empty, the status message is `emptyOrderTitle` (design D-22).
+  it('announces the order with the singular or plural count and the total on one line', () => {
+    expect(strings.orderAnnouncement(1, `$${NBSP}8.000`)).toBe(`Tu pedido: 1 producto, $${NBSP}8.000`);
+    expect(strings.orderAnnouncement(3, `$${NBSP}16.000 + lo que falta consultar`)).toBe(
+      `Tu pedido: 3 productos, $${NBSP}16.000 + lo que falta consultar`,
+    );
+  });
+
+  it('writes the lines of the order message (directory spec, "Store page order message")', () => {
+    expect(strings.orderMessageGreeting('Panadería La Esquina')).toBe(
+      'Hola, quiero hacer este pedido en *Panadería La Esquina*:',
+    );
+    expect(strings.orderMessageLine(2, 'Limonada', `$${NBSP}16.000`)).toBe(`- 2 × Limonada: $${NBSP}16.000`);
+    expect(strings.orderMessagePriceOnRequest).toBe('precio a consultar');
+    expect(strings.orderMessageTotal(`$${NBSP}16.000`)).toBe(`*Total: $${NBSP}16.000*`);
+  });
+});

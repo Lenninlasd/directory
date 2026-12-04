@@ -55,13 +55,13 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 3. Look and text (frontend)
 
-- [ ] 3.1 Add the fonts and the store tokens (directory spec, "Store page look"; design D-11, D-12).
+- [x] 3.1 Add the fonts and the store tokens (directory spec, "Store page look"; design D-11, D-12).
   - Download the latin WOFF2 subsets of Fraunces (roman, `opsz` and `wght`) and Instrument Sans (`wght`) and their `OFL.txt` files into `frontend/src/assets/fonts/`, and note their sizes in `design.md`, "Open Questions".
   - Add the `@font-face` rules with `font-display: swap`, and the tokens and animations of D-12 with their contrast ratios in the comment of `frontend/src/index.css`.
   - Record both fonts in `docs/dependencies.md`, in a new "Fonts" table, with the license, the folder, why, and the approval date.
   - No automated test: the look is checked in task 6.1.
   - Verify: `pnpm --filter frontend build` succeeds, `frontend/dist/assets/` holds the two hashed font files, `frontend/dist` has no top-level `404.html`, and no file of `frontend/` points to a font service.
-- [ ] 3.2 Add the store page, order, and tile texts to `frontend/src/strings.ts` (directory spec, "Store page text").
+- [x] 3.2 Add the store page, order, and tile texts to `frontend/src/strings.ts` (directory spec, "Store page text").
   - Tests first: `frontend/test/strings.test.ts` checks every row of the spec's wording table, including "1 producto" and "{n} productos", and the announcement of the order.
   - Verify: the tests pass.
 

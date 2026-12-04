@@ -82,3 +82,4 @@ See `proposal.md` for why. The current state that shapes the approach:
 ## Open Questions
 
 - The exact size of the two font files is known only after downloading them. If they pass 200 KB together, the task keeps fewer weights of Fraunces and notes it here.
+  - Answered in task 3.1 (2026-12-04): `fraunces-latin.woff2` is 67,388 bytes (axes `opsz` 9 to 144 and `wght` 100 to 900, declared as 300 to 700 like the playground) and `instrument-sans-latin.woff2` is 29,904 bytes (`wght` 400 to 700), 97,292 bytes together. That is under 200 KB, so every weight stays. Both come from the Google Fonts latin subsets and are served by the site. The playground's one italic text ("Aún no has elegido nada.") gets a slanted roman from the browser, since D-11 keeps Fraunces roman only.
