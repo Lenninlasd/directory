@@ -150,6 +150,44 @@ While a business has a valid WhatsApp number, the system SHALL offer a WhatsApp 
 - **WHEN** "Enviar pedido por WhatsApp" is shown on the store page
 - **THEN** it is a dark brown button of the store page's look with that text and no glyph, and it opens the business's number as a contact button does
 
+### Requirement: Interface text
+All interface text SHALL be in Spanish, with the exact wording of the table in the first scenario. Everything else (specs, code, and API field names) is in English. Admin mode text is defined in the business-editing spec.
+
+#### Scenario: Wording table (001 section 3, 003 section 6)
+- **WHEN** the directory shows a text for one of the places in this table
+- **THEN** it is exactly the text of that row, with the same wording and characters
+
+| Where | Text |
+|---|---|
+| Header title | "Negocios en Alameda del Río" |
+| Loading | "Cargando…" |
+| Load error and its button | "No pudimos cargar los negocios. Inténtalo de nuevo." / "Reintentar" |
+| No businesses at all | "Aún no hay negocios disponibles" |
+| Search field placeholder | "Buscar negocios o categorías" |
+| Search field accessible name | "Buscar negocios" |
+| Search clear button accessible name | "Borrar búsqueda" |
+| Category filter accessible name | "Categorías" |
+| "All categories" option | "Todos" |
+| Featured section title and subtitle | "Visítalos en su tienda" / "Negocios con local físico" |
+| Full list title | "Todos los negocios", or the selected category name |
+| Result count | "1 negocio" / "{n} negocios" |
+| No matching businesses | "No encontramos negocios" / "Prueba con otra búsqueda o categoría." |
+| Store type badge | "En tienda" / "Solo domicilios" |
+| Tile accessible name, when the tile opens the dialog | "Ver detalles de {nombre}" |
+| Tile WhatsApp button accessible name | "Contactar a {nombre} por WhatsApp" |
+| WhatsApp greeting | "Hola, te encontré en el directorio de Alameda del Río" |
+| Dialog close button accessible name | "Cerrar" |
+| Dialog location row label | "Ubicación" |
+| Dialog Maps link | "Ver en Google Maps" |
+| Dialog opening hours row label | "Horario" |
+| Dialog website row label | "Página web" |
+| Dialog Instagram row label | "Instagram" |
+| Description expand button | "Ver más" / "Ver menos" |
+| Day names, Monday to Sunday | "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo" |
+| A day without hours | "Cerrado" |
+| Dialog WhatsApp button | "Escribir por WhatsApp" |
+| Dialog, no WhatsApp | "Este negocio no tiene WhatsApp registrado" |
+
 ### Requirement: Deliberate exclusions
 The directory SHALL NOT include the features in the table of the first scenario. Each was left out on purpose, and a change that adds one SHALL remove it from this table.
 
@@ -185,7 +223,7 @@ The directory SHALL NOT include the features in the table of the first scenario.
 A business with a published catalog SHALL have a store page at `/store/{id}`, where `{id}` is its id. Opening that address directly, reloading it, or moving to it with the browser's back and forward buttons SHALL show the same page. Any other path SHALL show the directory.
 
 #### Scenario: Opening from a tile
-- **WHEN** the user activates the tile of a business with `hasCatalog` `true`
+- **WHEN** the user activates the tile of a business with `hasCatalog` `true`, outside admin mode
 - **THEN** the page address becomes `/store/{id}`, the store page is shown from its top, and the directory is no longer visible
 
 #### Scenario: Opening the address directly
@@ -202,7 +240,11 @@ A business with a published catalog SHALL have a store page at `/store/{id}`, wh
 
 #### Scenario: Focus on arrival
 - **WHEN** the store page opens from a tile
-- **THEN** keyboard focus moves to the business name, so a screen reader announces the new page
+- **THEN** keyboard focus moves to the main text of what the store page shows, so a screen reader announces it: the business name, "Cargando…", the not-found message, or the load error message
+
+#### Scenario: Focus when the state changes
+- **WHEN** the page, "Cargando…", the not-found message, or the load error replaces another of them while keyboard focus is inside the one replaced
+- **THEN** keyboard focus moves to the main text of the new one
 
 ### Requirement: Leaving the store page
 Leaving a store page with the browser's back button or the "Volver al directorio" link SHALL show the directory as the user left it: the same search text, selected category, and scroll position, with keyboard focus on the tile that opened the store page.
@@ -247,7 +289,7 @@ The store page SHALL have a bar that stays visible while scrolling, with the "Vo
 - **THEN** every part is usable and nothing overflows the screen
 
 ### Requirement: Store page header
-Under the top bar, the store page SHALL show a header with the line "Pedidos en línea", the business name as the main heading, the text "Elige con calma, arma tu pedido y envíalo por WhatsApp.", and the number of products, the number of sections, and the currency.
+Under the top bar, the store page SHALL show a header with the line "Pedidos en línea", the business name as the main heading, the text "Elige con calma, arma tu pedido y envíalo por WhatsApp.", and the number of products, the number of sections, and the currency. Without a valid WhatsApp number, or without products, parts of it SHALL be left out as its scenarios say.
 
 #### Scenario: Header content
 - **WHEN** the store page of a business with a valid WhatsApp number and a catalog of 87 products in 14 sections in `COP` is shown
@@ -260,6 +302,10 @@ Under the top bar, the store page SHALL show a header with the line "Pedidos en 
 #### Scenario: One section
 - **WHEN** the catalog has a single section
 - **THEN** the header leaves out the number of sections
+
+#### Scenario: No catalog
+- **WHEN** the business has no published products ("Store page states", scenario "No catalog")
+- **THEN** the header shows only the business name, and leaves out "Pedidos en línea", the text about WhatsApp, the counts, and the currency
 
 ### Requirement: Store page business summary
 The store page SHALL show a summary of the business: its category and store type, its location summary, today's hours, its description limited to three lines with "Más" and "Menos", and the button "Información del negocio". A field without data SHALL be left out.
@@ -418,7 +464,7 @@ The store page SHALL always show one of: the page, "Cargando…", the not-found 
 
 #### Scenario: No catalog
 - **WHEN** the business is active and its catalog has no products
-- **THEN** its header and summary are shown, "Información del negocio" still opens the dialog, and "Este negocio aún no tiene catálogo." takes the place of the catalog, with no category bar, no order panel, and no bar at the bottom
+- **THEN** its header, with only the name ("Store page header"), and its summary are shown, "Información del negocio" still opens the dialog, and "Este negocio aún no tiene catálogo." takes the place of the catalog, with no category bar, no order panel, and no bar at the bottom
 
 #### Scenario: Data freshness
 - **WHEN** a catalog is published or a business changes
@@ -434,6 +480,7 @@ While the business has a valid WhatsApp number, every product row SHALL have a q
 #### Scenario: Changing the quantity
 - **WHEN** a row shows 2 units and the user activates "−" twice
 - **THEN** it shows 1 after the first, and after the second the product leaves the order and the row shows the round "+" again
+- **AND** keyboard focus stays on the row's control, on the round "+" once the product leaves the order
 
 #### Scenario: Sizes
 - **WHEN** "Jugo natural" has rows for "Lulo" and "Mora" and the user adds "Mora"
@@ -482,6 +529,10 @@ The store page SHALL show the order in a panel headed "Tu pedido", with the numb
 - **WHEN** the user activates "Eliminar {producto} del pedido" on a line, or "Vaciar" in the panel's heading
 - **THEN** that line leaves the order, or the whole order is emptied
 
+#### Scenario: Focus after a line leaves
+- **WHEN** a line leaves the order from its remove button or its "−", or the user activates "Vaciar"
+- **THEN** keyboard focus moves to the remove button of the line that took its place, or of the line before it when it was the last line, or to the heading "Tu pedido" when the order is empty
+
 #### Scenario: The total
 - **WHEN** the panel or the bar at the bottom shows the total
 - **THEN** it is the text of this table, with the price formats of "Store page prices"
@@ -498,7 +549,7 @@ The store page SHALL show the order in a panel headed "Tu pedido", with the numb
 
 #### Scenario: Message format
 - **WHEN** the order of "Panadería La Esquina" has 2 "Limonada" at `8000` and 1 "Sopa del día" with no price, in `COP`
-- **THEN** the prefilled message is exactly these five lines:
+- **THEN** the prefilled message is exactly this text, six lines with the second and the fifth blank:
 
 ```
 Hola, quiero hacer este pedido en *Panadería La Esquina*:
@@ -584,7 +635,7 @@ The store page SHALL meet WCAG 2.1 level AA like the directory, with headings in
 
 #### Scenario: Order changes
 - **WHEN** the number of units of the order changes
-- **THEN** assistive technology announces the new number of units and the total, without moving the focus
+- **THEN** assistive technology announces the new number of units and the total, or that the order is empty, through a status message that does not move the focus
 
 #### Scenario: Reduced motion
 - **WHEN** the system setting for reduced motion is on
@@ -632,7 +683,7 @@ The texts of the store page and of the tiles that open it SHALL be in Spanish, w
 | Total with products with no price | "+ lo que falta consultar", or "Precio a consultar" when no product has a price |
 | Send button | "Enviar pedido por WhatsApp" |
 | Bar at the bottom | "Ver pedido" |
-| Order announced to assistive technology | "Tu pedido: 1 producto, {total}" / "Tu pedido: {n} productos, {total}" |
+| Order announced to assistive technology | "Tu pedido: 1 producto, {total}" / "Tu pedido: {n} productos, {total}", where `{total}` is the text of "The total" on one line ("$ 16.000 + lo que falta consultar"); once the order is empty, "Aún no has elegido nada." |
 | Order message | The lines of "Store page order message" |
 | Loading | "Cargando…" |
 | Load error and its button | "No pudimos cargar el catálogo. Inténtalo de nuevo." / "Reintentar" |

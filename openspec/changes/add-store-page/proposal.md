@@ -20,7 +20,7 @@
 - **Two self-hosted fonts**, Fraunces and Instrument Sans, under the SIL Open Font License. They are served from the site, never from Google, so no visitor data reaches a third party.
 - **"WhatsApp contact" distinguishes contact from ordering.** The contact buttons keep the greeting and the official glyph on WhatsApp green. The order buttons of the store page send the order and use the store's dark brown, with the word "WhatsApp" and no glyph (Owner decision I).
 - **Deliberate exclusions change** in three specs:
-  - `directory`: "A page or URL per business" now applies only to businesses without a catalog. "Extended business attributes" no longer says the directory hides products and prices. A row for what ordering still leaves out is added: payment, delivery address, and orders kept by the site.
+  - `directory`: "A page or URL per business" now applies only to businesses without a catalog. "Extended business attributes" no longer says the directory hides products and prices. "Embedded maps, directions, choosing a delivery address" now names the store page's Maps link too. Two rows are added: what ordering still leaves out (online payment, order tracking, and orders received or stored by the site), and searching or filtering inside a catalog.
   - `business-catalog`: "Showing the catalog on the directory screens" is removed. The admin catalog editor stays excluded, and so do drops and "Agotado".
   - `infrastructure`: "Routing for more than one page" is removed.
 
@@ -58,7 +58,7 @@ None. The store page is part of the public directory, so its requirements go int
 
 ### Modified Capabilities
 
-- `directory`: "Business list API" (adds `hasCatalog`), "Business tile" (a catalog tile is a link with a label), "Business detail dialog" (opens only for businesses without a catalog, or in admin mode), "WhatsApp contact" (contact buttons and order buttons), "Deliberate exclusions" (three rows change, three rows are added, one is removed). New requirements for the store page: address, leaving the page, layout, header, business summary, information dialog, catalog display, prices, category bar, states, quantities, order panel, order message, order memory, look, accessibility, and interface text.
+- `directory`: "Business list API" (adds `hasCatalog`), "Business tile" (a catalog tile is a link with a label), "Business detail dialog" (opens only for businesses without a catalog, or in admin mode), "WhatsApp contact" (contact buttons and order buttons), "Interface text" (the tile's accessible name now names the tiles that open the dialog), "Deliberate exclusions" (three rows change and two are added). New requirements for the store page: address, leaving the page, layout, header, business summary, information dialog, catalog display, prices, category bar, states, quantities, order panel, order message, order memory, look, accessibility, and interface text.
 - `business-catalog`: "Deliberate exclusions" (the directory now shows the catalog and orders from it).
 - `infrastructure`: "Frontend hosting" (a store page address serves the app) and "Deliberate exclusions" (routing for more than one page).
 

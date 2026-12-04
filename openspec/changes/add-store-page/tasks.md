@@ -15,7 +15,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Tests first:
     - `backend/test/repositories/businessRepository.test.ts`: the SQL selects `has_catalog` with an `EXISTS` over `products`, still lists its columns explicitly, and a record with a non-boolean `has_catalog` is refused like any other column;
     - `backend/test/services/businessService.test.ts`: `hasCatalog` `true` and `false` are passed through unchanged;
-    - the app test of `GET /businesses`: each business has exactly the twelve fields of the spec, in the example's shape.
+    - `backend/test/handlers/lambda.test.ts`, "GET /businesses handler": each business has exactly the twelve fields of the spec, in the example's shape.
   - Verify: the tests pass, and no migration, route, or IAM change is part of the diff.
 
 ## 2. Routing, data, and pure modules (frontend)
@@ -77,7 +77,7 @@ These tasks start only after the owner approves the whole change in chat and the
 - [ ] 4.2 Add `StoreHeader`, `BusinessSummary`, `CatalogSection`, and `ProductItem`, and lay out the page in two columns from `md`, with the summary and the categories on the left (directory spec, "Store page layout", "Store page header", "Store page business summary", "Store page catalog", and "Store page prices"; design D-13, D-14, D-18).
   - Tests first, in `frontend/test/features/store/StorePage.test.tsx`:
     - the business name is the `h1`, each section is `h2`, each part is `h3`, and the summary is a region named "Información del negocio";
-    - the header shows "Pedidos en línea", the WhatsApp text, the counts, and the currency, leaves out the count of sections for one section, and leaves out the WhatsApp texts for a business without a valid number;
+    - the header shows "Pedidos en línea", the WhatsApp text, the counts, and the currency, leaves out the count of sections for one section, leaves out the WhatsApp texts for a business without a valid number, and shows only the name for a business without products;
     - the summary shows "{categoría} · En tienda" or "Solo domicilios", the location, the hours of today, and "Información del negocio", and leaves out a missing description or hours;
     - "Más" shows only when the clamped description overflows (stubbing `scrollHeight` and `clientHeight`, as `BusinessDetailDialog.test.tsx` does), and turns into "Menos" with `aria-expanded`;
     - sections, parts, rows, and prices render as the view module says.
@@ -96,19 +96,20 @@ These tasks start only after the owner approves the whole change in chat and the
     - activating an item calls `scrollIntoView` on its section with `smooth`, or `instant` when `matchMedia` reports reduced motion;
     - the marked item has `aria-current="true"`.
   - Verify: the tests pass, and in the dev server the marked item follows the scroll on a phone width and on a desktop width.
-- [ ] 4.5 Add `useOrder` and `QuantityControl`, with a control on every product row (directory spec, "Store page quantities" and "Store page order memory"; design D-20).
+- [ ] 4.5 Add `useOrder` and `QuantityControl`, with a control on every product row (directory spec, "Store page quantities" and "Store page order memory"; design D-20, D-24).
   - Tests first:
     - `frontend/test/features/store/useOrder.test.tsx`: the order starts from what `sessionStorage` holds for that business, is written on every change under `alameda.order.v1.{businessId}`, removes the key when it is empty, keeps two businesses apart, ignores an invalid saved value, and keeps working in memory when `getItem` and `setItem` throw;
-    - `frontend/test/features/store/StorePage.test.tsx`: "+" named "Agregar {producto}" adds one unit and turns into "−", "1", and "+"; "Quitar uno: {producto}" at 1 brings the round "+" back; a product with rows has one control per row; a business without a valid WhatsApp number shows no control; leaving and opening the page again, or rendering it again from scratch, keeps the order.
+    - `frontend/test/features/store/StorePage.test.tsx`: "+" named "Agregar {producto}" adds one unit and turns into "−", "1", and "+"; "Quitar uno: {producto}" at 1 brings the round "+" back, with keyboard focus on it; a product with rows has one control per row; a business without a valid WhatsApp number shows no control; leaving and opening the page again, or rendering it again from scratch, keeps the order.
   - Verify: the tests pass.
-- [ ] 4.6 Add `OrderPanel`, `OrderBar`, and `OrderDrawer`, the third column from `xl`, the announcement of the order, and "Enviar pedido por WhatsApp" (directory spec, "Store page layout", "Store page order panel", "Store page order message", "WhatsApp contact", scenario "Order buttons", and "Store page accessibility"; design D-15, D-21, D-22).
+- [ ] 4.6 Add `OrderPanel`, `OrderBar`, and `OrderDrawer`, the third column from `xl`, the announcement of the order, and "Enviar pedido por WhatsApp" (directory spec, "Store page layout", "Store page order panel", "Store page order message", "WhatsApp contact", scenario "Order buttons", and "Store page accessibility"; design D-15, D-21, D-22, D-24).
   - Tests first, in `frontend/test/features/store/OrderPanel.test.tsx` and `StorePage.test.tsx`, with the dialog stand-ins of `test/setup.ts`:
     - the empty order shows its two texts, and no total, "Vaciar", or send link;
     - a line shows `{producto}`, its control, "Eliminar {producto} del pedido", its amount, "{precio} c/u" from two units, and "A consultar" with no price; lines follow catalog order;
     - "Vaciar" and the remove button change the order; the count next to "Tu pedido" and the total follow every row of the total table;
     - "Enviar pedido por WhatsApp" is a link with `target="_blank"` to `buildWhatsappUrl(number, orderMessage(...))`, with no glyph;
     - `OrderBar` shows only with units, with the count, "Ver pedido", and the total, and opens the drawer named "Tu pedido"; "Cerrar pedido" closes it and focus returns to "Ver pedido";
-    - the `role="status"` element reads "Tu pedido: 2 productos, $ 16.000" after two units of "Limonada".
+    - after a line leaves from its remove button or its "−", focus is on the remove button of the line that took its place, or of the previous line for the last one, and after "Vaciar" on the heading "Tu pedido"; a change made from the catalog does not move focus into the panel;
+    - the `role="status"` element reads "Tu pedido: 2 productos, $ 16.000" after two units of "Limonada", "Tu pedido: 3 productos, $ 16.000 + lo que falta consultar" after one "Sopa del día" with no price, and "Aún no has elegido nada." after "Vaciar".
   - Verify: the tests pass, and in the dev server, at 1280 × 800, the column shows three lines, the total, and the send button without scrolling inside it, the bar and the drawer show below 1280 px, and nothing slides with reduced motion on.
 
 ## 5. Directory integration (frontend)
@@ -117,7 +118,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Tests first:
     - `frontend/test/features/businesses/BusinessTile.test.tsx`: a business with `hasCatalog` `true` gives a link to `/store/{id}` named "Ver catálogo de {nombre}" with the label "Catálogo"; in admin mode it gives the button "Ver detalles de {nombre}" and still shows the label; a business with `hasCatalog` `false` is unchanged;
     - `frontend/test/features/businesses/Directory.test.tsx`: a plain click on a catalog tile navigates and opens no dialog; a click with Ctrl or Cmd does not call `navigate`; going back shows the same search text and category, and focuses the tile that was clicked; "Volver al directorio" after a tile calls `history.back()`, and after a direct visit navigates to `/`;
-    - the store page focuses its `h1` when it opens from a tile.
+    - the store page, opened from a tile, focuses its `h1`, or "Cargando…" first and then the `h1`, the not-found message, or the error message; focus does not move when it is no longer inside the replaced state.
   - Verify: the tests pass, and the existing dialog tests pass unchanged apart from fixtures with `hasCatalog`.
 
 ## 6. Check in `dev`
