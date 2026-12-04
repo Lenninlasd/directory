@@ -53,3 +53,7 @@ if (typeof Element.prototype.scrollIntoView !== 'function') {
 if (typeof Element.prototype.scrollTo !== 'function') {
   Element.prototype.scrollTo = function scrollTo() {};
 }
+
+// jsdom's window.scrollTo() exists but only reports "Not implemented" on the console. The directory and the store
+// page scroll the window themselves (design D-5), so it is replaced with one that does nothing. Tests spy on it.
+window.scrollTo = function scrollTo() {};

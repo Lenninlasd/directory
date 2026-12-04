@@ -117,7 +117,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 5. Directory integration (frontend)
 
-- [ ] 5.1 Make a catalog tile a link with the "Catálogo" label, keep the dialog for other tiles and for every tile in admin mode, and handle scroll and focus on the way to the store page and back (directory spec, "Business tile", "Business detail dialog", and "Leaving the store page"; design D-5, D-6).
+- [x] 5.1 Make a catalog tile a link with the "Catálogo" label, keep the dialog for other tiles and for every tile in admin mode, and handle scroll and focus on the way to the store page and back (directory spec, "Business tile", "Business detail dialog", and "Leaving the store page"; design D-5, D-6).
   - Tests first:
     - `frontend/test/features/businesses/BusinessTile.test.tsx`: a business with `hasCatalog` `true` gives a link to `/store/{id}` named "Ver catálogo de {nombre}" with the label "Catálogo"; in admin mode it gives the button "Ver detalles de {nombre}" and still shows the label; a business with `hasCatalog` `false` is unchanged;
     - `frontend/test/features/businesses/Directory.test.tsx`: a plain click on a catalog tile navigates and opens no dialog; a click with Ctrl or Cmd does not navigate in the app; in `frontend/test/App.test.tsx`, with a memory-history router, going back shows the same search text and category, and focuses the tile that was clicked; "Volver al directorio" after a tile calls `router.history.back()`, and after a direct visit navigates to `/`;

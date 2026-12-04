@@ -187,6 +187,94 @@ describe('StorePage browser title', () => {
   });
 });
 
+// directory spec, "Store page address", scenarios "Opening from a tile", "Focus on arrival", and "Focus when the state
+// changes"; add-store-page design D-5.
+describe('StorePage scroll and focus', () => {
+  const heading = { level: 1, name: 'Panadería La Esquina' } as const;
+
+  /** A catalog request that answers when the test says so. */
+  function deferredCatalog(): (catalog: Catalog) => void {
+    let answer: (catalog: Catalog) => void = () => {};
+    fetchCatalogMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    return (catalog) => answer(catalog);
+  }
+
+  it('scrolls the window to its top when it opens', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo');
+    fetchBusinessesMock.mockReturnValue(never());
+
+    renderStorePage();
+
+    await screen.findByText('Cargando…');
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+  });
+
+  it('opened from a tile, focuses "Cargando…" and then the business name', async () => {
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    const answerCatalog = deferredCatalog();
+
+    renderStorePage(BUSINESS_ID, { fromTile: true });
+
+    expect(await screen.findByText('Cargando…')).toHaveFocus();
+    await act(async () => answerCatalog(storeCatalog));
+    expect(await screen.findByRole('heading', heading)).toHaveFocus();
+  });
+
+  it('opened from a tile, focuses the not-found message', async () => {
+    fetchBusinessesMock.mockReturnValue(never());
+
+    renderStorePage('abc', { fromTile: true });
+
+    expect(await screen.findByText('No encontramos este negocio')).toHaveFocus();
+  });
+
+  it('opened from a tile, focuses the load error after "Cargando…", and "Cargando…" again from "Reintentar"', async () => {
+    vi.useFakeTimers();
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    fetchCatalogMock.mockRejectedValue(new Error('GET /catalog failed with status 500'));
+
+    renderStorePage(BUSINESS_ID, { fromTile: true });
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(screen.getByText('Cargando…')).toHaveFocus();
+    await act(() => vi.advanceTimersByTimeAsync(2050));
+    expect(screen.getByText(loadError)).toHaveFocus();
+
+    const answerCatalog = deferredCatalog();
+    const retryButton = screen.getByRole('button', { name: 'Reintentar' });
+    retryButton.focus();
+    fireEvent.click(retryButton);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(screen.getByText('Cargando…')).toHaveFocus();
+
+    answerCatalog(storeCatalog);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(screen.getByRole('heading', heading)).toHaveFocus();
+  });
+
+  it('keeps focus where the person moved it when the page replaces "Cargando…"', async () => {
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    const answerCatalog = deferredCatalog();
+    renderStorePage(BUSINESS_ID, { fromTile: true });
+    expect(await screen.findByText('Cargando…')).toHaveFocus();
+    const backLink = screen.getByRole('link', { name: 'Volver al directorio' });
+    backLink.focus();
+
+    await act(async () => answerCatalog(storeCatalog));
+
+    await screen.findByRole('heading', heading);
+    expect(backLink).toHaveFocus();
+  });
+
+  it('opened directly, does not move focus on arrival', async () => {
+    fetchBusinessesMock.mockReturnValue(never());
+
+    renderStorePage();
+
+    expect(await screen.findByText('Cargando…')).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+});
+
 /** Renders the page of a loaded business and catalog, and waits for its main heading. */
 async function renderLoadedPage(business: Business = storeBusiness(), catalog: Catalog = storeCatalog) {
   fetchBusinessesMock.mockResolvedValue([business]);

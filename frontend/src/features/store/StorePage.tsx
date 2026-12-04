@@ -1,6 +1,7 @@
-import { Link } from '@tanstack/react-router';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link, useRouter } from '@tanstack/react-router';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CatalogNotFoundError, type CatalogProduct } from '../../api/catalog.ts';
+import { isFromDirectory } from '../../navigation.ts';
 import { strings } from '../../strings.ts';
 import { useBusinesses } from '../businesses/useBusinesses.ts';
 import { BusinessInfoDialog } from './BusinessInfoDialog.tsx';
@@ -39,6 +40,17 @@ function replaceDocumentTitle(title: string): string {
   return previousTitle;
 }
 
+/** What the page shows: one of the four states of "Store page states". */
+type PageState = 'notFound' | 'loading' | 'error' | 'page';
+
+/**
+ * Whether no element has keyboard focus. The browser moves focus to the body when the focused element leaves the
+ * page, so after a state replaced another, this means focus was inside the one replaced, or nowhere.
+ */
+function isFocusOnBody(): boolean {
+  return document.activeElement === null || document.activeElement === document.body;
+}
+
 const NO_PRODUCTS: readonly CatalogProduct[] = [];
 
 const buttonClassName =
@@ -66,8 +78,24 @@ export function StorePage({ businessId }: StorePageProps) {
   // The summary is rendered twice, so the button that opened the dialog is kept to give focus back to it.
   const infoOpenerRef = useRef<HTMLButtonElement | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const orderBarButtonRef = useRef<HTMLButtonElement>(null);
+  const router = useRouter();
+  // Read once: whether the page was opened from a directory tile, whose history entry has the flag (design D-3).
+  const [isFromTile] = useState(() => isFromDirectory(router.state.location.state));
+  // The main text of the state shown: the business name, "Cargando…", the not-found message, or the load error. A
+  // callback ref, since they are different elements (design D-5).
+  const mainTextRef = useRef<HTMLElement | null>(null);
+  const setMainText = useCallback((element: HTMLElement | null) => {
+    mainTextRef.current = element;
+  }, []);
+  // The state focus was last handled for, so a render of the same state never moves focus.
+  const shownStateRef = useRef<PageState | null>(null);
+
+  // directory spec, "Store page address", scenario "Opening from a tile"; design D-5. The page opens from its top:
+  // the router does not scroll the window (router.tsx).
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
 
   // add-store-page design D-23: index.html holds the directory's title, which comes back when the page closes.
   useEffect(() => {
@@ -100,7 +128,7 @@ export function StorePage({ businessId }: StorePageProps) {
   // business name once the order became empty, since the bar is gone.
   const closeDrawer = () => {
     setIsDrawerOpen(false);
-    (order.summary.count > 0 ? orderBarButtonRef.current : headingRef.current)?.focus();
+    (order.summary.count > 0 ? orderBarButtonRef.current : mainTextRef.current)?.focus();
   };
 
   // "Reintentar" loads both again (scenario "Load error"). A query with data refetches in the background.
@@ -109,13 +137,15 @@ export function StorePage({ businessId }: StorePageProps) {
     void catalog.refetch();
   };
 
-  // tabIndex -1 on the main text of each state: task 5.1 focuses it when the page opens from a tile (design D-5).
+  // tabIndex -1 on the main text of each state, which can then take focus (design D-5).
+  let pageState: PageState;
   let content;
   if (isNotFound) {
     // Shown at once: a 404 is never retried and an id that is not a UUID is never sent (design D-7).
+    pageState = 'notFound';
     content = (
       <div className="flex flex-col items-start gap-4 py-10">
-        <h1 tabIndex={-1} className="font-display text-3xl font-normal tracking-tight focus:outline-none">
+        <h1 ref={setMainText} tabIndex={-1} className="font-display text-3xl font-normal tracking-tight focus:outline-none">
           {strings.storeNotFound}
         </h1>
         <Link to="/" className={buttonClassName}>
@@ -124,16 +154,18 @@ export function StorePage({ businessId }: StorePageProps) {
       </div>
     );
   } else if (isLoading(businesses) || isLoading(catalog)) {
+    pageState = 'loading';
     content = (
-      <p role="status" tabIndex={-1} className="py-10 text-roast focus:outline-none">
+      <p ref={setMainText} role="status" tabIndex={-1} className="py-10 text-roast focus:outline-none">
         {strings.loading}
       </p>
     );
   } else if (business === null || catalog.data === undefined) {
     // Shows only the friendly message, never the error details, as the directory does (spec 001 AC-6.4).
+    pageState = 'error';
     content = (
       <div role="alert" className="flex flex-col items-start gap-3 py-10">
-        <p tabIndex={-1} className="text-terracotta focus:outline-none">
+        <p ref={setMainText} tabIndex={-1} className="text-terracotta focus:outline-none">
           {strings.catalogLoadError}
         </p>
         <button type="button" onClick={retry} className={buttonClassName}>
@@ -142,6 +174,7 @@ export function StorePage({ businessId }: StorePageProps) {
       </div>
     );
   } else {
+    pageState = 'page';
     const { currency, products } = catalog.data;
     const facts: CatalogFacts | null =
       currency !== null && products.length > 0
@@ -185,7 +218,7 @@ export function StorePage({ businessId }: StorePageProps) {
           businessName={business.name}
           hasWhatsapp={whatsappNumber !== null}
           facts={facts}
-          headingRef={headingRef}
+          headingRef={setMainText}
         />
         <div
           className={`md:grid md:grid-cols-[16rem_minmax(0,1fr)] md:gap-10 ${
@@ -250,6 +283,20 @@ export function StorePage({ businessId }: StorePageProps) {
       </>
     );
   }
+
+  // directory spec, "Store page address", scenarios "Focus on arrival" and "Focus when the state changes"; design D-5.
+  // On arrival, focus moves only when the page opens from a tile. Later, it moves only when it was inside the state
+  // that was replaced, so a person who already moved on keeps their place.
+  useLayoutEffect(() => {
+    const previousState = shownStateRef.current;
+    shownStateRef.current = pageState;
+    if (previousState === pageState) {
+      return;
+    }
+    if (previousState === null ? isFromTile : isFocusOnBody()) {
+      mainTextRef.current?.focus();
+    }
+  }, [pageState, isFromTile]);
 
   return (
     // The bottom padding leaves room for the bar at the bottom below `xl`.

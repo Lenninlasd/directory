@@ -3,7 +3,8 @@ import { createMemoryHistory, Link, RouterProvider } from '@tanstack/react-route
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../src/queryClient.ts';
-import { createAppRouter, fromDirectoryState, isFromDirectory, STORE_ROUTE_PATH, type AppRouter } from '../src/router.tsx';
+import { fromDirectoryState, isFromDirectory, STORE_ROUTE_PATH } from '../src/navigation.ts';
+import { createAppRouter, type AppRouter } from '../src/router.tsx';
 import { renderWithRouter } from './renderWithRouter.tsx';
 
 // The routes render the directory and the store page, which read the API through TanStack Query. The requests
@@ -115,12 +116,17 @@ describe('scroll', () => {
     vi.unstubAllGlobals();
   });
 
+  // Between two paths that both show the directory: the store page and the directory scroll the window
+  // themselves on purpose (task 5.1), and this test is about the router alone.
   it('does not scroll the window on a navigation or on going back', async () => {
     const router = createAppRouter(createMemoryHistory({ initialEntries: ['/'] }));
     renderAppRouter(router);
     await waitFor(() => expect(router.state.status).toBe('idle'));
 
-    await act(() => router.navigate({ to: STORE_ROUTE_PATH, params: { businessId: BUSINESS_ID } }));
+    await act(async () => {
+      router.history.push('/otra');
+    });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/otra'));
     await act(async () => {
       router.history.back();
     });

@@ -5,27 +5,22 @@ import {
   createRouter,
   Outlet,
   useRouterState,
-  type HistoryState,
   type RouterHistory,
 } from '@tanstack/react-router';
 import { Directory } from './features/businesses/Directory.tsx';
 import { StorePage } from './features/store/StorePage.tsx';
-
-/** The path of the store page, in the router's syntax (directory spec, "Store page address"). */
-export const STORE_ROUTE_PATH = '/store/$businessId';
+import { STORE_ROUTE_PATH } from './navigation.ts';
 
 // add-store-page design D-4: the directory is always rendered, and hidden while the store page is shown, so its
-// search text, category, and featured row are kept for the way back. `hidden` also takes it out of the
-// accessibility tree and the tab order.
+// search text, category, and featured row are kept for the way back. It restores its scroll and focus when it is
+// shown again (design D-5).
 function RootLayout() {
   const isStorePage = useRouterState({
     select: (state) => state.matches.some((match) => match.routeId === STORE_ROUTE_PATH),
   });
   return (
     <>
-      <div hidden={isStorePage}>
-        <Directory />
-      </div>
+      <Directory isHidden={isStorePage} />
       <Outlet />
     </>
   );
@@ -73,25 +68,4 @@ declare module '@tanstack/react-router' {
   interface Register {
     router: AppRouter;
   }
-}
-
-// add-store-page design D-3: a store page opened from a tile carries this flag in its history entry, so
-// "Volver al directorio" can go back instead of adding an entry. `HistoryState` is meant to be extended
-// through `@tanstack/history`, which pnpm does not expose to this package, so the flag is written and
-// read only through these two functions.
-interface FromDirectoryState {
-  fromDirectory: true;
-}
-
-/** The history state of a navigation from a directory tile. */
-export function fromDirectoryState(): HistoryState {
-  const state: FromDirectoryState = { fromDirectory: true };
-  // `HistoryState` is an empty interface, so TypeScript refuses a plain assignment of a type that shares no
-  // property with it. The router stores any object as the state, which `isFromDirectory` reads back.
-  return state as HistoryState;
-}
-
-/** Whether a history state comes from a directory tile. */
-export function isFromDirectory(state: unknown): boolean {
-  return typeof state === 'object' && state !== null && (state as Partial<FromDirectoryState>).fromDirectory === true;
 }

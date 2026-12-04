@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import type { Business } from '../../../src/api/businesses.ts';
 import type { Catalog, CatalogProduct } from '../../../src/api/catalog.ts';
 import { StorePage } from '../../../src/features/store/StorePage.tsx';
+import { fromDirectoryState } from '../../../src/navigation.ts';
 import { createQueryClient } from '../../../src/queryClient.ts';
 import { renderWithRouter } from '../../renderWithRouter.tsx';
 
@@ -60,12 +61,15 @@ export const storeCatalog: Catalog = {
   ],
 };
 
-/** Renders the store page of `businessId` with a fresh QueryClient, inside a router at its address. */
-export function renderStorePage(businessId: string = BUSINESS_ID) {
+/**
+ * Renders the store page of `businessId` with a fresh QueryClient, inside a router at its address. `fromTile` gives
+ * that address the history state of a navigation from a directory tile (design D-3).
+ */
+export function renderStorePage(businessId: string = BUSINESS_ID, { fromTile = false }: { fromTile?: boolean } = {}) {
   return renderWithRouter(
     <QueryClientProvider client={createQueryClient()}>
       <StorePage businessId={businessId} />
     </QueryClientProvider>,
-    { path: `/store/${businessId}` },
+    fromTile ? { path: `/store/${businessId}`, state: fromDirectoryState() } : { path: `/store/${businessId}` },
   );
 }

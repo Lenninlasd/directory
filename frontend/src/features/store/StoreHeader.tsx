@@ -1,6 +1,7 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useRouter } from '@tanstack/react-router';
 import type { Ref } from 'react';
 import type { CatalogCurrency } from '../../api/catalog.ts';
+import { isFromDirectory, isPlainClick } from '../../navigation.ts';
 import { strings } from '../../strings.ts';
 import { ArrowLeftIcon } from '../businesses/icons.tsx';
 
@@ -11,13 +12,24 @@ export const eyebrowClassName = 'text-xs font-semibold tracking-[0.18em] upperca
 export const storeContainerClassName = 'mx-auto max-w-2xl px-5 md:max-w-6xl xl:max-w-7xl';
 
 // The bar that stays visible while scrolling, 3.5 rem tall (directory spec, "Store page layout"; design D-14). It is
-// shown in every state, so the way back is always there. Task 5.1 makes the link go back after a tile.
+// shown in every state, so the way back is always there.
 export function StoreTopBar() {
+  const router = useRouter();
+
   return (
     <header className="sticky top-0 z-20 h-14 border-b border-hairline bg-cream/90 backdrop-blur-md">
       <div className={`flex h-full items-center ${storeContainerClassName}`}>
+        {/* directory spec, "Leaving the store page"; design D-3. After a tile, the link goes back in the history, as the
+            browser's button does, so it adds no entry. After a direct visit, it opens `/`. */}
         <Link
           to="/"
+          onClick={(event) => {
+            if (isPlainClick(event) && isFromDirectory(router.state.location.state)) {
+              // Stops the router's own navigation, which runs after this handler.
+              event.preventDefault();
+              router.history.back();
+            }
+          }}
           className="-ml-2 inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso"
         >
           <ArrowLeftIcon className="size-4 shrink-0" />
@@ -41,7 +53,8 @@ interface StoreHeaderProps {
   hasWhatsapp: boolean;
   /** `null` for a business without products, whose header shows only its name. */
   facts: CatalogFacts | null;
-  /** The business name, which gets focus when the side panel closes on an empty order (design D-15). */
+  /** The business name, which gets focus when the page opens from a tile (design D-5) and when the side panel closes
+   * on an empty order (design D-15). */
   headingRef?: Ref<HTMLHeadingElement>;
 }
 
@@ -53,7 +66,7 @@ export function StoreHeader({ businessName, hasWhatsapp, facts, headingRef }: St
   return (
     <div className="pt-10 pb-10 md:pt-16 md:pb-14">
       {showsOrderTexts && <p className={`${eyebrowClassName} mb-4 text-terracotta`}>{strings.onlineOrders}</p>}
-      {/* tabIndex -1: task 5.1 focuses the main text of the page when it opens from a tile (design D-5). */}
+      {/* tabIndex -1: the page focuses its main text when it opens from a tile (design D-5). */}
       <h1
         ref={headingRef}
         tabIndex={-1}
