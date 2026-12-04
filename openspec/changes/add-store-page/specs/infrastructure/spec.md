@@ -22,7 +22,7 @@ The system SHALL host the built frontend as static files on Cloudflare Pages, in
 - **THEN** new visits get the new version without waiting for stale cache entries
 
 #### Scenario: A store page address
-- **WHEN** a browser requests or reloads `/negocios/{id}`, or any other path with no matching file
+- **WHEN** a browser requests or reloads `/store/{id}`, or any other path with no matching file
 - **THEN** the site answers `200` with the app's page, and the app shows the store page or the directory as defined by "Store page address" of the directory spec
 
 #### Scenario: No custom not-found page

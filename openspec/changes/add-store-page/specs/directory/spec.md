@@ -60,7 +60,7 @@ The system SHALL display each business as a tile with a cover in the category co
 
 #### Scenario: A tile is a link to its store page
 - **WHEN** a business has `hasCatalog` `true`, outside admin mode
-- **THEN** its tile is a link to `/negocios/{id}`, so it can be opened in a new tab or copied like any link
+- **THEN** its tile is a link to `/store/{id}`, so it can be opened in a new tab or copied like any link
 
 #### Scenario: Catalog label
 - **WHEN** a business has `hasCatalog` `true`
@@ -121,6 +121,35 @@ When the user opens the tile of a business with `hasCatalog` `false`, or any til
 - **WHEN** the list is loaded again and no longer contains the business shown in the dialog
 - **THEN** the dialog closes
 
+### Requirement: WhatsApp contact
+While a business has a valid WhatsApp number, the system SHALL offer a WhatsApp contact button on its tile, in its dialog, and in the information dialog of its store page. Activating it SHALL open a WhatsApp conversation with that number and the prefilled greeting "Hola, te encontré en el directorio de Alameda del Río", which does not include the business name. The order buttons of the store page SHALL open a conversation with the same number and the order message of "Store page order message" in place of the greeting.
+
+#### Scenario: Starting a conversation (001 AC-4.1)
+- **WHEN** the user activates a WhatsApp contact button
+- **THEN** WhatsApp opens a conversation addressed to that business's number with the greeting prefilled
+- **AND** the directory or the store page stays open where the user left it
+
+#### Scenario: WhatsApp is not installed (001 AC-4.2)
+- **WHEN** the user's device has no WhatsApp app
+- **THEN** the user can continue the conversation through WhatsApp's web experience
+
+#### Scenario: Button on the tile (003 AC-5.3, 001 AC-2.2)
+- **WHEN** a business has a valid number
+- **THEN** its tile cover shows a WhatsApp button with the accessible name "Contactar a {nombre} por WhatsApp"
+
+#### Scenario: No valid number on the tile (003 AC-5.4, 001 AC-2.3, 003 EC-6)
+- **WHEN** a business has no valid number
+- **THEN** its tile shows no WhatsApp button and no text about it, and the rest of the tile is shown
+
+#### Scenario: Official glyph (003 AC-5.3, 003 plan D-10)
+- **WHEN** a WhatsApp contact button is shown
+- **THEN** it uses the official white WhatsApp glyph, unmodified, on the WhatsApp green of the design tokens
+- **AND** the glyph never replaces the word "WhatsApp" in a text
+
+#### Scenario: Order buttons
+- **WHEN** "Enviar pedido por WhatsApp" is shown on the store page
+- **THEN** it is a dark brown button of the store page's look with that text and no glyph, and it opens the business's number as a contact button does
+
 ### Requirement: Deliberate exclusions
 The directory SHALL NOT include the features in the table of the first scenario. Each was left out on purpose, and a change that adds one SHALL remove it from this table.
 
@@ -133,9 +162,9 @@ The directory SHALL NOT include the features in the table of the first scenario.
 | Pagination, "load more", infinite scroll | All active businesses come in one request. To be revisited when the number of businesses requires it. |
 | Other filters, selecting several categories, sort options | Only the single category filter and the fixed order exist. |
 | Search on the server, typo-tolerant search, search by location summary or description | Search runs in the browser over name and category. |
-| A page or URL for a business without a published catalog, readable addresses (slugs), search or category kept in the URL | Those businesses open in a dialog. A business with a catalog has its store page at `/negocios/{id}` ("Store page address"). |
+| A page or URL for a business without a published catalog, readable addresses (slugs), search or category kept in the URL | Those businesses open in a dialog. A business with a catalog has its store page at `/store/{id}` ("Store page address"). |
 | Extended business attributes | Logo, cover image, photos, exact address, coordinates, email, catalog link, home delivery flag, payment methods, verification status. They need API and data model changes. Coordinates are stored by the import but never shown (business-import spec). Products and prices are shown only on the store page ("Store page catalog"). |
-| Ordering from the store page: quantities, a cart, a total, or an order sent by WhatsApp | The store page is read-only ("Store page is read-only"). |
+| Online payment, order tracking, or orders received or stored by the site | An order is a WhatsApp message the visitor sends ("Store page order message"). The site keeps the order only in the visitor's browser tab ("Store page order memory"). |
 | Searching or filtering inside a catalog | The category bar only scrolls to a section. |
 | A confirmation dialog for leaving the site | |
 | Managing businesses or categories through the product, except opening hours in admin mode and catalogs through the admin catalog routes | The team loads all other business data with the import command (business-import spec). Categories are free text. Opening hours are edited as defined in the business-editing spec. Catalogs are imported, reviewed, and published as defined in the business-catalog spec. |
@@ -153,18 +182,18 @@ The directory SHALL NOT include the features in the table of the first scenario.
 ## ADDED Requirements
 
 ### Requirement: Store page address
-A business with a published catalog SHALL have a store page at `/negocios/{id}`, where `{id}` is its id. Opening that address directly, reloading it, or moving to it with the browser's back and forward buttons SHALL show the same page. Any other path SHALL show the directory.
+A business with a published catalog SHALL have a store page at `/store/{id}`, where `{id}` is its id. Opening that address directly, reloading it, or moving to it with the browser's back and forward buttons SHALL show the same page. Any other path SHALL show the directory.
 
 #### Scenario: Opening from a tile
 - **WHEN** the user activates the tile of a business with `hasCatalog` `true`
-- **THEN** the page address becomes `/negocios/{id}`, the store page is shown from its top, and the directory is no longer visible
+- **THEN** the page address becomes `/store/{id}`, the store page is shown from its top, and the directory is no longer visible
 
 #### Scenario: Opening the address directly
-- **WHEN** a person opens or reloads `/negocios/{id}` of a business with a published catalog
+- **WHEN** a person opens or reloads `/store/{id}` of a business with a published catalog
 - **THEN** the store page of that business is shown
 
 #### Scenario: Any other path
-- **WHEN** a person opens a path that is neither `/` nor `/negocios/{id}`
+- **WHEN** a person opens a path that is neither `/` nor `/store/{id}`
 - **THEN** the directory is shown, as if they had opened `/`
 
 #### Scenario: Browser title
@@ -195,15 +224,19 @@ Leaving a store page with the browser's back button or the "Volver al directorio
 - **THEN** the same store page is shown again
 
 ### Requirement: Store page layout
-The store page SHALL have a bar that stays visible while scrolling, with the "Volver al directorio" link, and then its header. On phones it SHALL be one column: the business summary, the category bar, and the catalog. On wider screens it SHALL have two columns: the business summary with the category bar under it on the left, and the catalog on the right. The category bar SHALL stay in view while the summary scrolls away.
+The store page SHALL have a bar that stays visible while scrolling, with the "Volver al directorio" link, and then its header. On phones it SHALL be one column: the business summary, the category bar, and the catalog. From 768 px it SHALL have two columns: the business summary with the category bar under it on the left, and the catalog on the right. From 1280 px it SHALL add the order panel as a third column on the right. The category bar SHALL stay in view while the summary scrolls away.
 
 #### Scenario: A phone
 - **WHEN** the store page is shown on a phone
-- **THEN** the header, the business summary, the category bar, and the catalog follow in that order in one column
+- **THEN** the header, the business summary, the category bar, and the catalog follow in that order in one column, and the order is reached from the bar at the bottom ("Store page order panel")
 
 #### Scenario: A wider screen
-- **WHEN** the store page is shown on a screen 768 px wide or wider
-- **THEN** the business summary and, under it, the category bar are on the left, the catalog is on the right, and there is no other column
+- **WHEN** the store page is shown on a screen from 768 px to 1279 px wide
+- **THEN** the business summary and, under it, the category bar are on the left, the catalog is on the right, and the order is reached from the bar at the bottom
+
+#### Scenario: A wide screen
+- **WHEN** the store page is shown on a screen 1280 px wide or wider
+- **THEN** the order panel is a third column on the right of the catalog, and there is no bar at the bottom
 
 #### Scenario: Scrolling the catalog
 - **WHEN** the user scrolls the catalog on a screen 768 px wide or wider
@@ -226,7 +259,7 @@ Under the top bar, the store page SHALL show a header with the line "Pedidos en 
 
 #### Scenario: No WhatsApp number
 - **WHEN** the business has no valid WhatsApp number
-- **THEN** the header leaves out "Pedidos en línea", the text about WhatsApp, and the round label, since nothing in the page can reach the business
+- **THEN** the header leaves out "Pedidos en línea", the text about WhatsApp, and the round label, since no order can reach the business ("Store page quantities")
 
 #### Scenario: One section
 - **WHEN** the catalog has a single section
@@ -389,18 +422,131 @@ The store page SHALL always show one of: the page, "Cargando…", the not-found 
 
 #### Scenario: No catalog
 - **WHEN** the business is active and its catalog has no products
-- **THEN** its header and summary are shown, "Información del negocio" still opens the dialog, and "Este negocio aún no tiene catálogo." takes the place of the catalog, with no category bar
+- **THEN** its header and summary are shown, "Información del negocio" still opens the dialog, and "Este negocio aún no tiene catálogo." takes the place of the catalog, with no category bar, no order panel, and no bar at the bottom
 
 #### Scenario: Data freshness
 - **WHEN** a catalog is published or a business changes
 - **THEN** the change is visible the next time a person loads the store page
 
-### Requirement: Store page is read-only
-The store page SHALL show the catalog without any way to order: no quantity controls, cart, total, or order message. Its only action toward the business SHALL be the WhatsApp button of "Store page information dialog".
+### Requirement: Store page quantities
+While the business has a valid WhatsApp number, every product row SHALL have a quantity control: a round "+" while the row is not in the order, and "−", the number of units, and "+" once it is. A product shown with a row per size SHALL have one control per row. In this spec, `{producto}` is the product's name followed by a space and its variant, or its name alone when it has no variant.
 
-#### Scenario: Looking for a way to order
-- **WHEN** a person uses the store page
-- **THEN** no product can be added, counted, or sent, and no total is shown
+#### Scenario: Adding a product
+- **WHEN** the user activates "+" on "Limonada", which is not in the order
+- **THEN** the order has 1 "Limonada", and the row shows "−", "1", and "+"
+
+#### Scenario: Changing the quantity
+- **WHEN** a row shows 2 units and the user activates "−" twice
+- **THEN** it shows 1 after the first, and after the second the product leaves the order and the row shows the round "+" again
+
+#### Scenario: Sizes
+- **WHEN** "Jugo natural" has rows for "Lulo" and "Mora" and the user adds "Mora"
+- **THEN** only "Jugo natural Mora" is in the order
+
+#### Scenario: A product with no price
+- **WHEN** the user adds a product with no price
+- **THEN** it is added like any other, and the order shows its amount as a price to ask ("Store page order panel")
+
+#### Scenario: No WhatsApp number
+- **WHEN** the business has no valid WhatsApp number
+- **THEN** the catalog shows no quantity control, no order panel, and no bar at the bottom
+
+#### Scenario: Accessible names
+- **WHEN** assistive technology reads a quantity control
+- **THEN** "+" is named "Agregar {producto}", "−" is named "Quitar uno: {producto}", and the number of units is read as text
+
+### Requirement: Store page order panel
+The store page SHALL show the order in a panel headed "Tu pedido", with the number of units next to the heading. On screens 1280 px wide or wider it SHALL be the third column ("Store page layout"), and on narrower screens a side panel opened from a bar at the bottom of the screen. The panel SHALL list the lines of the order in catalog order, each with its `{producto}`, its quantity control, a remove button, and its amount, and then the total and "Enviar pedido por WhatsApp".
+
+#### Scenario: The column
+- **WHEN** the store page is shown on a screen 1280 px wide or wider
+- **THEN** the panel stays in view while the catalog scrolls, and on a screen 800 px tall it shows at least three lines, the total, and "Enviar pedido por WhatsApp" without scrolling inside it; more lines scroll inside the panel
+
+#### Scenario: The bar at the bottom
+- **WHEN** the order has at least one unit on a screen narrower than 1280 px
+- **THEN** a bar at the bottom of the screen shows the number of units, "Ver pedido", and the total, and an empty order shows no bar
+
+#### Scenario: The side panel
+- **WHEN** the user activates "Ver pedido"
+- **THEN** the panel opens from the right side over the page, keyboard focus stays inside it, and the page behind it does not scroll
+
+#### Scenario: Closing the side panel
+- **WHEN** the user activates "Cerrar pedido", presses Escape, or taps outside the side panel
+- **THEN** it closes, and keyboard focus is on "Ver pedido", or on the business name when the order became empty
+
+#### Scenario: An empty order
+- **WHEN** the order has no units
+- **THEN** the panel shows "Aún no has elegido nada." and "Toca + en cualquier producto para empezar tu pedido.", with no total, no "Vaciar", and no send button
+
+#### Scenario: The amount of a line
+- **WHEN** a line has 3 units of a product at `8000` in `COP`
+- **THEN** it shows "$ 24.000" and, under it, "$ 8.000 c/u", a line of one unit shows no "c/u", and a line of a product with no price shows "A consultar"
+
+#### Scenario: Removing and emptying
+- **WHEN** the user activates "Eliminar {producto} del pedido" on a line, or "Vaciar" in the panel's heading
+- **THEN** that line leaves the order, or the whole order is emptied
+
+#### Scenario: The total
+- **WHEN** the panel or the bar at the bottom shows the total
+- **THEN** it is the text of this table, with the price formats of "Store page prices"
+
+| Order | Total |
+|---|---|
+| 2 × `8000` and 1 × `4500`, in `COP` | `$ 20.500` |
+| 2 × `8000` and 1 product with no price, in `COP` | `$ 16.000` and, under it, "+ lo que falta consultar" |
+| Only products with no price | "Precio a consultar" |
+| Only products at `0` | `Gratis` |
+
+### Requirement: Store page order message
+"Enviar pedido por WhatsApp" SHALL open a WhatsApp conversation with the business's number, as "WhatsApp contact" defines, with the order prefilled as a list in place of the greeting: a first line with the business name, a blank line, one line per order line in catalog order, a blank line, and the total. Bold text SHALL use WhatsApp's `*` marks, and prices SHALL use the formats of "Store page prices".
+
+#### Scenario: Message format
+- **WHEN** the order of "Panadería La Esquina" has 2 "Limonada" at `8000` and 1 "Sopa del día" with no price, in `COP`
+- **THEN** the prefilled message is exactly these five lines:
+
+```
+Hola, quiero hacer este pedido en *Panadería La Esquina*:
+
+- 2 × Limonada: $ 16.000
+- 1 × Sopa del día: precio a consultar
+
+*Total: $ 16.000* + lo que falta consultar
+```
+
+#### Scenario: Only products with no price
+- **WHEN** no product of the order has a price
+- **THEN** the last line is `*Total: precio a consultar*`
+
+#### Scenario: All products with a price
+- **WHEN** every product of the order has a price
+- **THEN** the last line is the total alone, for example `*Total: $ 20.500*`
+
+#### Scenario: After sending
+- **WHEN** the user activates "Enviar pedido por WhatsApp"
+- **THEN** WhatsApp opens in a new tab or in its app, and the store page stays open with the same order
+
+### Requirement: Store page order memory
+The order SHALL be kept in the browser tab, per business, while the tab is open. Only product ids and units SHALL be kept. Names and prices SHALL always come from the catalog being shown.
+
+#### Scenario: Going back and returning
+- **WHEN** the user adds products, goes back to the directory, and opens the same store page again in the same tab
+- **THEN** the order is the same
+
+#### Scenario: Reloading
+- **WHEN** the user reloads a store page with an order
+- **THEN** the order is the same
+
+#### Scenario: Two businesses
+- **WHEN** the user orders from one business and then opens the store page of another
+- **THEN** the second order starts empty, and the first is still there when its store page is opened again
+
+#### Scenario: A catalog published again
+- **WHEN** the catalog changed since the order was kept
+- **THEN** a product no longer in the catalog leaves the order without a message, and the rest show the current names and prices
+
+#### Scenario: Storage refused
+- **WHEN** the browser refuses to store data, as some private modes do
+- **THEN** ordering works, and the order lasts until the page is left or reloaded
 
 ### Requirement: Store page look
 The store page SHALL have its own look, while the directory keeps its own: a warm paper background, dark brown text, a terracotta accent, thin rules between products, a serif for the business name, section headings, and product names, and a sans serif for the rest. Its fonts SHALL be served by the site itself. All its text SHALL meet the WCAG 2.1 AA contrast ratio.
@@ -421,31 +567,39 @@ The store page SHALL have its own look, while the directory keeps its own: a war
 - **WHEN** the directory screen is shown
 - **THEN** it keeps its colors, fonts, and layout
 
-#### Scenario: WhatsApp glyph
-- **WHEN** the WhatsApp button is shown on the store page
-- **THEN** it follows "Official glyph" of "WhatsApp contact"
+#### Scenario: WhatsApp buttons
+- **WHEN** a WhatsApp button is shown on the store page
+- **THEN** "Escribir por WhatsApp" follows "Official glyph" of "WhatsApp contact", and "Enviar pedido por WhatsApp" follows "Order buttons"
 
 ### Requirement: Store page accessibility
 The store page SHALL meet WCAG 2.1 level AA like the directory, with headings in order, every action reachable by keyboard, and no animation while the system asks for reduced motion. On a typical mobile connection it SHALL be visible within about 3 seconds.
 
 #### Scenario: Headings
 - **WHEN** assistive technology reads the store page
-- **THEN** the business name is the main heading, each section is a second-level heading, each part is a third-level heading, the summary is a region named "Información del negocio", the dialog is named by its title, and the catalog is in the main landmark
+- **THEN** the business name is the main heading, each section is a second-level heading, each part is a third-level heading, the summary is a region named "Información del negocio", the order column is a region named "Tu pedido", the side panel is a dialog named "Tu pedido", the information dialog is named by its title, and the catalog is in the main landmark
 
 #### Scenario: Keyboard only
 - **WHEN** a person uses the store page with only the keyboard
-- **THEN** the back link, "Más", "Información del negocio", the dialog and its links, the category items, and every other link and button can be reached and used, with a visible focus
+- **THEN** the back link, "Más", "Información del negocio", the dialog and its links, the category items, the quantity controls, "Ver pedido", the controls of the order panel, "Enviar pedido por WhatsApp", and every other link and button can be reached and used, with a visible focus
+
+#### Scenario: Touch targets
+- **WHEN** the store page is used on a touch screen
+- **THEN** every quantity control and button is at least 44 by 44 px
+
+#### Scenario: Order changes
+- **WHEN** the number of units of the order changes
+- **THEN** assistive technology announces the new number of units and the total, without moving the focus
 
 #### Scenario: Reduced motion
 - **WHEN** the system setting for reduced motion is on
-- **THEN** going to a section jumps instead of scrolling smoothly, the round label does not turn, and nothing on the page or in the dialog moves or fades
+- **THEN** going to a section jumps instead of scrolling smoothly, the round label does not turn, the units do not pop, the bar at the bottom and the side panel appear without sliding, and nothing on the page or in the dialogs moves or fades
 
 #### Scenario: First load
 - **WHEN** a person opens a store page address on a typical mobile connection
 - **THEN** the page is visible within about 3 seconds
 
 ### Requirement: Store page text
-The texts of the store page and of the tiles that open it SHALL be in Spanish, with the exact wording of the table in the first scenario. The store type, the information rows, the Maps link, the WhatsApp button, the no-WhatsApp text, and the close button SHALL use the texts of "Interface text".
+The texts of the store page and of the tiles that open it SHALL be in Spanish, with the exact wording of the table in the first scenario. The store type, the information rows, the Maps link, the WhatsApp contact button, the no-WhatsApp text, and the close button of the information dialog SHALL use the texts of "Interface text".
 
 #### Scenario: Wording table
 - **WHEN** the store page or a tile shows a text for one of the places in this table
@@ -471,6 +625,20 @@ The texts of the store page and of the tiles that open it SHALL be in Spanish, w
 | Section of products with no category | "Otros" |
 | A price of 0 | "Gratis" |
 | No price and no price note | "Precio a consultar" |
+| Quantity controls | "Agregar {producto}" / "Quitar uno: {producto}" |
+| Order panel heading, column region, and side panel name | "Tu pedido" |
+| Empty the order | "Vaciar" |
+| Close the side panel | "Cerrar pedido" |
+| Empty order | "Aún no has elegido nada." / "Toca + en cualquier producto para empezar tu pedido." |
+| Remove a line | "Eliminar {producto} del pedido" |
+| Amount of a line with no price | "A consultar" |
+| Unit price of a line of more than one unit | "{precio} c/u" |
+| Total label | "Total" |
+| Total with products with no price | "+ lo que falta consultar", or "Precio a consultar" when no product has a price |
+| Send button | "Enviar pedido por WhatsApp" |
+| Bar at the bottom | "Ver pedido" |
+| Order announced to assistive technology | "Tu pedido: 1 producto, {total}" / "Tu pedido: {n} productos, {total}" |
+| Order message | The lines of "Store page order message" |
 | Loading | "Cargando…" |
 | Load error and its button | "No pudimos cargar el catálogo. Inténtalo de nuevo." / "Reintentar" |
 | Not found and its link | "No encontramos este negocio" / "Ver todos los negocios" |
