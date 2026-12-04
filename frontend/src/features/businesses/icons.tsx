@@ -84,6 +84,15 @@ export const AtSignIcon = (props: IconProps) => (
   </StrokeIcon>
 );
 
+// The remove button of a line of the order.
+export const TrashIcon = (props: IconProps) => (
+  <StrokeIcon {...props}>
+    <path d="M4 7h16M10 11v6M14 11v6" />
+    <path d="M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7" />
+    <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7" />
+  </StrokeIcon>
+);
+
 // Marks the opening hours text box as an AI feature (business-editing spec, "AI indicator").
 export const SparkleIcon = (props: IconProps) => (
   <StrokeIcon {...props}>

@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router';
+import type { Ref } from 'react';
 import type { CatalogCurrency } from '../../api/catalog.ts';
 import { strings } from '../../strings.ts';
 import { ArrowLeftIcon } from '../businesses/icons.tsx';
@@ -6,8 +7,8 @@ import { ArrowLeftIcon } from '../businesses/icons.tsx';
 /** The small uppercase line above a heading, as in the playground store. */
 export const eyebrowClassName = 'text-xs font-semibold tracking-[0.18em] uppercase';
 
-/** The width of the store page's content: one column on phones, two from `md` (add-store-page design D-14). */
-export const storeContainerClassName = 'mx-auto max-w-2xl px-5 md:max-w-6xl';
+/** The width of the store page's content: one column on phones, two from `md`, three from `xl` (design D-14). */
+export const storeContainerClassName = 'mx-auto max-w-2xl px-5 md:max-w-6xl xl:max-w-7xl';
 
 // The bar that stays visible while scrolling, 3.5 rem tall (directory spec, "Store page layout"; design D-14). It is
 // shown in every state, so the way back is always there. Task 5.1 makes the link go back after a tile.
@@ -40,11 +41,13 @@ interface StoreHeaderProps {
   hasWhatsapp: boolean;
   /** `null` for a business without products, whose header shows only its name. */
   facts: CatalogFacts | null;
+  /** The business name, which gets focus when the side panel closes on an empty order (design D-15). */
+  headingRef?: Ref<HTMLHeadingElement>;
 }
 
 // directory spec, "Store page header": the line and the text about WhatsApp only when an order can be sent, the count
 // of sections only for two or more, and only the name without products. It has no round label (design D-19).
-export function StoreHeader({ businessName, hasWhatsapp, facts }: StoreHeaderProps) {
+export function StoreHeader({ businessName, hasWhatsapp, facts, headingRef }: StoreHeaderProps) {
   const showsOrderTexts = hasWhatsapp && facts !== null;
 
   return (
@@ -52,6 +55,7 @@ export function StoreHeader({ businessName, hasWhatsapp, facts }: StoreHeaderPro
       {showsOrderTexts && <p className={`${eyebrowClassName} mb-4 text-terracotta`}>{strings.onlineOrders}</p>}
       {/* tabIndex -1: task 5.1 focuses the main text of the page when it opens from a tile (design D-5). */}
       <h1
+        ref={headingRef}
         tabIndex={-1}
         className="max-w-3xl font-display text-[clamp(2.75rem,7vw,5rem)] leading-[0.98] font-light tracking-tight break-words focus:outline-none"
       >

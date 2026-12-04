@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatPrice, priceText } from '../../../src/features/store/price.ts';
+import { formatPrice, orderTotalLine, orderTotalText, priceText } from '../../../src/features/store/price.ts';
 
 const NBSP = ' ';
 
@@ -42,5 +42,30 @@ describe('priceText', () => {
 
   it('shows "Precio a consultar" for a product with no price and no note', () => {
     expect(priceText({ price: null, priceNote: null }, 'EUR')).toBe('Precio a consultar');
+  });
+});
+
+// directory spec, "Store page order panel", scenario "The total", and "Store page accessibility", scenario "Order
+// changes": the total of the panel and the bar, and on one line for the announcement (design D-22).
+describe('orderTotalText and orderTotalLine', () => {
+  it.each([
+    ['2 × 8000 and 1 × 4500', { count: 3, total: 20500, hasUnpriced: false }, `$${NBSP}20.500`, null],
+    [
+      '2 × 8000 and 1 product with no price',
+      { count: 3, total: 16000, hasUnpriced: true },
+      `$${NBSP}16.000`,
+      '+ lo que falta consultar',
+    ],
+    ['only products with no price', { count: 2, total: null, hasUnpriced: true }, 'Precio a consultar', null],
+    ['only products at 0', { count: 2, total: 0, hasUnpriced: false }, 'Gratis', null],
+  ])('writes the total of %s', (_order, summary, amount, pending) => {
+    expect(orderTotalText(summary, 'COP')).toEqual({ amount, pending });
+    expect(orderTotalLine(summary, 'COP')).toBe(pending === null ? amount : `${amount} ${pending}`);
+  });
+
+  it('uses the catalog currency', () => {
+    expect(orderTotalLine({ count: 1, total: 9.5, hasUnpriced: true }, 'EUR')).toBe(
+      `9,50${NBSP}€ + lo que falta consultar`,
+    );
   });
 });

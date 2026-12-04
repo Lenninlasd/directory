@@ -1,22 +1,27 @@
 import { useId } from 'react';
 import type { CatalogCurrency } from '../../api/catalog.ts';
 import type { CatalogSection as CatalogSectionView } from './catalogView.ts';
-import { ProductItem } from './ProductItem.tsx';
+import { ProductItem, type Ordering } from './ProductItem.tsx';
 import { eyebrowClassName } from './StoreHeader.tsx';
 
 interface CatalogSectionProps {
   section: CatalogSectionView;
+  /** The id of the heading row, which the category bar scrolls to and measures (design D-10). */
+  anchorId: string;
   currency: CatalogCurrency;
+  ordering: Ordering | null;
 }
 
 // A section of the catalog (directory spec, "Store page catalog"): its number with two digits, its name as a
 // second-level heading, and its count of catalog products, then its parts, each under a third-level heading.
-export function CatalogSection({ section, currency }: CatalogSectionProps) {
+export function CatalogSection({ section, anchorId, currency, ordering }: CatalogSectionProps) {
   const headingId = useId();
 
   return (
     <section aria-labelledby={headingId} className="pt-10 md:pt-0 md:pb-14">
-      <div className="flex items-baseline gap-4 border-b border-espresso pb-3">
+      {/* The scroll margin is the height of what sticks above the heading: the top bar and, on phones, the row of
+          tabs (design D-14). useActiveSection reads it as the line a heading must reach. */}
+      <div id={anchorId} className="flex scroll-mt-28 items-baseline gap-4 border-b border-espresso pb-3 md:scroll-mt-20">
         <span className="font-display text-sm text-terracotta tabular-nums">{section.number}</span>
         <h2
           id={headingId}
@@ -31,7 +36,7 @@ export function CatalogSection({ section, currency }: CatalogSectionProps) {
           {part.name !== null && <h3 className={`${eyebrowClassName} mt-8 mb-1 text-moss`}>{part.name}</h3>}
           <ul className="divide-y divide-hairline">
             {part.items.map((item) => (
-              <ProductItem key={item.rows[0]?.product.id ?? item.name} item={item} currency={currency} />
+              <ProductItem key={item.rows[0]?.product.id ?? item.name} item={item} currency={currency} ordering={ordering} />
             ))}
           </ul>
         </div>

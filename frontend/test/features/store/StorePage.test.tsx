@@ -35,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  sessionStorage.clear();
   fetchBusinessesMock.mockReset();
   fetchCatalogMock.mockReset();
 });
@@ -222,7 +223,8 @@ describe('StorePage layout', () => {
     await renderLoadedPage();
 
     expect(headingTexts(1)).toEqual(['Panadería La Esquina']);
-    expect(headingTexts(2)).toEqual(['Bebidas', 'Postres', 'Otros']);
+    // The order column is headed by "Tu pedido"; the side panel's copy is in a closed dialog, out of the tree.
+    expect(headingTexts(2)).toEqual(['Bebidas', 'Postres', 'Otros', 'Tu pedido']);
     expect(headingTexts(3)).toEqual(['Frías', 'Calientes']);
     expect(within(screen.getByRole('main')).getByRole('heading', { level: 2, name: 'Bebidas' })).toBeInTheDocument();
   });
@@ -400,5 +402,247 @@ describe('StorePage catalog', () => {
     });
 
     expect(screen.getByText('Café').closest('li')).toHaveTextContent('Café · Grande');
+  });
+});
+
+// directory spec, "Store page category bar"; design D-10, D-14. The bar itself is tested in CategoryBar.test.tsx.
+describe('StorePage category bar', () => {
+  /** The list of the left column; the row of tabs is the other copy, shown on phones (design D-14). */
+  function categoryList(): HTMLElement {
+    const navs = screen.getAllByRole('navigation', { name: 'Categorías del catálogo' });
+    expect(navs).toHaveLength(2);
+    return navs[0] as HTMLElement;
+  }
+
+  it('scrolls to the heading of the section of an item', async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await renderLoadedPage();
+
+    fireEvent.click(within(categoryList()).getByRole('button', { name: 'Postres' }));
+
+    const target = scrollIntoView.mock.contexts[0] as Element;
+    expect(within(target as HTMLElement).getByRole('heading', { level: 2, name: 'Postres' })).toBeInTheDocument();
+  });
+
+  it('marks the last section whose heading has reached the bar, and follows the scroll', async () => {
+    let readingSection = 'Postres';
+    const tops: Record<string, number> = { Bebidas: -400 };
+    // jsdom has no layout: each section heading reports a top above the bar up to `readingSection`, below after it.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const name = this.querySelector('h2')?.textContent ?? '';
+      const order = ['Bebidas', 'Postres', 'Otros'];
+      const top = order.indexOf(name) <= order.indexOf(readingSection) ? (tops[name] ?? 0) : 600;
+      return { top } as DOMRect;
+    });
+    await renderLoadedPage();
+
+    expect(within(categoryList()).getByRole('button', { name: 'Postres' })).toHaveAttribute('aria-current', 'true');
+
+    readingSection = 'Otros';
+    fireEvent.scroll(window);
+
+    expect(within(categoryList()).getByRole('button', { name: 'Otros' })).toHaveAttribute('aria-current', 'true');
+    expect(within(categoryList()).getByRole('button', { name: 'Postres' })).not.toHaveAttribute('aria-current');
+  });
+});
+
+// directory spec, "Store page quantities" and "Store page order memory"; design D-20, D-24.
+describe('StorePage quantities', () => {
+  /** The catalog row of a product alone, found by its name inside its section. */
+  function productRow(sectionName: string, productName: string): HTMLElement {
+    const row = within(catalogSection(sectionName)).getByText(productName).closest('li');
+    expect(row).not.toBeNull();
+    return row as HTMLElement;
+  }
+
+  function savedOrder(): unknown {
+    return JSON.parse(sessionStorage.getItem(`alameda.order.v1.${BUSINESS_ID}`) ?? 'null');
+  }
+
+  it('adds one unit with "+", which turns into "−", the units, and "+"', async () => {
+    await renderLoadedPage();
+    const row = productRow('Bebidas', 'Limonada');
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Agregar Limonada' }));
+
+    expect(within(row).getByRole('button', { name: 'Quitar uno: Limonada' })).toBeInTheDocument();
+    expect(within(row).getByText('1')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Agregar Limonada' })).toBeInTheDocument();
+    expect(savedOrder()).toEqual({ limonada: 1 });
+  });
+
+  it('brings the round "+" back at 0, with keyboard focus on it', async () => {
+    await renderLoadedPage();
+    const row = productRow('Bebidas', 'Limonada');
+    fireEvent.click(within(row).getByRole('button', { name: 'Agregar Limonada' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Agregar Limonada' }));
+    expect(within(row).getByText('2')).toBeInTheDocument();
+
+    const less = within(row).getByRole('button', { name: 'Quitar uno: Limonada' });
+    less.focus();
+    fireEvent.click(less);
+    expect(within(row).getByText('1')).toBeInTheDocument();
+    expect(less).toHaveFocus();
+    fireEvent.click(less);
+
+    expect(within(row).queryByRole('button', { name: 'Quitar uno: Limonada' })).not.toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Agregar Limonada' })).toHaveFocus();
+    expect(savedOrder()).toBeNull();
+  });
+
+  it('has one control per row of a product with sizes, and adds only that size', async () => {
+    await renderLoadedPage();
+    const bebidas = catalogSection('Bebidas');
+
+    expect(within(bebidas).getByRole('button', { name: 'Agregar Jugo natural Lulo' })).toBeInTheDocument();
+    fireEvent.click(within(bebidas).getByRole('button', { name: 'Agregar Jugo natural Mora' }));
+
+    expect(savedOrder()).toEqual({ mora: 1 });
+    expect(within(bebidas).getByRole('button', { name: 'Quitar uno: Jugo natural Mora' })).toBeInTheDocument();
+    expect(within(bebidas).queryByRole('button', { name: 'Quitar uno: Jugo natural Lulo' })).not.toBeInTheDocument();
+  });
+
+  it('adds a product with no price like any other', async () => {
+    await renderLoadedPage();
+
+    fireEvent.click(within(productRow('Otros', 'Sopa del día')).getByRole('button', { name: 'Agregar Sopa del día' }));
+
+    expect(savedOrder()).toEqual({ sopa: 1 });
+  });
+
+  it('shows no quantity control for a business without a valid WhatsApp number', async () => {
+    await renderLoadedPage(storeBusiness({ whatsappNumber: null }));
+
+    expect(screen.queryAllByRole('button', { name: /^Agregar / })).toEqual([]);
+  });
+
+  it('keeps the order after leaving the page and opening it again', async () => {
+    const first = await renderLoadedPage();
+    fireEvent.click(within(productRow('Bebidas', 'Limonada')).getByRole('button', { name: 'Agregar Limonada' }));
+    first.unmount();
+
+    await renderLoadedPage();
+
+    const row = productRow('Bebidas', 'Limonada');
+    expect(within(row).getByRole('button', { name: 'Quitar uno: Limonada' })).toBeInTheDocument();
+    expect(within(row).getByText('1')).toBeInTheDocument();
+  });
+});
+
+// directory spec, "Store page order panel", "Store page layout", and "Store page accessibility", scenario "Order
+// changes"; design D-15, D-22, D-24. The panel itself is tested in OrderPanel.test.tsx.
+describe('StorePage order', () => {
+  function add(sectionName: string, productTitle: string) {
+    fireEvent.click(within(catalogSection(sectionName)).getByRole('button', { name: `Agregar ${productTitle}` }));
+  }
+
+  function orderColumn(): HTMLElement {
+    return screen.getByRole('region', { name: 'Tu pedido' });
+  }
+
+  function saveOrder(order: Record<string, number>) {
+    sessionStorage.setItem(`alameda.order.v1.${BUSINESS_ID}`, JSON.stringify(order));
+  }
+
+  it('shows the order in the column, which follows the catalog', async () => {
+    await renderLoadedPage();
+    expect(within(orderColumn()).getByText('Aún no has elegido nada.')).toBeInTheDocument();
+
+    add('Bebidas', 'Limonada');
+
+    expect(within(orderColumn()).getByRole('button', { name: 'Eliminar Limonada del pedido' })).toBeInTheDocument();
+  });
+
+  it('shows the bar at the bottom only with units, with the count, "Ver pedido", and the total', async () => {
+    await renderLoadedPage();
+    expect(screen.queryByRole('button', { name: 'Ver pedido' })).not.toBeInTheDocument();
+
+    add('Bebidas', 'Limonada');
+    add('Otros', 'Sopa del día');
+
+    const bar = screen.getByRole('button', { name: 'Ver pedido' });
+    expect(bar).toHaveTextContent('2Ver pedido$ 8.000+ lo que falta consultar');
+    // The accessible description keeps the non-breaking space of the price.
+    expect(bar).toHaveAccessibleDescription('Tu pedido: 2 productos, $ 8.000 + lo que falta consultar');
+  });
+
+  it('opens the side panel from "Ver pedido", and "Cerrar pedido" gives focus back to "Ver pedido"', async () => {
+    saveOrder({ limonada: 1 });
+    await renderLoadedPage();
+    expect(document.documentElement).not.toHaveClass('overflow-hidden');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver pedido' }));
+
+    const drawer = screen.getByRole('dialog', { name: 'Tu pedido' });
+    expect(drawer).toHaveAttribute('open');
+    expect(document.documentElement).toHaveClass('overflow-hidden');
+    expect(within(drawer).getByRole('button', { name: 'Eliminar Limonada del pedido' })).toBeInTheDocument();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Cerrar pedido' }));
+
+    expect(drawer).not.toHaveAttribute('open');
+    expect(document.documentElement).not.toHaveClass('overflow-hidden');
+    expect(screen.getByRole('button', { name: 'Ver pedido' })).toHaveFocus();
+  });
+
+  it('closes the side panel on a tap outside it', async () => {
+    saveOrder({ limonada: 1 });
+    await renderLoadedPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver pedido' }));
+    const drawer = screen.getByRole('dialog', { name: 'Tu pedido' });
+
+    fireEvent.click(drawer);
+
+    expect(drawer).not.toHaveAttribute('open');
+  });
+
+  it('gives focus to the business name when the side panel closes on an empty order', async () => {
+    saveOrder({ limonada: 1 });
+    await renderLoadedPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver pedido' }));
+    const drawer = screen.getByRole('dialog', { name: 'Tu pedido' });
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Vaciar' }));
+    expect(screen.queryByRole('button', { name: 'Ver pedido' })).not.toBeInTheDocument();
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Cerrar pedido' }));
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Panadería La Esquina' })).toHaveFocus();
+  });
+
+  it('announces each change of the order through a status message', async () => {
+    await renderLoadedPage();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent(/^$/);
+
+    add('Bebidas', 'Limonada');
+    add('Bebidas', 'Limonada');
+    expect(status).toHaveTextContent('Tu pedido: 2 productos, $ 16.000');
+
+    add('Otros', 'Sopa del día');
+    expect(status).toHaveTextContent('Tu pedido: 3 productos, $ 16.000 + lo que falta consultar');
+
+    fireEvent.click(within(orderColumn()).getByRole('button', { name: 'Vaciar' }));
+    expect(status).toHaveTextContent('Aún no has elegido nada.');
+  });
+
+  it('does not move focus into the panel for a change made from the catalog', async () => {
+    saveOrder({ limonada: 1, tinto: 1 });
+    await renderLoadedPage();
+    const less = within(catalogSection('Bebidas')).getByRole('button', { name: 'Quitar uno: Limonada' });
+    less.focus();
+
+    fireEvent.click(less);
+
+    expect(within(catalogSection('Bebidas')).getByRole('button', { name: 'Agregar Limonada' })).toHaveFocus();
+  });
+
+  it('shows no order column, bar, side panel, or status for a business without a valid WhatsApp number', async () => {
+    saveOrder({ limonada: 1 });
+    await renderLoadedPage(storeBusiness({ whatsappNumber: null }));
+
+    expect(screen.queryByRole('region', { name: 'Tu pedido' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver pedido' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Tu pedido', hidden: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

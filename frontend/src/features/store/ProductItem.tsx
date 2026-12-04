@@ -1,10 +1,35 @@
 import type { CatalogCurrency, CatalogProduct } from '../../api/catalog.ts';
 import type { CatalogItem } from './catalogView.ts';
+import { productTitle, type Order } from './order.ts';
 import { priceText } from './price.ts';
+import { QuantityControl } from './QuantityControl.tsx';
+
+/** The order and its changes, for the quantity controls of the rows. */
+export interface Ordering {
+  order: Order;
+  onAdd: (productId: string) => void;
+  onRemove: (productId: string) => void;
+}
 
 interface ProductItemProps {
   item: CatalogItem;
   currency: CatalogCurrency;
+  /** `null` for a business without a valid WhatsApp number, whose rows have no control (scenario "No WhatsApp number"). */
+  ordering: Ordering | null;
+}
+
+function Control({ product, ordering }: { product: CatalogProduct; ordering: Ordering | null }) {
+  if (ordering === null) {
+    return null;
+  }
+  return (
+    <QuantityControl
+      productTitle={productTitle(product)}
+      units={ordering.order[product.id] ?? 0}
+      onAdd={() => ordering.onAdd(product.id)}
+      onRemove={() => ordering.onRemove(product.id)}
+    />
+  );
 }
 
 /** The price, the price note, or "Precio a consultar" (directory spec, "Store page prices"; design D-9). */
@@ -17,9 +42,9 @@ function Price({ product, currency }: { product: CatalogProduct; currency: Catal
 }
 
 // One product of the catalog (directory spec, "Store page catalog"; design D-8). A product alone shows its variant
-// next to its name; the sizes of a product share its name and show a row each. Labels and descriptions come from
-// the catalog view. Task 4.5 adds the quantity controls.
-export function ProductItem({ item, currency }: ProductItemProps) {
+// next to its name; the sizes of a product share its name and show a row each, with a quantity control each. Labels
+// and descriptions come from the catalog view.
+export function ProductItem({ item, currency, ordering }: ProductItemProps) {
   const [first] = item.rows;
   if (first === undefined) {
     return null;
@@ -40,6 +65,7 @@ export function ProductItem({ item, currency }: ProductItemProps) {
             <Price product={first.product} currency={currency} />
           </p>
         </div>
+        <Control product={first.product} ordering={ordering} />
       </li>
     );
   }
@@ -65,6 +91,7 @@ export function ProductItem({ item, currency }: ProductItemProps) {
               </p>
               {row.description !== null && <p className="mt-0.5 text-roast">{row.description}</p>}
             </div>
+            <Control product={row.product} ordering={ordering} />
           </li>
         ))}
       </ul>

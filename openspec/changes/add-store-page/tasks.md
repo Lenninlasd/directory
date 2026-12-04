@@ -92,19 +92,19 @@ These tasks start only after the owner approves the whole change in chat and the
     - "Escribir por WhatsApp" links to the directory's WhatsApp URL with the greeting and the official glyph, or "Este negocio no tiene WhatsApp registrado" is shown;
     - "Cerrar" closes it, focus returns to "Información del negocio", and the page's `overflow-hidden` class is added while it is open and removed after.
   - Verify: the tests pass, and in the dev server the dialog is a sheet at phone width and centered from `sm`, and Escape and a tap outside close it.
-- [ ] 4.4 Add `CategoryBar`: tabs on phones, and from `md` a list in the left column headed by "Menú" and the hours of today; the marked section, scrolling to a section with reduced motion respected, and the tab row following the marked tab (directory spec, "Store page category bar" and "Store page accessibility"; design D-10, D-14).
+- [x] 4.4 Add `CategoryBar`: tabs on phones, and from `md` a list in the left column headed by "Menú" and the hours of today; the marked section, scrolling to a section with reduced motion respected, and the tab row following the marked tab (directory spec, "Store page category bar" and "Store page accessibility"; design D-10, D-14).
   - Tests first, in `frontend/test/features/store/CategoryBar.test.tsx`:
     - no bar for one section;
     - a `nav` named "Categorías del catálogo" with one button per section, in order, headed by "Menú" and, when the business has hours, the hours of today;
     - activating an item calls `scrollIntoView` on its section with `smooth`, or `instant` when `matchMedia` reports reduced motion;
     - the marked item has `aria-current="true"`.
   - Verify: the tests pass, and in the dev server the marked item follows the scroll on a phone width and on a desktop width.
-- [ ] 4.5 Add `useOrder` and `QuantityControl`, with a control on every product row (directory spec, "Store page quantities" and "Store page order memory"; design D-20, D-24).
+- [x] 4.5 Add `useOrder` and `QuantityControl`, with a control on every product row (directory spec, "Store page quantities" and "Store page order memory"; design D-20, D-24).
   - Tests first:
     - `frontend/test/features/store/useOrder.test.tsx`: the order starts from what `sessionStorage` holds for that business, is written on every change under `alameda.order.v1.{businessId}`, removes the key when it is empty, keeps two businesses apart, ignores an invalid saved value, and keeps working in memory when `getItem` and `setItem` throw;
     - `frontend/test/features/store/StorePage.test.tsx`: "+" named "Agregar {producto}" adds one unit and turns into "−", "1", and "+"; "Quitar uno: {producto}" at 1 brings the round "+" back, with keyboard focus on it; a product with rows has one control per row; a business without a valid WhatsApp number shows no control; leaving and opening the page again, or rendering it again from scratch, keeps the order.
   - Verify: the tests pass.
-- [ ] 4.6 Add `OrderPanel`, `OrderBar`, and `OrderDrawer`, the third column from `xl`, the announcement of the order, and "Enviar pedido por WhatsApp" (directory spec, "Store page layout", "Store page order panel", "Store page order message", "WhatsApp contact", scenario "Order buttons", and "Store page accessibility"; design D-15, D-21, D-22, D-24).
+- [x] 4.6 Add `OrderPanel`, `OrderBar`, and `OrderDrawer`, the third column from `xl`, the announcement of the order, and "Enviar pedido por WhatsApp" (directory spec, "Store page layout", "Store page order panel", "Store page order message", "WhatsApp contact", scenario "Order buttons", and "Store page accessibility"; design D-15, D-21, D-22, D-24).
   - Tests first, in `frontend/test/features/store/OrderPanel.test.tsx` and `StorePage.test.tsx`, with the dialog stand-ins of `test/setup.ts`:
     - the empty order shows its two texts, and no total, "Vaciar", or send link;
     - a line shows `{producto}`, its control, "Eliminar {producto} del pedido", its amount, "{precio} c/u" from two units, and "A consultar" with no price; lines follow catalog order;
