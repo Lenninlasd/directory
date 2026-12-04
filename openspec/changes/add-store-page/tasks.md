@@ -20,7 +20,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 2. Routing, data, and pure modules (frontend)
 
-- [ ] 2.1 Add `hasCatalog: boolean` to `Business` in `frontend/src/api/businesses.ts`, and update the test fixtures that build businesses (directory spec, "Business list API").
+- [x] 2.1 Add `hasCatalog: boolean` to `Business` in `frontend/src/api/businesses.ts`, and update the test fixtures that build businesses (directory spec, "Business list API").
   - Tests first: `frontend/test/api/businesses.test.ts` reads `hasCatalog` from a response.
   - Verify: the tests pass, and `pnpm -r typecheck` finds no fixture without the field.
 - [ ] 2.2 Install `@tanstack/react-router` with `pnpm --filter frontend add @tanstack/react-router`, record it in `docs/dependencies.md` (owner approval in chat, 2026-12-04), and add `frontend/src/router.tsx` with the route tree, the type registration, and a `renderWithRouter` test helper in `frontend/test/` (directory spec, "Store page address"; design D-2, D-3, D-5).

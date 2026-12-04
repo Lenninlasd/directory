@@ -27,6 +27,8 @@ export interface Business {
   description: string | null;
   /** An Instagram profile link, or `null` when missing or invalid (directory spec, "Instagram link validity"). */
   instagramUrl: string | null;
+  /** Whether the business has a published catalog, so its tile opens the store page (directory spec, "Business list API"). */
+  hasCatalog: boolean;
 }
 
 interface BusinessesResponse {

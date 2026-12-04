@@ -18,6 +18,7 @@ const bakery: Business = {
   mapsUrl: null,
   description: null,
   instagramUrl: null,
+  hasCatalog: false,
 };
 
 const desserts: Business = {
@@ -32,6 +33,7 @@ const desserts: Business = {
   mapsUrl: null,
   description: null,
   instagramUrl: null,
+  hasCatalog: false,
 };
 
 describe('BusinessTile', () => {

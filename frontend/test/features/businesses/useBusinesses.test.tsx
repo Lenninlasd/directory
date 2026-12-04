@@ -23,6 +23,7 @@ const businesses: Business[] = [
     mapsUrl: null,
     description: null,
     instagramUrl: null,
+    hasCatalog: false,
   },
 ];
 
