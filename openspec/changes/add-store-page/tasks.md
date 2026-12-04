@@ -67,7 +67,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 4. Store page (frontend)
 
-- [ ] 4.1 Add `StorePage` with its states, and render it from the store route of `router.tsx`, keyed by business id, with `Directory` kept mounted under `hidden` by the root route, and `App` rendering the `RouterProvider`. `main.tsx` creates the router once with `createAppRouter()` and passes it to `App`, so tests can pass a memory history. The store route's component reads `businessId` from the route and renders `<StorePage key={businessId} businessId={businessId} />`. `createAppRouter` sets `disableGlobalCatchBoundary: true` (directory spec, "Store page states" and "Store page address"; design D-2, D-4, D-7, D-23).
+- [x] 4.1 Add `StorePage` with its states, and render it from the store route of `router.tsx`, keyed by business id, with `Directory` kept mounted under `hidden` by the root route, and `App` rendering the `RouterProvider`. `main.tsx` creates the router once with `createAppRouter()` and passes it to `App`, so tests can pass a memory history. The store route's component reads `businessId` from the route and renders `<StorePage key={businessId} businessId={businessId} />`. `createAppRouter` sets `disableGlobalCatchBoundary: true` (directory spec, "Store page states" and "Store page address"; design D-2, D-4, D-7, D-23).
   - Tests first, in `frontend/test/features/store/StorePage.test.tsx`, with mocked API functions:
     - "Cargando…" while the list or the catalog is pending;
     - the load error and "Reintentar", with no technical detail, and "Reintentar" fetching both again;
@@ -76,7 +76,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - the browser title while the page is shown, and the directory's title after leaving;
     - `frontend/test/router.test.tsx`: `createAppRouter` disables the router's global error screen.
   - Verify: the tests pass, and `frontend/test/App.test.tsx`, with a memory-history router, shows the directory at `/` and at an unknown path, and the store page at `/store/{id}`.
-- [ ] 4.2 Add `StoreHeader`, `BusinessSummary`, `CatalogSection`, and `ProductItem`, and lay out the page in two columns from `md`, with the summary and the categories on the left (directory spec, "Store page layout", "Store page header", "Store page business summary", "Store page catalog", and "Store page prices"; design D-13, D-14, D-18).
+- [x] 4.2 Add `StoreHeader`, `BusinessSummary`, `CatalogSection`, and `ProductItem`, and lay out the page in two columns from `md`, with the summary and the categories on the left (directory spec, "Store page layout", "Store page header", "Store page business summary", "Store page catalog", and "Store page prices"; design D-13, D-14, D-18).
   - Tests first, in `frontend/test/features/store/StorePage.test.tsx`:
     - the business name is the `h1`, each section is `h2`, each part is `h3`, and the summary is a region named "Información del negocio";
     - the top bar has "Volver al directorio", a router `<Link>` to `/` (task 5.1 adds going back after a tile);
@@ -85,7 +85,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - "Más" shows only when the clamped description overflows (stubbing `scrollHeight` and `clientHeight`, as `BusinessDetailDialog.test.tsx` does), and turns into "Menos" with `aria-expanded`;
     - sections, parts, rows, and prices render as the view module says.
   - Verify: the tests pass, and in the dev server's responsive mode the page has no overflow at 320 px, and from 768 px the summary scrolls away while the categories stay.
-- [ ] 4.3 Add `BusinessInfoDialog`, opened by "Información del negocio" (directory spec, "Store page information dialog"; design D-17).
+- [x] 4.3 Add `BusinessInfoDialog`, opened by "Información del negocio" (directory spec, "Store page information dialog"; design D-17).
   - Tests first, in `frontend/test/features/store/BusinessInfoDialog.test.tsx`, with the dialog stand-ins of `test/setup.ts`:
     - the title is the business name, with the category, the store type, and the whole description;
     - the rows "Ubicación" with "Ver en Google Maps", "Horario" with the hours of today first and then the week, "Página web", and "Instagram" use the detail dialog's texts and links, and rows without data are left out;

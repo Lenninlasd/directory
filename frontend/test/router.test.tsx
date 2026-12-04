@@ -1,8 +1,18 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, Link, RouterProvider } from '@tanstack/react-router';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppRouter, fromDirectoryState, isFromDirectory, STORE_ROUTE_PATH } from '../src/router.tsx';
+import { createQueryClient } from '../src/queryClient.ts';
+import { createAppRouter, fromDirectoryState, isFromDirectory, STORE_ROUTE_PATH, type AppRouter } from '../src/router.tsx';
 import { renderWithRouter } from './renderWithRouter.tsx';
+
+// The routes render the directory and the store page, which read the API through TanStack Query. The requests
+// never answer, since these tests are about the router alone.
+vi.mock('../src/api/businesses.ts', () => ({ fetchBusinesses: vi.fn(() => new Promise(() => {})) }));
+vi.mock('../src/api/catalog.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/api/catalog.ts')>()),
+  fetchCatalog: vi.fn(() => new Promise(() => {})),
+}));
 
 const BUSINESS_ID = '0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10';
 
@@ -11,6 +21,22 @@ async function routerAt(path: string) {
   await router.load();
   return router;
 }
+
+function renderAppRouter(router: AppRouter) {
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
+
+// add-store-page design D-2: without this option the router wraps the app in its own error screen, in English
+// and with a button that shows the error message.
+describe('createAppRouter', () => {
+  it('disables the router global error screen', () => {
+    expect(createAppRouter(createMemoryHistory()).options.disableGlobalCatchBoundary).toBe(true);
+  });
+});
 
 function storeMatch(router: Awaited<ReturnType<typeof routerAt>>) {
   return router.state.matches.find((match) => match.routeId === STORE_ROUTE_PATH);
@@ -36,7 +62,7 @@ describe('route tree', () => {
   it.each(['/otra', '/store'])('shows no not-found text of its own for %s', async (path) => {
     const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
 
-    render(<RouterProvider router={router} />);
+    renderAppRouter(router);
 
     await waitFor(() => expect(router.state.status).toBe('idle'));
     expect(screen.queryByText(/not found/i)).not.toBeInTheDocument();
@@ -48,7 +74,7 @@ describe('history state', () => {
   it('keeps the fromDirectory flag of a navigation, and going back returns to /', async () => {
     // The router listens to the history only while a RouterProvider is mounted.
     const router = createAppRouter(createMemoryHistory({ initialEntries: ['/'] }));
-    render(<RouterProvider router={router} />);
+    renderAppRouter(router);
     await waitFor(() => expect(router.state.status).toBe('idle'));
 
     await act(() =>
@@ -91,7 +117,7 @@ describe('scroll', () => {
 
   it('does not scroll the window on a navigation or on going back', async () => {
     const router = createAppRouter(createMemoryHistory({ initialEntries: ['/'] }));
-    render(<RouterProvider router={router} />);
+    renderAppRouter(router);
     await waitFor(() => expect(router.state.status).toBe('idle'));
 
     await act(() => router.navigate({ to: STORE_ROUTE_PATH, params: { businessId: BUSINESS_ID } }));

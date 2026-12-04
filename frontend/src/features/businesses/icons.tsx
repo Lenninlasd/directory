@@ -48,6 +48,42 @@ export const ExternalLinkIcon = (props: IconProps) => (
   </StrokeIcon>
 );
 
+// The store page (add-store-page): the back link, the summary rows, and the information dialog's rows.
+export const ArrowLeftIcon = (props: IconProps) => (
+  <StrokeIcon {...props}>
+    <path d="M19 12H5M11 6l-6 6 6 6" />
+  </StrokeIcon>
+);
+
+export const PinIcon = (props: IconProps) => (
+  <StrokeIcon {...props}>
+    <path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z" />
+    <circle cx="12" cy="9" r="2.5" />
+  </StrokeIcon>
+);
+
+export const ClockIcon = (props: IconProps) => (
+  <StrokeIcon {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </StrokeIcon>
+);
+
+export const GlobeIcon = (props: IconProps) => (
+  <StrokeIcon {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z" />
+  </StrokeIcon>
+);
+
+// The Instagram row: an "@" drawn as a stroke, since the brand's logo is not ours to draw.
+export const AtSignIcon = (props: IconProps) => (
+  <StrokeIcon {...props}>
+    <circle cx="12" cy="12" r="3.5" />
+    <path d="M15.5 8.5v5a2.5 2.5 0 0 0 5 0V12a8.5 8.5 0 1 0-3.3 6.7" />
+  </StrokeIcon>
+);
+
 // Marks the opening hours text box as an AI feature (business-editing spec, "AI indicator").
 export const SparkleIcon = (props: IconProps) => (
   <StrokeIcon {...props}>
