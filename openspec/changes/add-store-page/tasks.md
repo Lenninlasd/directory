@@ -74,10 +74,10 @@ These tasks start only after the owner approves the whole change in chat and the
     - "Este negocio aún no tiene catálogo." for an empty catalog, with no category bar and no order;
     - the browser title while the page is shown, and the directory's title after leaving.
   - Verify: the tests pass, and `frontend/test/App.test.tsx` shows the directory at `/` and the store page at `/store/{id}`.
-- [ ] 4.2 Add `StoreHeader`, `BusinessSummary`, `CatalogSection`, and `ProductItem`, and lay out the page in two columns from `md`, with the summary and the categories on the left (directory spec, "Store page layout", "Store page header", "Store page business summary", "Store page catalog", and "Store page prices"; design D-13, D-14, D-18, D-19).
+- [ ] 4.2 Add `StoreHeader`, `BusinessSummary`, `CatalogSection`, and `ProductItem`, and lay out the page in two columns from `md`, with the summary and the categories on the left (directory spec, "Store page layout", "Store page header", "Store page business summary", "Store page catalog", and "Store page prices"; design D-13, D-14, D-18).
   - Tests first, in `frontend/test/features/store/StorePage.test.tsx`:
     - the business name is the `h1`, each section is `h2`, each part is `h3`, and the summary is a region named "Información del negocio";
-    - the header shows "Pedidos en línea", the WhatsApp text, the counts, and the currency, leaves out the count of sections for one section, and leaves out the WhatsApp texts and the round label for a business without a valid number; the round label is `aria-hidden`;
+    - the header shows "Pedidos en línea", the WhatsApp text, the counts, and the currency, leaves out the count of sections for one section, and leaves out the WhatsApp texts for a business without a valid number;
     - the summary shows "{categoría} · En tienda" or "Solo domicilios", the location, the hours of today, and "Información del negocio", and leaves out a missing description or hours;
     - "Más" shows only when the clamped description overflows (stubbing `scrollHeight` and `clientHeight`, as `BusinessDetailDialog.test.tsx` does), and turns into "Menos" with `aria-expanded`;
     - sections, parts, rows, and prices render as the view module says.
@@ -127,7 +127,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - a catalog tile opens the store page, back returns to the same search, category, scroll, and tile, and forward returns to the store page;
   - opening and reloading a `/store/{id}` address works, and an unknown path shows the directory;
   - the fonts load from the site's own address, with no request to another domain apart from the API, and the first load of a store page on a throttled "Fast 4G" connection is visible within about 3 seconds;
-  - the page reads well at 320 px, on a tablet, and on desktop, with reduced motion on and off, and the round label stops turning with reduced motion on;
+  - the page reads well at 320 px, on a tablet, and on desktop, with reduced motion on and off;
   - from 768 px the summary scrolls away and the categories stay in view; "Información del negocio" opens the dialog as a sheet on a phone and centered on desktop;
   - an order of three products, one of them with no price, sent from a phone and from desktop to a test business whose number belongs to the team, arrives in WhatsApp as the list of "Store page order message", and an order of 30 lines arrives whole;
   - the order survives going back to the directory and a reload, is separate per business, and is gone after closing the tab;

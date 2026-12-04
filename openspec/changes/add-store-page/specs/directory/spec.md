@@ -247,19 +247,15 @@ The store page SHALL have a bar that stays visible while scrolling, with the "Vo
 - **THEN** every part is usable and nothing overflows the screen
 
 ### Requirement: Store page header
-Under the top bar, the store page SHALL show a header with the line "Pedidos en línea", the business name as the main heading, the text "Elige con calma, arma tu pedido y envíalo por WhatsApp.", and the number of products, the number of sections, and the currency. On wider screens it SHALL also show a round label that turns slowly, with the text "Arma tu pedido · Envíalo por WhatsApp ·".
+Under the top bar, the store page SHALL show a header with the line "Pedidos en línea", the business name as the main heading, the text "Elige con calma, arma tu pedido y envíalo por WhatsApp.", and the number of products, the number of sections, and the currency.
 
 #### Scenario: Header content
 - **WHEN** the store page of a business with a valid WhatsApp number and a catalog of 87 products in 14 sections in `COP` is shown
 - **THEN** the header shows "Pedidos en línea", the name, "Elige con calma, arma tu pedido y envíalo por WhatsApp.", "87 productos", "14 categorías", and "Precios en pesos colombianos"
 
-#### Scenario: The round label
-- **WHEN** the store page is shown on a screen 768 px wide or wider
-- **THEN** the round label is shown next to the name, it is decorative, and assistive technology does not read it
-
 #### Scenario: No WhatsApp number
 - **WHEN** the business has no valid WhatsApp number
-- **THEN** the header leaves out "Pedidos en línea", the text about WhatsApp, and the round label, since no order can reach the business ("Store page quantities")
+- **THEN** the header leaves out "Pedidos en línea" and the text about WhatsApp, since no order can reach the business ("Store page quantities")
 
 #### Scenario: One section
 - **WHEN** the catalog has a single section
@@ -592,7 +588,7 @@ The store page SHALL meet WCAG 2.1 level AA like the directory, with headings in
 
 #### Scenario: Reduced motion
 - **WHEN** the system setting for reduced motion is on
-- **THEN** going to a section jumps instead of scrolling smoothly, the round label does not turn, the units do not pop, the bar at the bottom and the side panel appear without sliding, and nothing on the page or in the dialogs moves or fades
+- **THEN** going to a section jumps instead of scrolling smoothly, the units do not pop, the bar at the bottom and the side panel appear without sliding, and nothing on the page or in the dialogs moves or fades
 
 #### Scenario: First load
 - **WHEN** a person opens a store page address on a typical mobile connection
@@ -613,7 +609,6 @@ The texts of the store page and of the tiles that open it SHALL be in Spanish, w
 | Browser title | "{nombre} · Directorio de Alameda del Río" |
 | Header line above the name | "Pedidos en línea" |
 | Header text | "Elige con calma, arma tu pedido y envíalo por WhatsApp." |
-| Round label | "Arma tu pedido · Envíalo por WhatsApp ·" |
 | Product count | "1 producto" / "{n} productos" |
 | Section count | "{n} categorías" |
 | Currency | "Precios en pesos colombianos" / "Precios en euros" |
