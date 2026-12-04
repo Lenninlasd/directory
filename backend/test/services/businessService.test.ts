@@ -15,6 +15,7 @@ function row(overrides: Partial<BusinessRow> & Pick<BusinessRow, 'id'>): Busines
     mapsUrl: null,
     description: null,
     instagramUrl: null,
+    hasCatalog: false,
     ...overrides,
   };
 }
@@ -168,7 +169,15 @@ describe('listActiveBusinesses', () => {
     expect(result.map((business) => business.description)).toEqual(['Pan artesanal y tortas por encargo.', null, null, null]);
   });
 
-  it('returns exactly the eleven API fields (AC-2.4)', async () => {
+  it('passes hasCatalog through unchanged (directory spec, "Business list API")', async () => {
+    const rows = [row({ id: 'a', name: 'A', hasCatalog: true }), row({ id: 'b', name: 'B', hasCatalog: false })];
+
+    const result = await listActiveBusinesses(findRowsReturning(rows));
+
+    expect(result.map((business) => business.hasCatalog)).toEqual([true, false]);
+  });
+
+  it('returns exactly the twelve API fields (AC-2.4)', async () => {
     const result = await listActiveBusinesses(findRowsReturning([row({ id: 'a' })]));
 
     expect(result).toEqual([
@@ -184,11 +193,13 @@ describe('listActiveBusinesses', () => {
         mapsUrl: null,
         description: null,
         instagramUrl: null,
+        hasCatalog: false,
       },
     ]);
     expect(Object.keys(result[0] ?? {}).sort()).toEqual([
       'category',
       'description',
+      'hasCatalog',
       'hasPhysicalStore',
       'id',
       'instagramUrl',

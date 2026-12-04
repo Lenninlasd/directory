@@ -36,6 +36,7 @@ function toBusiness(row: BusinessRow): Business {
     mapsUrl: normalizeMapsUrl(row.mapsUrl),
     description: normalizeDescription(row.description),
     instagramUrl: normalizeInstagramUrl(row.instagramUrl),
+    hasCatalog: row.hasCatalog,
   };
 }
 

@@ -11,7 +11,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 1. `hasCatalog` in the business list (backend)
 
-- [ ] 1.1 Add `has_catalog` to the list query in `backend/src/repositories/businessRepository.ts`, `hasCatalog` to `BusinessRow` and `Business` in `backend/src/domain/business.ts`, and pass it through `backend/src/services/businessService.ts` (directory spec, "Business list API"; design D-1).
+- [x] 1.1 Add `has_catalog` to the list query in `backend/src/repositories/businessRepository.ts`, `hasCatalog` to `BusinessRow` and `Business` in `backend/src/domain/business.ts`, and pass it through `backend/src/services/businessService.ts` (directory spec, "Business list API"; design D-1).
   - Tests first:
     - `backend/test/repositories/businessRepository.test.ts`: the SQL selects `has_catalog` with an `EXISTS` over `products`, still lists its columns explicitly, and a record with a non-boolean `has_catalog` is refused like any other column;
     - `backend/test/services/businessService.test.ts`: `hasCatalog` `true` and `false` are passed through unchanged;

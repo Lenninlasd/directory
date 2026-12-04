@@ -34,6 +34,7 @@ const sampleRecord = {
   maps_url: 'https://www.google.com/maps/search/?api=1&query=Panader%C3%ADa&query_place_id=EXAMPLE_PLACE_ID',
   description: 'Pan artesanal y tortas por encargo.',
   instagram_url: 'https://www.instagram.com/example.panaderia/',
+  has_catalog: true,
 };
 
 describe('findActiveBusinessRows', () => {
@@ -55,6 +56,7 @@ describe('findActiveBusinessRows', () => {
       'category',
       'created_at',
       'description',
+      'has_catalog',
       'has_physical_store',
       'id',
       'instagram_url',
@@ -122,6 +124,7 @@ describe('findActiveBusinessRows', () => {
         mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Panader%C3%ADa&query_place_id=EXAMPLE_PLACE_ID',
         description: 'Pan artesanal y tortas por encargo.',
         instagramUrl: 'https://www.instagram.com/example.panaderia/',
+        hasCatalog: true,
       },
     ]);
   });
@@ -172,6 +175,32 @@ describe('findActiveBusinessRows', () => {
     const { query } = fakeQuery([{ ...sampleRecord, has_physical_store: 'yes' }]);
 
     await expect(findActiveBusinessRows(query)).rejects.toThrow(/has_physical_store/);
+  });
+
+  // add-store-page design D-1: a business has a catalog when it has published products. Drafts never reach
+  // `products`, so a business with only an open draft reads `false`.
+  it('computes has_catalog with EXISTS over the published products (directory spec, "Business list API")', async () => {
+    const { query, calls } = fakeQuery([]);
+
+    await findActiveBusinessRows(query);
+
+    expect(calls[0]?.sql).toMatch(
+      /EXISTS\s*\(\s*SELECT 1 FROM products WHERE products\.business_id = businesses\.id\s*\)\s+AS has_catalog/i,
+    );
+  });
+
+  it('reads has_catalog false as false', async () => {
+    const { query } = fakeQuery([{ ...sampleRecord, has_catalog: false }]);
+
+    const rows = await findActiveBusinessRows(query);
+
+    expect(rows[0]?.hasCatalog).toBe(false);
+  });
+
+  it('fails clearly when has_catalog is not a boolean', async () => {
+    const { query } = fakeQuery([{ ...sampleRecord, has_catalog: 't' }]);
+
+    await expect(findActiveBusinessRows(query)).rejects.toThrow(/has_catalog/);
   });
 
   it('fails clearly when the creation time is not a valid date', async () => {
