@@ -14,6 +14,7 @@ Version ranges live in each `package.json` and exact versions in `pnpm-lock.yaml
 | `vite`, `@vitejs/plugin-react` | frontend (dev) | Build and dev server | 2026-10-23 to 2026-10-24, spec 001 section 8a |
 | `tailwindcss`, `@tailwindcss/vite` | frontend (dev) | Styling | 2026-10-23 to 2026-10-24, spec 001 section 8a |
 | `@tanstack/react-query` | frontend | Server state | 2026-10-23 to 2026-10-24, spec 001 section 8a |
+| `@tanstack/react-router` | frontend | Routes the directory (`/`) and the store page (`/store/{id}`), with typed parameters and links that open in a new tab. Routes are defined in code, so no router plugin or CLI is installed (add-store-page, design D-2 and D-3). | 2026-12-04, owner in chat |
 | `react`, `react-dom` | frontend | The UI library of the fixed stack | 2026-10-23 to 2026-10-24, spec 001 section 8a |
 | `jsdom`, `@testing-library/react`, `@testing-library/jest-dom` | frontend (dev) | Component and hook tests and readable DOM assertions | 2026-10-23 to 2026-10-24, spec 001 section 8a |
 | `@testing-library/user-event` | frontend (dev) | Realistic user interaction in tests. Approved but **not installed**: tests use `fireEvent` instead (archived plan 003, D-11). | 2026-10-23 to 2026-10-24, spec 001 section 8a |

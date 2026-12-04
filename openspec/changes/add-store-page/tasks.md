@@ -23,7 +23,7 @@ These tasks start only after the owner approves the whole change in chat and the
 - [x] 2.1 Add `hasCatalog: boolean` to `Business` in `frontend/src/api/businesses.ts`, and update the test fixtures that build businesses (directory spec, "Business list API").
   - Tests first: `frontend/test/api/businesses.test.ts` reads `hasCatalog` from a response.
   - Verify: the tests pass, and `pnpm -r typecheck` finds no fixture without the field.
-- [ ] 2.2 Install `@tanstack/react-router` with `pnpm --filter frontend add @tanstack/react-router`, record it in `docs/dependencies.md` (owner approval in chat, 2026-12-04), and add `frontend/src/router.tsx` with the route tree, the type registration, and a `renderWithRouter` test helper in `frontend/test/` (directory spec, "Store page address"; design D-2, D-3, D-5).
+- [x] 2.2 Install `@tanstack/react-router` with `pnpm --filter frontend add @tanstack/react-router`, record it in `docs/dependencies.md` (owner approval in chat, 2026-12-04), and add `frontend/src/router.tsx` with the route tree, the type registration, and a `renderWithRouter` test helper in `frontend/test/` (directory spec, "Store page address"; design D-2, D-3, D-5).
   - Tests first, in `frontend/test/router.test.tsx`, with `createMemoryHistory`:
     - `/store/{uuid}` and `/store/abc` match the store route with their `businessId`; `/`, `/store`, `/store/`, `/otra`, `/negocios/{uuid}`, and `/businesses/x` show the directory;
     - a navigation with `state: { fromDirectory: true }` keeps the flag in the location's state, and going back returns to `/`;
@@ -119,6 +119,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - `frontend/test/features/businesses/BusinessTile.test.tsx`: a business with `hasCatalog` `true` gives a link to `/store/{id}` named "Ver catálogo de {nombre}" with the label "Catálogo"; in admin mode it gives the button "Ver detalles de {nombre}" and still shows the label; a business with `hasCatalog` `false` is unchanged;
     - `frontend/test/features/businesses/Directory.test.tsx`: a plain click on a catalog tile navigates and opens no dialog; a click with Ctrl or Cmd does not navigate in the app; going back shows the same search text and category, and focuses the tile that was clicked; "Volver al directorio" after a tile calls `router.history.back()`, and after a direct visit navigates to `/`;
     - the store page, opened from a tile, focuses its `h1`, or "Cargando…" first and then the `h1`, the not-found message, or the error message; focus does not move when it is no longer inside the replaced state.
+  - First, rename `frontend/test/features/businesses/directory.test.ts` to `directoryFilters.test.ts`. On a case-insensitive file system TypeScript treats it and `Directory.test.tsx` as one file and keeps only the `.ts`, so `pnpm -r typecheck` never checks `Directory.test.tsx` (found in task 2.1). Verify with `tsc --listFilesOnly` that both files are listed.
   - The tile and directory tests render inside `renderWithRouter`.
   - Verify: the tests pass, and the existing dialog tests pass unchanged apart from fixtures with `hasCatalog` and the router wrapper.
 
