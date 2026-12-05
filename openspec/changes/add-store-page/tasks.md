@@ -128,7 +128,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 6. Check in `dev`
 
-- [ ] 6.1 Deploy to `dev` with `infra/deploy.sh dev`, and check by hand, on Chrome desktop, Safari on iOS, and Chrome on Android (directory spec, all "Store page" requirements and "WhatsApp contact"; infrastructure spec, "Frontend hosting"):
+- [x] 6.1 Deploy to `dev` with `infra/deploy.sh dev`, and check by hand, on Chrome desktop, Safari on iOS, and Chrome on Android (directory spec, all "Store page" requirements and "WhatsApp contact"; infrastructure spec, "Frontend hosting"):
   - `GET /businesses` has `hasCatalog` `true` exactly for the businesses with a published catalog in `dev`;
   - a catalog tile opens the store page, back returns to the same search, category, scroll, and tile, and forward returns to the store page;
   - opening and reloading a `/store/{id}` address works, and an unknown path shows the directory;
@@ -147,3 +147,4 @@ These tasks start only after the owner approves the whole change in chat and the
 - When the owner says so, archive with `pnpm exec openspec archive add-store-page --yes`, run `pnpm spec:validate`, and commit it as `[add-store-page] Archive change`, the last commit of the pull request.
 - `cache-public-reads`, if it goes ahead, must refresh `GET /businesses` after a catalog is published (design, "Risks / Trade-offs").
 - Drops and "Agotado" need their own change, starting in the business-catalog spec (proposal, Owner decision G).
+- Admin mode on the store page needs its own change, proposed after this one is archived: a catalog tile opens the store page in admin mode too, "Información del negocio" holds "Editar con IA", and `?admin` survives navigation and reloads (business-editing spec, "Admin mode"; owner request after the check in `dev`, 2026-12-05).

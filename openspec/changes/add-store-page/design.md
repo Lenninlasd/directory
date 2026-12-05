@@ -83,3 +83,27 @@ See `proposal.md` for why. The current state that shapes the approach:
 
 - The exact size of the two font files is known only after downloading them. If they pass 200 KB together, the task keeps fewer weights of Fraunces and notes it here.
   - Answered in task 3.1 (2026-12-04): `fraunces-latin.woff2` is 67,388 bytes (axes `opsz` 9 to 144 and `wght` 100 to 900, declared as 300 to 700 like the playground) and `instrument-sans-latin.woff2` is 29,904 bytes (`wght` 400 to 700), 97,292 bytes together. That is under 200 KB, so every weight stays. Both come from the Google Fonts latin subsets and are served by the site. The playground's one italic text ("Aún no has elegido nada.") gets a slanted roman from the browser, since D-11 keeps Fraunces roman only.
+
+## Check in dev (task 6.1)
+
+**Deploy, 2026-12-04**, commit `4fcd21f`, with `infra/deploy.sh dev`. The change set modified only the code of `ApiFunction`, with no replacement. The first run stopped at the migrations on the auto-paused cluster, as `infra/README.md` documents, and the second run passed with "No pending migrations" and uploaded the frontend to `https://alameda-dev.pages.dev`.
+
+| Check | Result |
+|---|---|
+| `GET /businesses` | `200`, 60 businesses, each with a boolean `hasCatalog`. It is `true` for exactly 2, the two whose `GET /businesses/{id}/catalog` has products (131 and 299). The other 58 return `{"currency":null,"products":[]}` |
+| Store page and unknown addresses | `/store/{id}` for both catalogs, `/store/abc`, `/otra`, `/store`, `/store/`, `/?admin`, and `/negocios/x` each return `200` with the same `index.html` and no redirect. The build has no `404.html` |
+| Main bundle | 396.68 kB, **122.59 kB gzip** (Vite), against 88.5 kB before the router (task 2.2): 34.1 kB more, for the router and the store page, both in the main bundle. Pages sends it as 121,215 bytes with gzip. The CSS is 9.61 kB gzip |
+| Fonts | The CSS loads both from `/assets/` on the site, served as `font/woff2`, 67,388 and 29,904 bytes, with `max-age=31536000, immutable`. Apart from the API, the built files name no host they request: the other URLs are the `wa.me` link, React's error links, SVG namespaces, and a comment |
+
+**By hand, 2026-12-05**, by the project owner, on Chrome desktop, Safari on iOS, and Chrome on Android. Every check passed:
+
+| Check | Result |
+|---|---|
+| From a tile and back | A catalog tile opens the store page; back returns to the same search, category, scroll, and tile; forward returns to the store page |
+| Addresses | Opening and reloading a `/store/{id}` address shows the store page, and an unknown path shows the directory |
+| Admin mode | With `?admin` the directory enters admin mode, every tile opens the dialog, and the address keeps `?admin`, as Owner decision D specifies. The owner then asked for the store page to open in admin mode too, with the hours editor in "Información del negocio": a new change after this one is archived (tasks, "Workflow follow-up") |
+| First load | A store page on a throttled "Fast 4G" connection is visible within about 3 seconds, with no request to another domain apart from the API. So the store route stays in the main bundle ("The router's weight") |
+| Layout | The page reads well at 320 px, on a tablet, and on desktop, with reduced motion on and off. From 768 px the summary scrolls away and the categories stay in view; "Información del negocio" opens as a sheet on a phone and centered on desktop |
+| Order message | An order of three products, one with no price, sent from a phone and from desktop to the seed business, whose number belongs to the team, arrives as the list of "Store page order message"; an order of 30 lines arrives whole |
+| Order memory | The order survives going back to the directory and a reload, is separate per business, and is gone after closing the tab |
+| A long catalog | Adding products to the catalog of 299 products on a mid-range Android phone has no visible lag, so `ProductItem` is not memoized |
