@@ -75,7 +75,7 @@ The system SHALL display each business as a tile with a cover in the category co
 - **THEN** the tile can be reached and opened, with the accessible name "Ver catálogo de {nombre}" when it opens a store page, and "Ver detalles de {nombre}" when it opens the dialog
 
 ### Requirement: Business detail dialog
-When the user opens the tile of a business with `hasCatalog` `false`, or any tile in admin mode, the system SHALL display a modal dialog with a short cover in the category color and icon, the full business name as its title, the category, the store type badge, the "Business description", a "Ubicación" row with the full location summary and its "Maps link", and the rows of "Detail dialog hours and website rows". It SHALL NOT display any other business attribute. In admin mode it SHALL also display the controls of the business-editing spec.
+When the user opens the tile of a business with `hasCatalog` `false`, or any tile in admin mode, the system SHALL display a modal dialog with a short cover in the category color and icon, the full business name as its title, the category, the store type badge, the "Business description", a "Ubicación" row with the full location summary and its "Maps link", and the rows of "Detail dialog hours and website rows". It SHALL NOT display any other business attribute.
 
 #### Scenario: Dialog content (003 AC-8.1, 003 AC-8.3)
 - **WHEN** the user opens a tile that opens the dialog
@@ -122,7 +122,7 @@ When the user opens the tile of a business with `hasCatalog` `false`, or any til
 - **THEN** the dialog closes
 
 ### Requirement: WhatsApp contact
-While a business has a valid WhatsApp number, the system SHALL offer a WhatsApp contact button on its tile, in its dialog, and in the information dialog of its store page. Activating it SHALL open a WhatsApp conversation with that number and the prefilled greeting "Hola, te encontré en el directorio de Alameda del Río", which does not include the business name. The order buttons of the store page SHALL open a conversation with the same number and the order message of "Store page order message" in place of the greeting.
+While a business has a valid WhatsApp number, the system SHALL offer a WhatsApp contact button on its tile, in its dialog, and in the information dialog of its store page. Activating it SHALL open a WhatsApp conversation with that number and the prefilled greeting "Hola, te encontré en el directorio de Alameda del Río", which does not include the business name.
 
 #### Scenario: Starting a conversation (001 AC-4.1)
 - **WHEN** the user activates a WhatsApp contact button
@@ -148,7 +148,8 @@ While a business has a valid WhatsApp number, the system SHALL offer a WhatsApp 
 
 #### Scenario: Order buttons
 - **WHEN** "Enviar pedido por WhatsApp" is shown on the store page
-- **THEN** it is a dark brown button of the store page's look with that text and no glyph, and it opens the business's number as a contact button does
+- **THEN** it is a dark brown button of the store page's look with that text and no glyph
+- **AND** it opens a WhatsApp conversation with the business's number and the order message of "Store page order message" in place of the greeting
 
 ### Requirement: Interface text
 All interface text SHALL be in Spanish, with the exact wording of the table in the first scenario. Everything else (specs, code, and API field names) is in English. Admin mode text is defined in the business-editing spec.

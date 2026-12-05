@@ -137,7 +137,7 @@ Both environments SHALL use Aurora Serverless v2. `dev` SHALL use the minimum ca
 - **THEN** the infrastructure does not prevent the list from being visible in about 3 seconds
 
 ### Requirement: Frontend hosting
-The system SHALL host the built frontend as static files on Cloudflare Pages, in one Pages project per environment, deployed by direct upload from the developer's machine. No AWS resource stores or serves the frontend. The site SHALL be served over HTTPS.
+The system SHALL host the built frontend as static files on Cloudflare Pages, in one Pages project per environment, deployed by direct upload from the developer's machine. No AWS resource stores or serves the frontend. The site SHALL be served over HTTPS. A path with no matching file SHALL be answered with the app's page, so the app decides what to show.
 
 #### Scenario: HTTPS only (002 AC-4.2)
 - **WHEN** a browser requests the site over HTTP
@@ -154,6 +154,14 @@ The system SHALL host the built frontend as static files on Cloudflare Pages, in
 #### Scenario: A new version is published (002 AC-4.5, 002 EC-5)
 - **WHEN** a new frontend version is deployed while visitors have the old one cached
 - **THEN** new visits get the new version without waiting for stale cache entries
+
+#### Scenario: A store page address
+- **WHEN** a browser requests or reloads `/store/{id}`, or any other path with no matching file
+- **THEN** the site answers `200` with the app's page, and the app shows the store page or the directory as defined by "Store page address" of the directory spec
+
+#### Scenario: No custom not-found page
+- **WHEN** the built frontend is inspected
+- **THEN** it has no top-level `404.html`, since that file would replace the app's page for unknown paths
 
 ### Requirement: Database migrations
 The system SHALL provide a documented, repeatable way to apply `backend/migrations/*.sql` to the database of each environment: a script in the repository, run by the deploy command from the developer's machine, that applies them through the RDS Data API with the developer's AWS credentials.
@@ -233,7 +241,6 @@ The infrastructure SHALL NOT include the items in the table of the first scenari
 | Excluded | Notes |
 |---|---|
 | A custom domain name and TLS certificate | The default `pages.dev` and API Gateway URLs are used. |
-| Routing for more than one page | The directory is a single page. |
 | Continuous deployment | A person deploys from a terminal. CI only runs checks. |
 | Alerting, dashboards, distributed tracing | Errors are visible in CloudWatch. |
 | Web Application Firewall, rate limiting, DDoS-specific configuration | AWS defaults only. |
