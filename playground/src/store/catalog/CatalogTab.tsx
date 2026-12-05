@@ -142,9 +142,9 @@ function PublicCatalog({ menu, catalog, business }: PublicCatalogProps) {
 
   return (
     <div className="min-h-screen bg-cream pb-32 font-text text-espresso xl:pb-20">
-      <header className="relative mx-auto max-w-2xl px-5 pt-10 pb-10 md:max-w-6xl md:pt-16 md:pb-14 xl:max-w-7xl">
+      <header className="mx-auto max-w-2xl px-5 pt-10 pb-10 md:max-w-6xl md:pt-16 md:pb-14 xl:max-w-7xl">
         <p className={`${eyebrow} text-terracotta`}>Pedidos en línea</p>
-        <h1 className="mt-4 max-w-3xl font-display text-[clamp(2.75rem,7vw,5rem)] leading-[0.98] font-light tracking-tight break-words md:pr-40">
+        <h1 className="mt-4 max-w-3xl font-display text-[clamp(2.75rem,7vw,5rem)] leading-[0.98] font-light tracking-tight break-words">
           {menu.businessName}
         </h1>
         <p className="mt-5 max-w-md text-[1.05rem] leading-relaxed text-roast">
@@ -155,7 +155,6 @@ function PublicCatalog({ menu, catalog, business }: PublicCatalogProps) {
           {hasNav && <li className="rounded-full border border-hairline px-3 py-1">{sections.length} categorías</li>}
           <li className="rounded-full border border-hairline px-3 py-1">Precios en {CURRENCY_NAMES[menu.currency]}</li>
         </ul>
-        <Sticker />
       </header>
 
       <div className={`mx-auto max-w-2xl px-5 md:max-w-6xl xl:max-w-7xl ${columns}`}>
@@ -300,26 +299,6 @@ function PublicCatalog({ menu, catalog, business }: PublicCatalogProps) {
       </aside>
 
       {business !== null && <BusinessInfoDialog business={business} open={infoOpen} onClose={() => setInfoOpen(false)} />}
-    </div>
-  );
-}
-
-/** The spinning round label of the header. Decorative: the same words are in the subtitle. */
-function Sticker() {
-  return (
-    <div aria-hidden="true" className="absolute top-14 right-5 hidden size-32 md:block lg:top-16 lg:size-36">
-      <svg viewBox="0 0 120 120" className="size-full motion-safe:animate-[spin_28s_linear_infinite]">
-        <defs>
-          <path id="sticker-ring" d="M60,60 m-45,0 a45,45 0 1,1 90,0 a45,45 0 1,1 -90,0" />
-        </defs>
-        <circle cx="60" cy="60" r="59" className="fill-terracotta" />
-        <text className="fill-cream font-text text-[9px] font-semibold tracking-[0.12em] uppercase">
-          <textPath href="#sticker-ring" textLength="280" lengthAdjust="spacing">
-            Arma tu pedido · Envíalo por WhatsApp ·
-          </textPath>
-        </text>
-      </svg>
-      <span className="absolute inset-0 grid place-items-center font-display text-3xl text-cream italic">↓</span>
     </div>
   );
 }

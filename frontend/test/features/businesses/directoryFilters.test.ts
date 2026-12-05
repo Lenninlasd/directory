@@ -5,6 +5,7 @@ import {
   filterBusinesses,
   listCategoryOptions,
   normalizeForMatching,
+  opensStorePage,
   resolveSelectedCategory,
 } from '../../../src/features/businesses/directory.ts';
 import { SUPPORTED_CATEGORIES } from '../../../src/features/businesses/supportedCategories.ts';
@@ -21,6 +22,7 @@ function business(overrides: Partial<Business> & Pick<Business, 'id'>): Business
     mapsUrl: null,
     description: null,
     instagramUrl: null,
+    hasCatalog: false,
     ...overrides,
   };
 }
@@ -164,5 +166,21 @@ describe('featuredBusinesses', () => {
 
   it('returns nothing while the search has text', () => {
     expect(featuredBusinesses(all, { searchText: 'business', categoryKey: null })).toEqual([]);
+  });
+});
+
+// directory spec, "Business tile", scenarios "Opening the store page" and "Admin mode"; add-store-page design D-6.
+describe('opensStorePage', () => {
+  it('is true for a business with a catalog outside admin mode', () => {
+    expect(opensStorePage(business({ id: 'a', hasCatalog: true }), false)).toBe(true);
+  });
+
+  it('is false for a business without a catalog', () => {
+    expect(opensStorePage(business({ id: 'a', hasCatalog: false }), false)).toBe(false);
+  });
+
+  it('is false in admin mode, so every tile opens the detail dialog', () => {
+    expect(opensStorePage(business({ id: 'a', hasCatalog: true }), true)).toBe(false);
+    expect(opensStorePage(business({ id: 'a', hasCatalog: false }), true)).toBe(false);
   });
 });

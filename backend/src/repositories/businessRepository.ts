@@ -8,6 +8,8 @@ export type QueryRecords = (sql: string) => Promise<Record<string, unknown>[]>;
 // does not depend on how the Data API serializes timestamps (plan 001, R-2 and R-6).
 // `opening_hours` is cast to text for the same reason: the Data API documents text, not JSONB (design D-3).
 // The column list stays explicit, so the private columns of import-businesses design D-7 are never read.
+// `has_catalog` is true when the business has published products. Drafts never reach `products`, so a
+// business with only an open draft reads false (directory spec, "Business list API"; add-store-page design D-1).
 const FIND_ACTIVE_BUSINESSES_SQL = `
 SELECT
   id::text AS id,
@@ -21,7 +23,8 @@ SELECT
   opening_hours::text AS opening_hours,
   maps_url AS maps_url,
   description AS description,
-  instagram_url AS instagram_url
+  instagram_url AS instagram_url,
+  EXISTS (SELECT 1 FROM products WHERE products.business_id = businesses.id) AS has_catalog
 FROM businesses
 WHERE is_active = true
 `;
@@ -68,6 +71,7 @@ function toBusinessRow(record: Record<string, unknown>): BusinessRow {
     mapsUrl: readNullableString(record, 'maps_url'),
     description: readNullableString(record, 'description'),
     instagramUrl: readNullableString(record, 'instagram_url'),
+    hasCatalog: readBoolean(record, 'has_catalog'),
   };
 }
 

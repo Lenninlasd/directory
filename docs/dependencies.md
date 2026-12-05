@@ -14,6 +14,7 @@ Version ranges live in each `package.json` and exact versions in `pnpm-lock.yaml
 | `vite`, `@vitejs/plugin-react` | frontend (dev) | Build and dev server | 2026-10-23 to 2026-10-24, spec 001 section 8a |
 | `tailwindcss`, `@tailwindcss/vite` | frontend (dev) | Styling | 2026-10-23 to 2026-10-24, spec 001 section 8a |
 | `@tanstack/react-query` | frontend | Server state | 2026-10-23 to 2026-10-24, spec 001 section 8a |
+| `@tanstack/react-router` | frontend | Routes the directory (`/`) and the store page (`/store/{id}`), with typed parameters and links that open in a new tab. Routes are defined in code, so no router plugin or CLI is installed (add-store-page, design D-2 and D-3). | 2026-12-04, owner in chat |
 | `react`, `react-dom` | frontend | The UI library of the fixed stack | 2026-10-23 to 2026-10-24, spec 001 section 8a |
 | `jsdom`, `@testing-library/react`, `@testing-library/jest-dom` | frontend (dev) | Component and hook tests and readable DOM assertions | 2026-10-23 to 2026-10-24, spec 001 section 8a |
 | `@testing-library/user-event` | frontend (dev) | Realistic user interaction in tests. Approved but **not installed**: tests use `fireEvent` instead (archived plan 003, D-11). | 2026-10-23 to 2026-10-24, spec 001 section 8a |
@@ -37,6 +38,15 @@ Version ranges live in each `package.json` and exact versions in `pnpm-lock.yaml
 | Anthropic API (Claude Haiku 5.5) | external paid service, called by the backend | Interprets opening hours requests written in Spanish (edit-opening-hours-with-natural-language) | 2026-11-11, owner in chat |
 
 Tools outside the lockfile are documented with their required version in `infra/README.md`.
+
+## Fonts
+
+Font files kept in the repository and served by the site itself, never loaded from a font service. Each folder keeps the license file of each font.
+
+| Font | License | Folder | Why | Approved |
+|---|---|---|---|---|
+| Fraunces (variable, axes `opsz` and `wght`, roman, latin subset, WOFF2) | SIL Open Font License 1.1 | `frontend/src/assets/fonts/` (`Fraunces-OFL.txt`) | The serif of the store page: business name, section headings, and product names (add-store-page, Owner decision E, design D-11) | 2026-12-04, owner in chat |
+| Instrument Sans (variable, axis `wght`, latin subset, WOFF2) | SIL Open Font License 1.1 | `frontend/src/assets/fonts/` (`InstrumentSans-OFL.txt`) | The sans serif of the rest of the store page text (add-store-page, Owner decision E, design D-11) | 2026-12-04, owner in chat |
 
 ## Sources
 

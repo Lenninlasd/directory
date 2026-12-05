@@ -27,3 +27,33 @@ if (typeof HTMLDialogElement.prototype.close !== 'function') {
     this.dispatchEvent(new Event('close'));
   };
 }
+
+// jsdom has no layout, so it has no matchMedia(), scrollIntoView(), or element scrollTo() (add-store-page design
+// D-10). These stand-ins do nothing and report no media match, so no test asks for reduced motion unless it stubs
+// `matchMedia` itself. Tests spy on the scroll methods to check what the page asks for.
+if (typeof window.matchMedia !== 'function') {
+  window.matchMedia = function matchMedia(query: string): MediaQueryList {
+    return {
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    };
+  };
+}
+
+if (typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = function scrollIntoView() {};
+}
+
+if (typeof Element.prototype.scrollTo !== 'function') {
+  Element.prototype.scrollTo = function scrollTo() {};
+}
+
+// jsdom's window.scrollTo() exists but only reports "Not implemented" on the console. The directory and the store
+// page scroll the window themselves (design D-5), so it is replaced with one that does nothing. Tests spy on it.
+window.scrollTo = function scrollTo() {};

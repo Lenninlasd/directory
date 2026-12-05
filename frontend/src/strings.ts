@@ -1,4 +1,10 @@
 // All Spanish UI text (spec 001 plan D-5, spec 003 section 6). Wording and characters must match the specs exactly.
+
+/** "1 producto" / "{n} productos": the store page header and the order announcement (directory spec, "Store page text"). */
+function productCount(count: number): string {
+  return `${count} ${count === 1 ? 'producto' : 'productos'}`;
+}
+
 export const strings = {
   loading: 'Cargando…',
   loadError: 'No pudimos cargar los negocios. Inténtalo de nuevo.',
@@ -68,4 +74,69 @@ export const strings = {
   adminKeyLabel: 'Clave de administrador',
   adminKeyContinue: 'Continuar',
   wrongAdminKey: 'Clave incorrecta',
+
+  // Directory spec, "Store page text" (add-store-page). "Cargando…" and "Reintentar" are shared with the directory.
+  // The tiles that open a store page.
+  catalogBadge: 'Catálogo',
+  viewCatalogLabel: (businessName: string): string => `Ver catálogo de ${businessName}`,
+  // Top bar, header, and summary.
+  backToDirectory: 'Volver al directorio',
+  storePageTitle: (businessName: string): string => `${businessName} · Directorio de Alameda del Río`,
+  onlineOrders: 'Pedidos en línea',
+  storeIntro: 'Elige con calma, arma tu pedido y envíalo por WhatsApp.',
+  productCount,
+  /** Only for two sections or more: a single section shows no count. */
+  sectionCount: (count: number): string => `${count} categorías`,
+  /** By the catalog's currency code. */
+  pricesIn: { COP: 'Precios en pesos colombianos', EUR: 'Precios en euros' },
+  /** Name of the summary region and text of its button. */
+  businessInfo: 'Información del negocio',
+  /** `hours` comes from the one-day format of "Opening hours display", or is "Cerrado". */
+  todayHours: (hours: string): string => `Hoy · ${hours}`,
+  /** The description buttons of the store page, shorter than the dialog's "Ver más" and "Ver menos". */
+  showMore: 'Más',
+  showLess: 'Menos',
+  // Category list and bar, and the catalog.
+  menuHeading: 'Menú',
+  categoryBarLabel: 'Categorías del catálogo',
+  /** The section of the products with no category. */
+  otherSection: 'Otros',
+  /** A price of 0. */
+  free: 'Gratis',
+  /** A product with no price and no price note, and the total when no product of the order has a price. */
+  priceOnRequest: 'Precio a consultar',
+  /** `product` is the product title: the name followed by the variant. */
+  addUnitLabel: (product: string): string => `Agregar ${product}`,
+  removeUnitLabel: (product: string): string => `Quitar uno: ${product}`,
+  // Order panel, side panel, and the bar at the bottom.
+  /** Heading of the panel, name of the order column region and of the side panel. */
+  orderTitle: 'Tu pedido',
+  clearOrder: 'Vaciar',
+  closeOrder: 'Cerrar pedido',
+  /** Also the status message once the order is empty (design D-22). */
+  emptyOrderTitle: 'Aún no has elegido nada.',
+  emptyOrderHint: 'Toca + en cualquier producto para empezar tu pedido.',
+  removeLineLabel: (product: string): string => `Eliminar ${product} del pedido`,
+  /** The amount of a line with no price. */
+  lineOnRequest: 'A consultar',
+  /** `price` comes from the price format of "Store page prices". */
+  unitPrice: (price: string): string => `${price} c/u`,
+  totalLabel: 'Total',
+  sendOrder: 'Enviar pedido por WhatsApp',
+  viewOrder: 'Ver pedido',
+  /** The status message after each change of the order. `total` is the total on one line (design D-22). */
+  orderAnnouncement: (count: number, total: string): string => `Tu pedido: ${productCount(count)}, ${total}`,
+  // States of the store page.
+  catalogLoadError: 'No pudimos cargar el catálogo. Inténtalo de nuevo.',
+  storeNotFound: 'No encontramos este negocio',
+  viewAllBusinesses: 'Ver todos los negocios',
+  noCatalog: 'Este negocio aún no tiene catálogo.',
+
+  // Directory spec, "Store page order message": the lines of the WhatsApp message of an order.
+  orderMessageGreeting: (businessName: string): string => `Hola, quiero hacer este pedido en *${businessName}*:`,
+  orderMessageLine: (units: number, product: string, amount: string): string => `- ${units} × ${product}: ${amount}`,
+  orderMessagePriceOnRequest: 'precio a consultar',
+  orderMessageTotal: (total: string): string => `*Total: ${total}*`,
+  /** After a total that leaves out products with no price, in the message and in the order panel. */
+  orderPending: '+ lo que falta consultar',
 } as const;

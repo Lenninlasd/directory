@@ -48,6 +48,7 @@ const shop: Business = {
   mapsUrl: null,
   description: null,
   instagramUrl: null,
+  hasCatalog: false,
 };
 
 const bakery: Business = { ...shop, id: 'bakery', name: 'Panadería Doña Rosa', openingHours: [] };

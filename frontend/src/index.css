@@ -98,9 +98,68 @@
     }
   }
 
+  /*
+   * Store page (directory spec, "Store page look"; add-store-page design D-12). The directory does not
+   * use these tokens. Text contrast (WCAG 2.1 AA, at least 4.5:1):
+   *   espresso on cream 14.4, roast on cream 5.6, terracotta on cream 4.9, moss on cream 7.2,
+   *   espresso on paper 15.7, roast on paper 6.1, terracotta on paper 5.3, moss on paper 7.8,
+   *   cream on espresso 14.4 (buttons), paper on terracotta 5.3 (count badges).
+   * The hairline color draws only rules, never text.
+   */
+  --color-cream: #f7f2e9;
+  --color-paper: #fffcf6;
+  --color-espresso: #2a1f1b;
+  --color-roast: #6d5d55;
+  --color-hairline: #2a1f1b24;
+  --color-terracotta: #b4472e;
+  /* Part headings. */
+  --color-moss: #4a5530;
+
   --spacing: 0.25rem;
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Store page fonts, served by the site (design D-11). The fallbacks show the text until they arrive. */
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-text: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Store page motion (design D-12): the count badge pops, the order panel rises. */
+  --ease-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --animate-pop: pop 0.25s var(--ease-soft) both;
+  --animate-rise: rise 0.4s var(--ease-soft) both;
+  @keyframes pop {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(12px);
+      opacity: 0;
+    }
+  }
+}
+
+/*
+ * Store page fonts (directory spec, "Store page look", scenarios "Fonts" and "Fonts not loaded yet";
+ * design D-11): latin WOFF2 subsets under the SIL Open Font License 1.1 (assets/fonts/*-OFL.txt).
+ * Vite hashes the files into /assets/. Fraunces is variable on opsz and wght, and the browser sets opsz
+ * from the font size. Instrument Sans is variable on wght.
+ */
+@font-face {
+  font-family: "Fraunces";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("./assets/fonts/fraunces-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./assets/fonts/instrument-sans-latin.woff2") format("woff2");
 }
 
 /* Registered as an angle, so the browser can animate it and the conic gradient turns (design D-18). */

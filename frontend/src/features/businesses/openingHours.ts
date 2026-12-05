@@ -13,8 +13,11 @@ function formatTime(time: string): string {
   return `${hour12}:${String(minutes).padStart(2, '0')} ${period}`;
 }
 
-/** The hours of one day: its ranges joined by " y ", or "Cerrado". */
-function formatDay(ranges: OpeningHoursRange[]): string {
+/**
+ * The hours of one day: its ranges joined by " y ", or "Cerrado". Exported for the hours of today of the
+ * store page (add-store-page design D-16).
+ */
+export function formatDay(ranges: OpeningHoursRange[]): string {
   if (ranges.length === 0) {
     return strings.closedDay;
   }

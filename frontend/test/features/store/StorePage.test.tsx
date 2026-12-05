@@ -1,0 +1,736 @@
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchBusinesses, type Business } from '../../../src/api/businesses.ts';
+import { CatalogNotFoundError, fetchCatalog, type Catalog } from '../../../src/api/catalog.ts';
+import {
+  BUSINESS_ID,
+  catalogProduct,
+  renderStorePage,
+  SATURDAY,
+  storeBusiness,
+  storeCatalog,
+} from './storeFixtures.tsx';
+
+vi.mock('../../../src/api/businesses.ts', () => ({ fetchBusinesses: vi.fn() }));
+// Keep the real CatalogNotFoundError, so the page can recognize it.
+vi.mock('../../../src/api/catalog.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/api/catalog.ts')>()),
+  fetchCatalog: vi.fn(),
+}));
+
+const fetchBusinessesMock = vi.mocked(fetchBusinesses);
+const fetchCatalogMock = vi.mocked(fetchCatalog);
+
+const DIRECTORY_TITLE = 'Directorio de Alameda del Río';
+const loadError = 'No pudimos cargar el catálogo. Inténtalo de nuevo.';
+
+function never<T>(): Promise<T> {
+  return new Promise<T>(() => {});
+}
+
+beforeEach(() => {
+  document.title = DIRECTORY_TITLE;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  sessionStorage.clear();
+  fetchBusinessesMock.mockReset();
+  fetchCatalogMock.mockReset();
+});
+
+// directory spec, "Store page states"; add-store-page design D-7.
+describe('StorePage states', () => {
+  it('shows "Cargando…" while the business list is pending', async () => {
+    fetchBusinessesMock.mockReturnValue(never());
+    fetchCatalogMock.mockResolvedValue(storeCatalog);
+
+    renderStorePage();
+
+    expect(await screen.findByText('Cargando…')).toBeInTheDocument();
+  });
+
+  it('shows "Cargando…" while the catalog is pending', async () => {
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    fetchCatalogMock.mockReturnValue(never());
+
+    renderStorePage();
+
+    expect(await screen.findByText('Cargando…')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+  });
+
+  it('shows the page once both have arrived', async () => {
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    fetchCatalogMock.mockResolvedValue(storeCatalog);
+
+    renderStorePage();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Panadería La Esquina' })).toBeInTheDocument();
+    expect(screen.queryByText('Cargando…')).not.toBeInTheDocument();
+    expect(fetchCatalogMock).toHaveBeenCalledWith(BUSINESS_ID);
+  });
+
+  it.each([
+    ['the business list', () => fetchBusinessesMock.mockRejectedValue(new Error('GET /businesses failed with status 500'))],
+    ['the catalog', () => fetchCatalogMock.mockRejectedValue(new Error('GET /catalog failed with status 500'))],
+  ])('shows the load error with no technical detail after the retries of %s', async (_load, fail) => {
+    vi.useFakeTimers();
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    fetchCatalogMock.mockResolvedValue(storeCatalog);
+    fail();
+
+    renderStorePage();
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(screen.queryByText(loadError)).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2050));
+
+    expect(screen.getByText(loadError)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+    expect(screen.queryByText(/status 500/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Cargando…')).not.toBeInTheDocument();
+  });
+
+  it('loads both again on "Reintentar", showing "Cargando…" and then the page', async () => {
+    vi.useFakeTimers();
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    fetchCatalogMock.mockRejectedValue(new Error('GET /catalog failed with status 500'));
+
+    renderStorePage();
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(screen.getByText(loadError)).toBeInTheDocument();
+    const listCalls = fetchBusinessesMock.mock.calls.length;
+    const catalogCalls = fetchCatalogMock.mock.calls.length;
+
+    let answerCatalog: (catalog: Catalog) => void = () => {};
+    fetchCatalogMock.mockReturnValue(new Promise((resolve) => (answerCatalog = resolve)));
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(screen.getByText('Cargando…')).toBeInTheDocument();
+    expect(screen.queryByText(loadError)).not.toBeInTheDocument();
+
+    answerCatalog(storeCatalog);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+
+    expect(fetchBusinessesMock.mock.calls.length).toBe(listCalls + 1);
+    expect(fetchCatalogMock.mock.calls.length).toBe(catalogCalls + 1);
+    expect(screen.getByRole('heading', { level: 1, name: 'Panadería La Esquina' })).toBeInTheDocument();
+  });
+
+  describe('not found', () => {
+    async function expectNotFound() {
+      expect(await screen.findByText('No encontramos este negocio')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Ver todos los negocios' })).toHaveAttribute('href', '/');
+      expect(screen.queryByText('Cargando…')).not.toBeInTheDocument();
+    }
+
+    it('shows at once for an id that is not a UUID, which is never sent to the catalog API', async () => {
+      fetchBusinessesMock.mockReturnValue(never());
+
+      renderStorePage('abc');
+
+      await expectNotFound();
+      expect(fetchCatalogMock).not.toHaveBeenCalled();
+    });
+
+    it('shows for an id that the business list does not have', async () => {
+      fetchBusinessesMock.mockResolvedValue([storeBusiness({ id: '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22' })]);
+      fetchCatalogMock.mockReturnValue(never());
+
+      renderStorePage();
+
+      await expectNotFound();
+    });
+
+    it('shows at once, with no automatic retry, when the catalog route answers 404', async () => {
+      vi.useFakeTimers();
+      fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+      fetchCatalogMock.mockRejectedValue(new CatalogNotFoundError());
+
+      renderStorePage();
+      await act(() => vi.advanceTimersByTimeAsync(50));
+
+      expect(screen.getByText('No encontramos este negocio')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Ver todos los negocios' })).toHaveAttribute('href', '/');
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(fetchCatalogMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('shows "Este negocio aún no tiene catálogo." for an empty catalog, with no category bar and no order', async () => {
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    fetchCatalogMock.mockResolvedValue({ currency: null, products: [] });
+
+    renderStorePage();
+
+    expect(await screen.findByText('Este negocio aún no tiene catálogo.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Panadería La Esquina' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Categorías del catálogo' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Tu pedido' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver pedido' })).not.toBeInTheDocument();
+  });
+});
+
+// directory spec, "Store page address", scenario "Browser title"; add-store-page design D-23.
+describe('StorePage browser title', () => {
+  it('names the business while the page is shown, and gives the directory its title back after leaving', async () => {
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    fetchCatalogMock.mockResolvedValue(storeCatalog);
+
+    const { unmount } = renderStorePage();
+
+    await screen.findByRole('heading', { level: 1, name: 'Panadería La Esquina' });
+    expect(document.title).toBe('Panadería La Esquina · Directorio de Alameda del Río');
+    unmount();
+    expect(document.title).toBe(DIRECTORY_TITLE);
+  });
+});
+
+// directory spec, "Store page address", scenarios "Opening from a tile", "Focus on arrival", and "Focus when the state
+// changes"; add-store-page design D-5.
+describe('StorePage scroll and focus', () => {
+  const heading = { level: 1, name: 'Panadería La Esquina' } as const;
+
+  /** A catalog request that answers when the test says so. */
+  function deferredCatalog(): (catalog: Catalog) => void {
+    let answer: (catalog: Catalog) => void = () => {};
+    fetchCatalogMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    return (catalog) => answer(catalog);
+  }
+
+  it('scrolls the window to its top when it opens', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo');
+    fetchBusinessesMock.mockReturnValue(never());
+
+    renderStorePage();
+
+    await screen.findByText('Cargando…');
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+  });
+
+  it('opened from a tile, focuses "Cargando…" and then the business name', async () => {
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    const answerCatalog = deferredCatalog();
+
+    renderStorePage(BUSINESS_ID, { fromTile: true });
+
+    expect(await screen.findByText('Cargando…')).toHaveFocus();
+    await act(async () => answerCatalog(storeCatalog));
+    expect(await screen.findByRole('heading', heading)).toHaveFocus();
+  });
+
+  it('opened from a tile, focuses the not-found message', async () => {
+    fetchBusinessesMock.mockReturnValue(never());
+
+    renderStorePage('abc', { fromTile: true });
+
+    expect(await screen.findByText('No encontramos este negocio')).toHaveFocus();
+  });
+
+  it('opened from a tile, focuses the load error after "Cargando…", and "Cargando…" again from "Reintentar"', async () => {
+    vi.useFakeTimers();
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    fetchCatalogMock.mockRejectedValue(new Error('GET /catalog failed with status 500'));
+
+    renderStorePage(BUSINESS_ID, { fromTile: true });
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(screen.getByText('Cargando…')).toHaveFocus();
+    await act(() => vi.advanceTimersByTimeAsync(2050));
+    expect(screen.getByText(loadError)).toHaveFocus();
+
+    const answerCatalog = deferredCatalog();
+    const retryButton = screen.getByRole('button', { name: 'Reintentar' });
+    retryButton.focus();
+    fireEvent.click(retryButton);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(screen.getByText('Cargando…')).toHaveFocus();
+
+    answerCatalog(storeCatalog);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(screen.getByRole('heading', heading)).toHaveFocus();
+  });
+
+  it('keeps focus where the person moved it when the page replaces "Cargando…"', async () => {
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    const answerCatalog = deferredCatalog();
+    renderStorePage(BUSINESS_ID, { fromTile: true });
+    expect(await screen.findByText('Cargando…')).toHaveFocus();
+    const backLink = screen.getByRole('link', { name: 'Volver al directorio' });
+    backLink.focus();
+
+    await act(async () => answerCatalog(storeCatalog));
+
+    await screen.findByRole('heading', heading);
+    expect(backLink).toHaveFocus();
+  });
+
+  it('opened directly, does not move focus on arrival', async () => {
+    fetchBusinessesMock.mockReturnValue(never());
+
+    renderStorePage();
+
+    expect(await screen.findByText('Cargando…')).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+});
+
+/** Renders the page of a loaded business and catalog, and waits for its main heading. */
+async function renderLoadedPage(business: Business = storeBusiness(), catalog: Catalog = storeCatalog) {
+  fetchBusinessesMock.mockResolvedValue([business]);
+  fetchCatalogMock.mockResolvedValue(catalog);
+  const result = renderStorePage(business.id);
+  await screen.findByRole('heading', { level: 1, name: business.name });
+  return result;
+}
+
+function headingTexts(level: number): (string | null)[] {
+  return screen.getAllByRole('heading', { level }).map((heading) => heading.textContent);
+}
+
+/** The summary of the left column; the other copy, under the header on phones, is hidden by CSS (design D-14). */
+function summary(): HTMLElement {
+  const regions = screen.getAllByRole('region', { name: 'Información del negocio' });
+  expect(regions).toHaveLength(2);
+  return regions[0] as HTMLElement;
+}
+
+/** The `section` element of a catalog section, found by its heading. */
+function catalogSection(name: string): HTMLElement {
+  const section = screen.getByRole('heading', { level: 2, name }).closest('section');
+  expect(section).not.toBeNull();
+  return section as HTMLElement;
+}
+
+// The DOM queries normalize whitespace, the non-breaking space of prices included, so prices are written here with
+// a plain space. `price.test.ts` checks the non-breaking space itself.
+
+// directory spec, "Store page layout" and "Store page accessibility", scenario "Headings"; design D-14.
+describe('StorePage layout', () => {
+  it('has the business name as h1, each section as h2, and each part as h3, in the main landmark', async () => {
+    await renderLoadedPage();
+
+    expect(headingTexts(1)).toEqual(['Panadería La Esquina']);
+    // The order column is headed by "Tu pedido"; the side panel's copy is in a closed dialog, out of the tree.
+    expect(headingTexts(2)).toEqual(['Bebidas', 'Postres', 'Otros', 'Tu pedido']);
+    expect(headingTexts(3)).toEqual(['Frías', 'Calientes']);
+    expect(within(screen.getByRole('main')).getByRole('heading', { level: 2, name: 'Bebidas' })).toBeInTheDocument();
+  });
+
+  it('renders the summary twice, once per place, as a region named "Información del negocio"', async () => {
+    await renderLoadedPage();
+
+    expect(within(summary()).getByRole('button', { name: 'Información del negocio' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the page', () => renderLoadedPage()],
+    [
+      '"Cargando…"',
+      async () => {
+        fetchBusinessesMock.mockReturnValue(never());
+        fetchCatalogMock.mockReturnValue(never());
+        renderStorePage();
+        await screen.findByText('Cargando…');
+      },
+    ],
+  ])('has the router link "Volver al directorio" to / in the top bar, with %s', async (_state, render) => {
+    await render();
+
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getByRole('link', { name: 'Volver al directorio' })).toHaveAttribute('href', '/');
+  });
+});
+
+// directory spec, "Store page header" and "Store page catalog", scenario "Count and currency".
+describe('StorePage header', () => {
+  it('shows the line, the WhatsApp text, the counts, and the currency', async () => {
+    await renderLoadedPage();
+
+    expect(screen.getByText('Pedidos en línea')).toBeInTheDocument();
+    expect(screen.getByText('Elige con calma, arma tu pedido y envíalo por WhatsApp.')).toBeInTheDocument();
+    expect(screen.getByText('7 productos')).toBeInTheDocument();
+    expect(screen.getByText('3 categorías')).toBeInTheDocument();
+    expect(screen.getByText('Precios en pesos colombianos')).toBeInTheDocument();
+  });
+
+  it('says "1 producto" and leaves out the count of sections for a catalog of one section', async () => {
+    await renderLoadedPage(storeBusiness(), { currency: 'EUR', products: [catalogProduct('cafe', 'Bebidas', 'Café')] });
+
+    expect(screen.getByText('1 producto')).toBeInTheDocument();
+    expect(screen.queryByText(/\d+ categorías/)).not.toBeInTheDocument();
+    expect(screen.getByText('Precios en euros')).toBeInTheDocument();
+  });
+
+  it('leaves out the line and the WhatsApp text for a business without a valid number', async () => {
+    await renderLoadedPage(storeBusiness({ whatsappNumber: null }));
+
+    expect(screen.queryByText('Pedidos en línea')).not.toBeInTheDocument();
+    expect(screen.queryByText('Elige con calma, arma tu pedido y envíalo por WhatsApp.')).not.toBeInTheDocument();
+    expect(screen.getByText('7 productos')).toBeInTheDocument();
+  });
+
+  it('shows only the name for a business without products', async () => {
+    await renderLoadedPage(storeBusiness(), { currency: null, products: [] });
+
+    expect(screen.queryByText('Pedidos en línea')).not.toBeInTheDocument();
+    expect(screen.queryByText('Elige con calma, arma tu pedido y envíalo por WhatsApp.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/productos?$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Precios en/)).not.toBeInTheDocument();
+    // Scenario "No catalog" of "Store page states": the summary is still shown.
+    expect(within(summary()).getByRole('button', { name: 'Información del negocio' })).toBeInTheDocument();
+  });
+});
+
+// directory spec, "Store page business summary"; design D-16, D-18.
+describe('StorePage business summary', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(SATURDAY);
+  });
+
+  function stubDescriptionHeight(overflows: boolean) {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(60);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(overflows ? 120 : 60);
+  }
+
+  it('shows the category and store type, the location, the hours of today, and the description', async () => {
+    await renderLoadedPage();
+
+    const region = summary();
+    expect(region).toHaveTextContent('Panadería · En tienda');
+    expect(region).toHaveTextContent('Torre 2, local 3');
+    expect(region).toHaveTextContent('Hoy · 8:00 a. m. – 2:00 p. m.');
+    expect(region).toHaveTextContent('Pan artesanal todos los días. Tortas por encargo.');
+  });
+
+  it('says "Solo domicilios" and "Hoy · Cerrado" for a delivery business closed today', async () => {
+    await renderLoadedPage(
+      storeBusiness({ hasPhysicalStore: false, openingHours: [{ dayOfWeek: 1, opens: '07:00', closes: '19:00' }] }),
+    );
+
+    expect(summary()).toHaveTextContent('Panadería · Solo domicilios');
+    expect(summary()).toHaveTextContent('Hoy · Cerrado');
+  });
+
+  it('leaves out a missing description and missing hours', async () => {
+    await renderLoadedPage(storeBusiness({ description: null, openingHours: [] }));
+
+    expect(summary()).not.toHaveTextContent('Hoy');
+    expect(summary()).not.toHaveTextContent('Pan artesanal');
+    expect(within(summary()).queryByRole('button', { name: 'Más' })).not.toBeInTheDocument();
+  });
+
+  it('shows "Más" for a description that overflows three lines, which turns into "Menos"', async () => {
+    stubDescriptionHeight(true);
+    await renderLoadedPage();
+
+    const more = within(summary()).getByRole('button', { name: 'Más' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+
+    const less = within(summary()).getByRole('button', { name: 'Menos' });
+    expect(less).toBe(more);
+    expect(less).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('shows neither "Más" nor "Menos" for a description that fits', async () => {
+    stubDescriptionHeight(false);
+    await renderLoadedPage();
+
+    expect(within(summary()).queryByRole('button', { name: 'Más' })).not.toBeInTheDocument();
+  });
+});
+
+// directory spec, "Store page catalog" and "Store page prices"; the grouping itself is tested in catalogView.test.ts.
+describe('StorePage catalog', () => {
+  it('heads each section with its number, its name, and its count of catalog products', async () => {
+    await renderLoadedPage();
+
+    expect(within(catalogSection('Bebidas')).getByText('01')).toBeInTheDocument();
+    expect(within(catalogSection('Bebidas')).getByText('4')).toBeInTheDocument();
+    expect(within(catalogSection('Otros')).getByText('03')).toBeInTheDocument();
+    expect(within(catalogSection('Otros')).getByText('2')).toBeInTheDocument();
+  });
+
+  it('shows the parts of a section with their products', async () => {
+    await renderLoadedPage();
+
+    const bebidas = catalogSection('Bebidas');
+    expect(within(bebidas).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
+      'Frías',
+      'Calientes',
+    ]);
+    expect(within(bebidas).getByText('Tinto')).toBeInTheDocument();
+    expect(within(bebidas).getByText('Café de origen.')).toBeInTheDocument();
+    expect(within(bebidas).getByText('$ 2.500')).toBeInTheDocument();
+  });
+
+  it('shows one product with a row and a price per size', async () => {
+    await renderLoadedPage();
+
+    expect(screen.getAllByText('Jugo natural')).toHaveLength(1);
+    expect(screen.getByText('Lulo').closest('li')).toHaveTextContent('Lulo — $ 7.500');
+    expect(screen.getByText('Mora').closest('li')).toHaveTextContent('Mora — $ 7.000');
+  });
+
+  it('shows the price, the price note, "Precio a consultar", or "Gratis"', async () => {
+    await renderLoadedPage();
+
+    expect(screen.getByText('Limonada').closest('li')).toHaveTextContent('$ 8.000');
+    expect(screen.getByText('Torta del día').closest('li')).toHaveTextContent('Precio del día');
+    expect(screen.getByText('Sopa del día').closest('li')).toHaveTextContent('Precio a consultar');
+    expect(screen.getByText('Agua de la casa').closest('li')).toHaveTextContent('Gratis');
+  });
+
+  it('shows a product alone with its variant next to its name', async () => {
+    await renderLoadedPage(storeBusiness(), {
+      currency: 'COP',
+      products: [catalogProduct('cafe', 'Bebidas', 'Café', { variant: 'Grande' }), catalogProduct('te', 'Bebidas', 'Té')],
+    });
+
+    expect(screen.getByText('Café').closest('li')).toHaveTextContent('Café · Grande');
+  });
+});
+
+// directory spec, "Store page category bar"; design D-10, D-14. The bar itself is tested in CategoryBar.test.tsx.
+describe('StorePage category bar', () => {
+  /** The list of the left column; the row of tabs is the other copy, shown on phones (design D-14). */
+  function categoryList(): HTMLElement {
+    const navs = screen.getAllByRole('navigation', { name: 'Categorías del catálogo' });
+    expect(navs).toHaveLength(2);
+    return navs[0] as HTMLElement;
+  }
+
+  it('scrolls to the heading of the section of an item', async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await renderLoadedPage();
+
+    fireEvent.click(within(categoryList()).getByRole('button', { name: 'Postres' }));
+
+    const target = scrollIntoView.mock.contexts[0] as Element;
+    expect(within(target as HTMLElement).getByRole('heading', { level: 2, name: 'Postres' })).toBeInTheDocument();
+  });
+
+  it('marks the last section whose heading has reached the bar, and follows the scroll', async () => {
+    let readingSection = 'Postres';
+    const tops: Record<string, number> = { Bebidas: -400 };
+    // jsdom has no layout: each section heading reports a top above the bar up to `readingSection`, below after it.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const name = this.querySelector('h2')?.textContent ?? '';
+      const order = ['Bebidas', 'Postres', 'Otros'];
+      const top = order.indexOf(name) <= order.indexOf(readingSection) ? (tops[name] ?? 0) : 600;
+      return { top } as DOMRect;
+    });
+    await renderLoadedPage();
+
+    expect(within(categoryList()).getByRole('button', { name: 'Postres' })).toHaveAttribute('aria-current', 'true');
+
+    readingSection = 'Otros';
+    fireEvent.scroll(window);
+
+    expect(within(categoryList()).getByRole('button', { name: 'Otros' })).toHaveAttribute('aria-current', 'true');
+    expect(within(categoryList()).getByRole('button', { name: 'Postres' })).not.toHaveAttribute('aria-current');
+  });
+});
+
+// directory spec, "Store page quantities" and "Store page order memory"; design D-20, D-24.
+describe('StorePage quantities', () => {
+  /** The catalog row of a product alone, found by its name inside its section. */
+  function productRow(sectionName: string, productName: string): HTMLElement {
+    const row = within(catalogSection(sectionName)).getByText(productName).closest('li');
+    expect(row).not.toBeNull();
+    return row as HTMLElement;
+  }
+
+  function savedOrder(): unknown {
+    return JSON.parse(sessionStorage.getItem(`alameda.order.v1.${BUSINESS_ID}`) ?? 'null');
+  }
+
+  it('adds one unit with "+", which turns into "−", the units, and "+"', async () => {
+    await renderLoadedPage();
+    const row = productRow('Bebidas', 'Limonada');
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Agregar Limonada' }));
+
+    expect(within(row).getByRole('button', { name: 'Quitar uno: Limonada' })).toBeInTheDocument();
+    expect(within(row).getByText('1')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Agregar Limonada' })).toBeInTheDocument();
+    expect(savedOrder()).toEqual({ limonada: 1 });
+  });
+
+  it('brings the round "+" back at 0, with keyboard focus on it', async () => {
+    await renderLoadedPage();
+    const row = productRow('Bebidas', 'Limonada');
+    fireEvent.click(within(row).getByRole('button', { name: 'Agregar Limonada' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Agregar Limonada' }));
+    expect(within(row).getByText('2')).toBeInTheDocument();
+
+    const less = within(row).getByRole('button', { name: 'Quitar uno: Limonada' });
+    less.focus();
+    fireEvent.click(less);
+    expect(within(row).getByText('1')).toBeInTheDocument();
+    expect(less).toHaveFocus();
+    fireEvent.click(less);
+
+    expect(within(row).queryByRole('button', { name: 'Quitar uno: Limonada' })).not.toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Agregar Limonada' })).toHaveFocus();
+    expect(savedOrder()).toBeNull();
+  });
+
+  it('has one control per row of a product with sizes, and adds only that size', async () => {
+    await renderLoadedPage();
+    const bebidas = catalogSection('Bebidas');
+
+    expect(within(bebidas).getByRole('button', { name: 'Agregar Jugo natural Lulo' })).toBeInTheDocument();
+    fireEvent.click(within(bebidas).getByRole('button', { name: 'Agregar Jugo natural Mora' }));
+
+    expect(savedOrder()).toEqual({ mora: 1 });
+    expect(within(bebidas).getByRole('button', { name: 'Quitar uno: Jugo natural Mora' })).toBeInTheDocument();
+    expect(within(bebidas).queryByRole('button', { name: 'Quitar uno: Jugo natural Lulo' })).not.toBeInTheDocument();
+  });
+
+  it('adds a product with no price like any other', async () => {
+    await renderLoadedPage();
+
+    fireEvent.click(within(productRow('Otros', 'Sopa del día')).getByRole('button', { name: 'Agregar Sopa del día' }));
+
+    expect(savedOrder()).toEqual({ sopa: 1 });
+  });
+
+  it('shows no quantity control for a business without a valid WhatsApp number', async () => {
+    await renderLoadedPage(storeBusiness({ whatsappNumber: null }));
+
+    expect(screen.queryAllByRole('button', { name: /^Agregar / })).toEqual([]);
+  });
+
+  it('keeps the order after leaving the page and opening it again', async () => {
+    const first = await renderLoadedPage();
+    fireEvent.click(within(productRow('Bebidas', 'Limonada')).getByRole('button', { name: 'Agregar Limonada' }));
+    first.unmount();
+
+    await renderLoadedPage();
+
+    const row = productRow('Bebidas', 'Limonada');
+    expect(within(row).getByRole('button', { name: 'Quitar uno: Limonada' })).toBeInTheDocument();
+    expect(within(row).getByText('1')).toBeInTheDocument();
+  });
+});
+
+// directory spec, "Store page order panel", "Store page layout", and "Store page accessibility", scenario "Order
+// changes"; design D-15, D-22, D-24. The panel itself is tested in OrderPanel.test.tsx.
+describe('StorePage order', () => {
+  function add(sectionName: string, productTitle: string) {
+    fireEvent.click(within(catalogSection(sectionName)).getByRole('button', { name: `Agregar ${productTitle}` }));
+  }
+
+  function orderColumn(): HTMLElement {
+    return screen.getByRole('region', { name: 'Tu pedido' });
+  }
+
+  function saveOrder(order: Record<string, number>) {
+    sessionStorage.setItem(`alameda.order.v1.${BUSINESS_ID}`, JSON.stringify(order));
+  }
+
+  it('shows the order in the column, which follows the catalog', async () => {
+    await renderLoadedPage();
+    expect(within(orderColumn()).getByText('Aún no has elegido nada.')).toBeInTheDocument();
+
+    add('Bebidas', 'Limonada');
+
+    expect(within(orderColumn()).getByRole('button', { name: 'Eliminar Limonada del pedido' })).toBeInTheDocument();
+  });
+
+  it('shows the bar at the bottom only with units, with the count, "Ver pedido", and the total', async () => {
+    await renderLoadedPage();
+    expect(screen.queryByRole('button', { name: 'Ver pedido' })).not.toBeInTheDocument();
+
+    add('Bebidas', 'Limonada');
+    add('Otros', 'Sopa del día');
+
+    const bar = screen.getByRole('button', { name: 'Ver pedido' });
+    expect(bar).toHaveTextContent('2Ver pedido$ 8.000+ lo que falta consultar');
+    // The accessible description keeps the non-breaking space of the price.
+    expect(bar).toHaveAccessibleDescription('Tu pedido: 2 productos, $ 8.000 + lo que falta consultar');
+  });
+
+  it('opens the side panel from "Ver pedido", and "Cerrar pedido" gives focus back to "Ver pedido"', async () => {
+    saveOrder({ limonada: 1 });
+    await renderLoadedPage();
+    expect(document.documentElement).not.toHaveClass('overflow-hidden');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver pedido' }));
+
+    const drawer = screen.getByRole('dialog', { name: 'Tu pedido' });
+    expect(drawer).toHaveAttribute('open');
+    expect(document.documentElement).toHaveClass('overflow-hidden');
+    expect(within(drawer).getByRole('button', { name: 'Eliminar Limonada del pedido' })).toBeInTheDocument();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Cerrar pedido' }));
+
+    expect(drawer).not.toHaveAttribute('open');
+    expect(document.documentElement).not.toHaveClass('overflow-hidden');
+    expect(screen.getByRole('button', { name: 'Ver pedido' })).toHaveFocus();
+  });
+
+  it('closes the side panel on a tap outside it', async () => {
+    saveOrder({ limonada: 1 });
+    await renderLoadedPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver pedido' }));
+    const drawer = screen.getByRole('dialog', { name: 'Tu pedido' });
+
+    fireEvent.click(drawer);
+
+    expect(drawer).not.toHaveAttribute('open');
+  });
+
+  it('gives focus to the business name when the side panel closes on an empty order', async () => {
+    saveOrder({ limonada: 1 });
+    await renderLoadedPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver pedido' }));
+    const drawer = screen.getByRole('dialog', { name: 'Tu pedido' });
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Vaciar' }));
+    expect(screen.queryByRole('button', { name: 'Ver pedido' })).not.toBeInTheDocument();
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Cerrar pedido' }));
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Panadería La Esquina' })).toHaveFocus();
+  });
+
+  it('announces each change of the order through a status message', async () => {
+    await renderLoadedPage();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent(/^$/);
+
+    add('Bebidas', 'Limonada');
+    add('Bebidas', 'Limonada');
+    expect(status).toHaveTextContent('Tu pedido: 2 productos, $ 16.000');
+
+    add('Otros', 'Sopa del día');
+    expect(status).toHaveTextContent('Tu pedido: 3 productos, $ 16.000 + lo que falta consultar');
+
+    fireEvent.click(within(orderColumn()).getByRole('button', { name: 'Vaciar' }));
+    expect(status).toHaveTextContent('Aún no has elegido nada.');
+  });
+
+  it('does not move focus into the panel for a change made from the catalog', async () => {
+    saveOrder({ limonada: 1, tinto: 1 });
+    await renderLoadedPage();
+    const less = within(catalogSection('Bebidas')).getByRole('button', { name: 'Quitar uno: Limonada' });
+    less.focus();
+
+    fireEvent.click(less);
+
+    expect(within(catalogSection('Bebidas')).getByRole('button', { name: 'Agregar Limonada' })).toHaveFocus();
+  });
+
+  it('shows no order column, bar, side panel, or status for a business without a valid WhatsApp number', async () => {
+    saveOrder({ limonada: 1 });
+    await renderLoadedPage(storeBusiness({ whatsappNumber: null }));
+
+    expect(screen.queryByRole('region', { name: 'Tu pedido' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver pedido' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Tu pedido', hidden: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});

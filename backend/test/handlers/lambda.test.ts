@@ -69,6 +69,7 @@ function row(overrides: Partial<BusinessRow> & Pick<BusinessRow, 'id'>): Busines
     mapsUrl: null,
     description: null,
     instagramUrl: null,
+    hasCatalog: false,
     ...overrides,
   };
 }
@@ -85,6 +86,7 @@ describe('GET /businesses handler', () => {
           hasPhysicalStore: false,
           whatsappNumber: null,
           createdAt: new Date('2026-09-01T00:00:00Z'),
+          hasCatalog: true,
         }),
         row({
           id: '0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10',
@@ -121,6 +123,7 @@ describe('GET /businesses handler', () => {
           mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Panader%C3%ADa&query_place_id=EXAMPLE_PLACE_ID',
           description: 'Pan artesanal y tortas por encargo.',
           instagramUrl: 'https://www.instagram.com/example.panaderia/',
+          hasCatalog: false,
         },
         {
           id: '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22',
@@ -134,6 +137,7 @@ describe('GET /businesses handler', () => {
           mapsUrl: null,
           description: null,
           instagramUrl: null,
+          hasCatalog: true,
         },
       ],
     });

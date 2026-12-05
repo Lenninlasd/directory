@@ -22,4 +22,15 @@ describe('buildWhatsappUrl', () => {
   it('uses a generic greeting that does not depend on the business', () => {
     expect(new URL(buildWhatsappUrl('12345678')).searchParams.get('text')).toBe(expectedGreeting);
   });
+
+  // add-store-page design D-21: the order buttons send the order message in place of the greeting.
+  it('sends a given text in place of the greeting, encoded with encodeURIComponent', () => {
+    const text = 'Hola, quiero hacer este pedido:\n\n- 2 × Limonada: $\u00a08.000';
+
+    const url = buildWhatsappUrl('573001234567', text);
+
+    expect(url).toBe(`https://wa.me/573001234567?text=${encodeURIComponent(text)}`);
+    expect(url).toContain('%0A%0A');
+    expect(new URL(url).searchParams.get('text')).toBe(text);
+  });
 });

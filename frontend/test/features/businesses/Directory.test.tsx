@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchBusinesses, type Business } from '../../../src/api/businesses.ts';
 import { Directory } from '../../../src/features/businesses/Directory.tsx';
 import { createQueryClient } from '../../../src/queryClient.ts';
+import { renderWithRouter } from '../../renderWithRouter.tsx';
 
 vi.mock('../../../src/api/businesses.ts', () => ({ fetchBusinesses: vi.fn() }));
 
@@ -23,6 +24,7 @@ const businesses: Business[] = [
     mapsUrl: null,
     description: null,
     instagramUrl: null,
+    hasCatalog: false,
   },
   {
     id: '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22',
@@ -36,15 +38,16 @@ const businesses: Business[] = [
     mapsUrl: null,
     description: null,
     instagramUrl: null,
+    hasCatalog: false,
   },
 ];
 
 // Spec 003 data: categories with spelling variants, stores, and delivery-only businesses.
 const neighborhood: Business[] = [
-  { id: 'cafe', name: 'Café del Río', category: 'Cafetería', locationSummary: 'Torre 1', hasPhysicalStore: true, whatsappNumber: '573001111111', websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null },
-  { id: 'bakery', name: 'La Esquina', category: 'Panadería', locationSummary: 'Torre 2', hasPhysicalStore: true, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null },
-  { id: 'desserts', name: 'Dulces de Ana', category: 'Postres', locationSummary: 'Torre 3', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null },
-  { id: 'coffee', name: 'Tinto Express', category: 'cafeteria', locationSummary: 'Torre 4', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null },
+  { id: 'cafe', name: 'Café del Río', category: 'Cafetería', locationSummary: 'Torre 1', hasPhysicalStore: true, whatsappNumber: '573001111111', websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
+  { id: 'bakery', name: 'La Esquina', category: 'Panadería', locationSummary: 'Torre 2', hasPhysicalStore: true, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
+  { id: 'desserts', name: 'Dulces de Ana', category: 'Postres', locationSummary: 'Torre 3', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
+  { id: 'coffee', name: 'Tinto Express', category: 'cafeteria', locationSummary: 'Torre 4', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
 ];
 
 const errorMessage = 'No pudimos cargar los negocios. Inténtalo de nuevo.';
@@ -284,5 +287,75 @@ describe('Directory: reload', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Postres' })).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Todos' })).toHaveAttribute('aria-pressed', 'true');
     expect(tileNames(resultsSection())).toEqual(['Café del Río', 'La Esquina', 'Tinto Express']);
+  });
+});
+
+// directory spec, "Business tile", scenarios "Opening the store page" and "Admin mode"; add-store-page design D-6.
+describe('Directory: tiles of businesses with a catalog', () => {
+  const BAKERY_ID = '0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10';
+  const withCatalog: Business[] = businesses.map((business) =>
+    business.id === BAKERY_ID ? { ...business, hasCatalog: true } : business,
+  );
+
+  function renderDirectoryInRouter() {
+    return renderWithRouter(
+      <QueryClientProvider client={createQueryClient()}>
+        <Directory />
+      </QueryClientProvider>,
+    );
+  }
+
+  async function catalogLinkInResults() {
+    const section = await screen.findByRole('region', { name: 'Todos los negocios' });
+    return within(section).getByRole('link', { name: 'Ver catálogo de Panadería La Esquina' });
+  }
+
+  it('opens the store page on a plain click, and opens no dialog', async () => {
+    fetchBusinessesMock.mockResolvedValue(withCatalog);
+    const { router } = renderDirectoryInRouter();
+
+    fireEvent.click(await catalogLinkInResults());
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/store/${BAKERY_ID}`));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.documentElement).not.toHaveClass('overflow-hidden');
+  });
+
+  it.each([
+    ['Ctrl', { ctrlKey: true }],
+    ['Cmd', { metaKey: true }],
+  ])('does not navigate in the app on a click with %s, which the browser opens in a new tab', async (_key, modifier) => {
+    fetchBusinessesMock.mockResolvedValue(withCatalog);
+    const { router } = renderDirectoryInRouter();
+    const link = await catalogLinkInResults();
+    // jsdom would try to follow the link itself; the listener runs after React's, on the document.
+    const prevent = (event: Event) => event.preventDefault();
+    document.addEventListener('click', prevent);
+
+    fireEvent.click(link, modifier);
+    await act(async () => {});
+    document.removeEventListener('click', prevent);
+
+    expect(router.history.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens the detail dialog from a tile with a catalog in admin mode', async () => {
+    window.history.replaceState(null, '', '/?admin');
+    try {
+      fetchBusinessesMock.mockResolvedValue(withCatalog);
+      const { router } = renderDirectoryInRouter();
+      const section = await screen.findByRole('region', { name: 'Todos los negocios' });
+
+      fireEvent.click(within(section).getByRole('button', { name: 'Ver detalles de Panadería La Esquina' }));
+
+      expect(screen.getByRole('dialog')).toHaveAccessibleName('Panadería La Esquina');
+      expect(router.state.location.pathname).toBe('/');
+      expect(within(section).queryByRole('link', { name: 'Ver catálogo de Panadería La Esquina' })).not.toBeInTheDocument();
+      expect(within(section).getAllByText('Catálogo')).toHaveLength(1);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
   });
 });

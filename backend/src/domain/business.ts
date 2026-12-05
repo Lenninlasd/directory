@@ -18,6 +18,8 @@ export interface BusinessRow {
   mapsUrl: string | null;
   description: string | null;
   instagramUrl: string | null;
+  /** Whether the business has published products (add-store-page design D-1). */
+  hasCatalog: boolean;
 }
 
 /** A business as returned by `GET /businesses` (plan 001 section 3). */
@@ -39,4 +41,6 @@ export interface Business {
   description: string | null;
   /** An Instagram profile link, or `null` when missing or invalid. */
   instagramUrl: string | null;
+  /** Whether the business has a published catalog, so its tile opens the store page (directory spec, "Business list API"). */
+  hasCatalog: boolean;
 }

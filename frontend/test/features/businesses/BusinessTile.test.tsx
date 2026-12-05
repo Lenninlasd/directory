@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Business } from '../../../src/api/businesses.ts';
 import { BusinessTile } from '../../../src/features/businesses/BusinessTile.tsx';
+import { isFromDirectory } from '../../../src/navigation.ts';
+import { renderWithRouter } from '../../renderWithRouter.tsx';
 
 // Replaces BusinessCard.test.tsx (spec 003 completion criterion 2) and keeps its rules.
 const greeting = encodeURIComponent('Hola, te encontré en el directorio de Alameda del Río');
@@ -18,6 +20,7 @@ const bakery: Business = {
   mapsUrl: null,
   description: null,
   instagramUrl: null,
+  hasCatalog: false,
 };
 
 const desserts: Business = {
@@ -32,6 +35,7 @@ const desserts: Business = {
   mapsUrl: null,
   description: null,
   instagramUrl: null,
+  hasCatalog: false,
 };
 
 describe('BusinessTile', () => {
@@ -107,5 +111,104 @@ describe('BusinessTile', () => {
     fireEvent.click(link);
 
     expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
+const catalogBakery: Business = { ...bakery, hasCatalog: true };
+const catalogLinkName = 'Ver catálogo de Panadería La Esquina';
+
+/** Stops jsdom's own navigation for a click the router leaves to the browser, after React has seen the click. */
+function preventBrowserNavigation(): () => void {
+  const prevent = (event: Event) => event.preventDefault();
+  document.addEventListener('click', prevent);
+  return () => document.removeEventListener('click', prevent);
+}
+
+// directory spec, "Business tile", scenarios "Opening the store page", "A tile is a link to its store page", "Catalog
+// label", "Admin mode", and "Keyboard"; add-store-page design D-6.
+describe('BusinessTile of a business with a catalog', () => {
+  it('is a link to its store page named "Ver catálogo de {nombre}", with the label "Catálogo"', async () => {
+    renderWithRouter(<BusinessTile business={catalogBakery} onOpen={() => {}} />);
+
+    const link = await screen.findByRole('link', { name: catalogLinkName });
+    expect(link).toHaveAttribute('href', `/store/${bakery.id}`);
+    expect(screen.getByText('Catálogo')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver detalles de Panadería La Esquina' })).not.toBeInTheDocument();
+  });
+
+  it('adds only the label to the attributes of the tile', async () => {
+    const { container } = renderWithRouter(<BusinessTile business={catalogBakery} onOpen={() => {}} />);
+
+    await screen.findByRole('link', { name: catalogLinkName });
+    expect(container.textContent).toBe(
+      ['En tienda', 'Catálogo', 'Panadería La Esquina', 'Bakery', ' · ', 'Centro Comercial Plaza, local 12'].join(''),
+    );
+  });
+
+  it('opens its store page from the directory on a plain click, and calls onOpen with the link', async () => {
+    const onOpen = vi.fn();
+    const { router } = renderWithRouter(<BusinessTile business={catalogBakery} onOpen={onOpen} />);
+
+    const link = await screen.findByRole('link', { name: catalogLinkName });
+    fireEvent.click(link);
+
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith(link);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/store/${bakery.id}`));
+    expect(isFromDirectory(router.state.location.state)).toBe(true);
+  });
+
+  it.each([
+    ['Ctrl', { ctrlKey: true }],
+    ['Cmd', { metaKey: true }],
+    ['Shift', { shiftKey: true }],
+  ])('leaves a click with %s to the browser and does not call onOpen', async (_key, modifier) => {
+    const onOpen = vi.fn();
+    const { router } = renderWithRouter(<BusinessTile business={catalogBakery} onOpen={onOpen} />);
+    const link = await screen.findByRole('link', { name: catalogLinkName });
+
+    const stopPreventing = preventBrowserNavigation();
+    fireEvent.click(link, modifier);
+    await act(async () => {});
+    stopPreventing();
+
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(router.history.location.pathname).toBe('/');
+  });
+
+  it('does not open the store page from the WhatsApp link', async () => {
+    const onOpen = vi.fn();
+    const { router } = renderWithRouter(<BusinessTile business={catalogBakery} onOpen={onOpen} />);
+    const link = await screen.findByRole('link', { name: 'Contactar a Panadería La Esquina por WhatsApp' });
+
+    const stopPreventing = preventBrowserNavigation();
+    fireEvent.click(link);
+    await act(async () => {});
+    stopPreventing();
+
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(router.history.location.pathname).toBe('/');
+  });
+
+  it('keeps the "Ver detalles" button in admin mode, and still shows the label', async () => {
+    const onOpen = vi.fn();
+    const { router } = renderWithRouter(<BusinessTile business={catalogBakery} adminMode onOpen={onOpen} />);
+
+    const button = await screen.findByRole('button', { name: 'Ver detalles de Panadería La Esquina' });
+    expect(screen.getByText('Catálogo')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: catalogLinkName })).not.toBeInTheDocument();
+
+    fireEvent.click(button);
+
+    expect(onOpen).toHaveBeenCalledWith(button);
+    expect(router.history.location.pathname).toBe('/');
+  });
+
+  it('is unchanged for a business without a catalog: the "Ver detalles" button and no label', async () => {
+    renderWithRouter(<BusinessTile business={bakery} onOpen={() => {}} />);
+
+    expect(await screen.findByRole('button', { name: 'Ver detalles de Panadería La Esquina' })).toBeInTheDocument();
+    expect(screen.queryByText('Catálogo')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: catalogLinkName })).not.toBeInTheDocument();
   });
 });

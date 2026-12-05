@@ -14,6 +14,7 @@ const businesses: Business[] = [
     mapsUrl: null,
     description: null,
     instagramUrl: null,
+    hasCatalog: true,
   },
   {
     id: '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22',
@@ -27,6 +28,7 @@ const businesses: Business[] = [
     mapsUrl: null,
     description: null,
     instagramUrl: null,
+    hasCatalog: false,
   },
 ];
 
@@ -43,6 +45,15 @@ afterEach(() => {
 });
 
 describe('fetchBusinesses', () => {
+  // directory spec, "Business list API": the list says which businesses have a published catalog.
+  it('reads hasCatalog from the response', async () => {
+    fetchMock.mockResolvedValue(Response.json({ businesses }));
+
+    const result = await fetchBusinesses();
+
+    expect(result.map((business) => business.hasCatalog)).toEqual([true, false]);
+  });
+
   it('calls the businesses endpoint under the API base URL once', async () => {
     vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.test');
     fetchMock.mockResolvedValue(Response.json({ businesses }));

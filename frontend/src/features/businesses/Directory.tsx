@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Business } from '../../api/businesses.ts';
 import { strings } from '../../strings.ts';
 import { isAdminMode } from './adminMode.ts';
@@ -10,6 +10,7 @@ import {
   featuredBusinesses,
   filterBusinesses,
   listCategoryOptions,
+  opensStorePage,
   resolveSelectedCategory,
 } from './directory.ts';
 import { FeaturedSection } from './FeaturedSection.tsx';
@@ -18,14 +19,31 @@ import { useBusinesses } from './useBusinesses.ts';
 
 const NO_BUSINESSES: readonly Business[] = [];
 
+interface DirectoryProps {
+  /**
+   * True while a store page is shown: the directory stays mounted with its state, hidden (add-store-page design D-4).
+   * Shown unless the router says so.
+   */
+  isHidden?: boolean;
+}
+
+/** Where the directory was when a tile opened a store page, for the way back (add-store-page design D-5). */
+interface StoreOpener {
+  scrollY: number;
+  /** The tile's link itself: a business can have two tiles, one in the featured row and one in the full list. */
+  link: HTMLElement;
+}
+
 // The directory screen (spec 003 plan section 1). UI state holds only the search text, the selected
 // category key, and the open business id; business data stays in the query cache (plan D-2).
-export function Directory() {
+export function Directory({ isHidden = false }: DirectoryProps) {
   const { data, isPending, isError, refetch } = useBusinesses();
   const [searchText, setSearchText] = useState('');
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null);
   const [openBusinessId, setOpenBusinessId] = useState<string | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const storeOpenerRef = useRef<StoreOpener | null>(null);
+  const wasHiddenRef = useRef(isHidden);
   // Read once: admin mode lasts as long as the page (business-editing spec, "Admin mode"; design D-13).
   const [adminMode] = useState(() => isAdminMode(window.location.search));
 
@@ -57,7 +75,27 @@ export function Directory() {
     return () => document.documentElement.classList.remove('overflow-hidden');
   }, [isDialogOpen]);
 
+  // directory spec, "Leaving the store page"; add-store-page design D-5. When a store page closes, the directory goes
+  // back to where it was before the browser paints: neither the router nor the browser restores the scroll (router.tsx,
+  // main.tsx). After a store page opened directly, it starts from its top.
+  useLayoutEffect(() => {
+    const wasHidden = wasHiddenRef.current;
+    wasHiddenRef.current = isHidden;
+    if (isHidden || !wasHidden) {
+      return;
+    }
+    const opener = storeOpenerRef.current;
+    window.scrollTo({ top: opener?.scrollY ?? 0, behavior: 'instant' });
+    opener?.link.focus({ preventScroll: true });
+  }, [isHidden]);
+
   const handleOpen = (business: Business, trigger: HTMLElement) => {
+    if (opensStorePage(business, adminMode)) {
+      // The tile's link navigates by itself; this keeps what the way back restores. It is kept after the way back, so
+      // going forward and back again restores the same place (scenario "Going forward").
+      storeOpenerRef.current = { scrollY: window.scrollY, link: trigger };
+      return;
+    }
     openerRef.current = trigger;
     setOpenBusinessId(business.id);
   };
@@ -69,8 +107,9 @@ export function Directory() {
     openerRef.current = null;
   };
 
+  // `hidden` also takes the directory out of the accessibility tree and the tab order (design D-4).
   return (
-    <>
+    <div hidden={isHidden}>
       <DirectoryHeader search={hasBusinesses ? <SearchInput value={searchText} onChange={setSearchText} /> : null} />
       <main className="mx-auto max-w-5xl pb-10">
         {isPending ? (
@@ -100,12 +139,17 @@ export function Directory() {
         ) : (
           <>
             <CategoryFilter options={categoryOptions} selectedKey={categoryKey} onSelect={setSelectedCategoryKey} />
-            {results.length > 0 && <FeaturedSection businesses={featured} onOpen={handleOpen} />}
-            <BusinessResults businesses={results} categoryLabel={categoryLabel} onOpen={handleOpen} />
+            {results.length > 0 && <FeaturedSection businesses={featured} adminMode={adminMode} onOpen={handleOpen} />}
+            <BusinessResults
+              businesses={results}
+              categoryLabel={categoryLabel}
+              adminMode={adminMode}
+              onOpen={handleOpen}
+            />
           </>
         )}
       </main>
       <BusinessDetailDialog business={openBusiness} onClose={handleDialogClose} adminMode={adminMode} />
-    </>
+    </div>
   );
 }

@@ -17,6 +17,7 @@ function business(id: string, name: string): Business {
     mapsUrl: null,
     description: null,
     instagramUrl: null,
+    hasCatalog: false,
   };
 }
 

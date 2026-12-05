@@ -1,32 +1,67 @@
+import { Link } from '@tanstack/react-router';
 import type { Business } from '../../api/businesses.ts';
+import { fromDirectoryState, isPlainClick, STORE_ROUTE_PATH } from '../../navigation.ts';
 import { strings } from '../../strings.ts';
 import { CategoryCover } from './CategoryCover.tsx';
+import { opensStorePage } from './directory.ts';
 import { StoreTypeBadge } from './StoreTypeBadge.tsx';
 import { WhatsAppIconLink } from './WhatsAppButton.tsx';
 
 interface BusinessTileProps {
   business: Business;
-  /** Called with the "Ver detalles" button, so focus can return to it when the dialog closes (plan D-5). */
+  /** In admin mode every tile opens the detail dialog (directory spec, "Business tile", scenario "Admin mode"). */
+  adminMode?: boolean;
+  /**
+   * Called with the control that was activated: the "Ver detalles" button, so focus can return to it when the dialog
+   * closes (plan D-5), or the link to the store page, before the router follows it, so the way back can focus it
+   * (add-store-page design D-5).
+   */
   onOpen: (trigger: HTMLElement) => void;
 }
 
-// Spec 003 FR-5, plan D-9: a stretched button covers the tile and opens the dialog, and the
-// WhatsApp link is stacked above it, since a link cannot sit inside a button. Shows only the
-// attributes of AC-5.1 and AC-5.2 (AC-5.8).
-export function BusinessTile({ business, onOpen }: BusinessTileProps) {
+const stretchedControlClassName =
+  'absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink';
+
+// Spec 003 FR-5, plan D-9: a stretched control covers the tile, and the WhatsApp link is stacked above it, since a
+// link cannot sit inside a button or another link. The control is a router link to the store page for a business
+// with a catalog, and otherwise the button that opens the dialog (add-store-page design D-6). Shows only the
+// attributes of AC-5.1 and AC-5.2 (AC-5.8), and the "Catálogo" label.
+export function BusinessTile({ business, adminMode = false, onOpen }: BusinessTileProps) {
   return (
     <article className="group relative min-w-0">
-      <button
-        type="button"
-        onClick={(event) => onOpen(event.currentTarget)}
-        aria-label={strings.viewDetailsLabel(business.name)}
-        className="absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
-      />
+      {opensStorePage(business, adminMode) ? (
+        // A real link: a plain click navigates in the app, and a click with Ctrl or Cmd opens a new tab.
+        <Link
+          to={STORE_ROUTE_PATH}
+          params={{ businessId: business.id }}
+          state={fromDirectoryState()}
+          onClick={(event) => {
+            if (isPlainClick(event)) {
+              onOpen(event.currentTarget);
+            }
+          }}
+          aria-label={strings.viewCatalogLabel(business.name)}
+          className={stretchedControlClassName}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={(event) => onOpen(event.currentTarget)}
+          aria-label={strings.viewDetailsLabel(business.name)}
+          className={stretchedControlClassName}
+        />
+      )}
       <CategoryCover category={business.category} className="aspect-video rounded-xl">
         <StoreTypeBadge
           hasPhysicalStore={business.hasPhysicalStore}
           className="absolute top-2 left-2 bg-surface shadow-sm"
         />
+        {/* Ink on a light pill, like the store type badge, in admin mode as well ("Catalog label"). */}
+        {business.hasCatalog && (
+          <span className="absolute top-2 right-2 inline-flex items-center rounded-full bg-surface px-2 py-1 text-xs font-medium text-ink shadow-sm">
+            {strings.catalogBadge}
+          </span>
+        )}
         {business.whatsappNumber !== null && (
           <div className="absolute right-2 bottom-2">
             <WhatsAppIconLink businessName={business.name} whatsappNumber={business.whatsappNumber} />

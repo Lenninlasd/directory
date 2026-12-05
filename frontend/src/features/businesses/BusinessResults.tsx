@@ -9,11 +9,13 @@ interface BusinessResultsProps {
   businesses: readonly Business[];
   /** The selected category label, or null for "Todos". */
   categoryLabel: string | null;
+  /** In admin mode every tile opens the detail dialog. Off unless the directory says so. */
+  adminMode?: boolean;
   onOpen: (business: Business, trigger: HTMLElement) => void;
 }
 
 // The full list (spec 003 FR-7): title, a count that screen readers announce, and the tile grid.
-export function BusinessResults({ businesses, categoryLabel, onOpen }: BusinessResultsProps) {
+export function BusinessResults({ businesses, categoryLabel, adminMode = false, onOpen }: BusinessResultsProps) {
   const titleId = useId();
 
   if (businesses.length === 0) {
@@ -34,7 +36,7 @@ export function BusinessResults({ businesses, categoryLabel, onOpen }: BusinessR
       <ul className="grid grid-cols-1 gap-x-4 gap-y-6 px-4 sm:grid-cols-2 lg:grid-cols-3">
         {businesses.map((business) => (
           <li key={business.id} className="min-w-0">
-            <BusinessTile business={business} onOpen={(trigger) => onOpen(business, trigger)} />
+            <BusinessTile business={business} adminMode={adminMode} onOpen={(trigger) => onOpen(business, trigger)} />
           </li>
         ))}
       </ul>
