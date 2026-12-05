@@ -1,6 +1,7 @@
 # Proposal: Cache public reads so the prod database can pause
 
 > Status: idea captured from an explore session on 2026-12-03. Not approved. Specs, design, and tasks are not written yet, and the open questions below must be answered first.
+> Parked in `docs/ideas/` so `pnpm spec:validate` checks only real changes. Propose it with `/opsx:propose cache-public-reads` once the open questions are answered.
 
 ## Why
 
