@@ -11,7 +11,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
   - **"Relacionados por significado"**: businesses related by meaning, searched on the server when the visitor stops typing for about 450 ms and the text has 3 characters or more. A newer search cancels the previous request, a skeleton shows while it loads, and a business already in "Coincidencias" is not repeated.
   - **The assistant's answer**: pressing Enter, or the search key of a phone keyboard, asks the assistant. If the related search has not run yet, it runs at once. Until the visitor asks, a subtle row invites them to press Enter. The answer is 2 to 4 sentences, with up to 5 cards of the businesses it cites, and its text appears as it is written.
 - **One question at a time.** Each Enter asks a new, independent question. There are no follow-up questions in this change.
-- **Embeddings in Aurora, one source of truth.** Businesses and published products get an embedding column in their own rows (pgvector), with the model that computed it. There is no separate vector store to keep in sync. Embeddings come from Voyage AI, with its key in SSM. When each embedding is computed is open question 1, and whether Voyage AI may use the text it receives to train its models is open question 11.
+- **Embeddings in Aurora, one source of truth.** Businesses and published products get an embedding column in their own rows (pgvector), with the model that computed it. There is no separate vector store to keep in sync. Embeddings come from Voyage AI, with its key in SSM. Each environment computes its own embeddings with a command (question 1), and whether Voyage AI may use the text it receives to train its models is open question 11.
 - **Hybrid search.** The related search and the assistant's tools search by meaning (pgvector) and by words (PostgreSQL full-text search), and merge both rankings in one SQL statement.
 - **Cards from the database.** The cards are built from stored data, never from the model's text, so names, prices, hours, and WhatsApp numbers are always the stored ones. A card opens what a tile opens: the store page for a business with a published catalog, the detail dialog otherwise.
 - **Two public routes.** One returns the businesses related by meaning to a text: one embedding call and one query, cheap and fast. The other takes the question, streams the answer, and returns the ids of the businesses it cites. It runs an agent loop: Claude chooses among three read-only tools, the backend runs them, and Claude answers from their results. API Gateway HTTP APIs cannot stream a response, so this route has its own entry point (open question 3).
@@ -42,8 +42,9 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 2026-12-07:
 
 - **Two levels of search by meaning (R3).** The cheap related search runs on its own while the visitor types. The assistant, the costly one, runs only on Enter. Running the assistant after every pause was discarded: a visitor who pauses three times would start three answers, about US$0.07, and cancelling in the browser does not stop the work, or the bill, on the server.
-- **Hybrid search with pgvector in Aurora, in this change,** so embeddings live in the same rows as the data they describe, with no second store and no sync job.
+- **Hybrid search with pgvector in Aurora, in this change,** so embeddings live in the same rows as the data they describe, with no second store to keep in sync.
 - **Voyage AI for embeddings,** for its free tier, with its key in SSM. The check of 2026-12-07 found that keeping the free tier conflicts with privacy: see open question 11.
+- **Each environment computes its own embeddings (question 1).** A command run from a person's machine recomputes every embedding of one environment: a few requests to Voyage AI, under a cent. It is run by hand in an environment after each import or promotion there. Publishing, promotion, and import do not change, and promotion copies no embedding, so `dev` can try another model or text without touching `prod`. Until the command runs, new or changed rows are missing or out of date in the related search. Recomputing only what changed is its own change if the data grows.
 - **A single question,** no conversation.
 - **A short answer:** 2 to 4 sentences, up to 5 cards.
 - **The agent drafts the Spanish texts** in the spec delta, quoted exactly, for the owner to correct.
@@ -74,7 +75,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 
 To read and decide before the specs are written. Each lists the options with their advantages and disadvantages, and the agent's recommendation.
 
-### 1. When each embedding is computed (postponed by the owner)
+### 1. When each embedding is computed (decided by the owner on 2026-12-07)
 
 Products are written by publishing in `dev` (an admin route in the Lambda) and copied to `prod` by the promotion command. Businesses are written by the import command, run from a person's machine.
 
@@ -84,7 +85,7 @@ Products are written by publishing in `dev` (an admin route in the Lambda) and c
 | **In each environment, after writing.** A command fills the rows that have no embedding | Publishing, promotion, and import do not change | Two computations per text. New rows are missing from the related search until the command runs. `dev` and `prod` could differ if the model changes in between |
 | **On demand, when a search finds rows without one** | No extra step | Slow first searches, and writes inside a read path |
 
-*Recommendation:* when the text is written, and copied by promotion.
+*Decision:* in each environment, recomputing every embedding. The agent recommended computing when the text is written. The owner chose this option for simplicity, so that publishing, promotion, and import do not change and `dev` can be tested without touching `prod`.
 
 ### 2. What the related search covers, and how related a result must be
 
@@ -225,18 +226,16 @@ By default, Voyage AI may use what it receives to train its models (terms of ser
 
 ### New Capabilities
 
-- `semantic-search`: embeddings stored in Aurora with the model that computed them, the related-by-meaning route, and the hybrid search that the related search and the assistant's tools share.
+- `semantic-search`: embeddings stored in Aurora with the model that computed them, the command that recomputes them in each environment, the related-by-meaning route, and the hybrid search that the related search and the assistant's tools share.
 - `directory-assistant`: the assistant route and its streaming, its tools and their contracts, grounding of citations, limits, failures, and privacy.
 
 ### Modified Capabilities
 
 - `directory`: "Search" (highlighting, the related search while typing, which replaces the scenario "No request while typing", and Enter asks the assistant), "Screen layout" (the invitation row or answer, "Coincidencias", and "Relacionados por significado"), "Full list" (becomes "Coincidencias"), "Interface text" (the new Spanish texts), and "Deliberate exclusions" (search on the server and by description, and products with prices on assistant cards).
 - `infrastructure`: "Backend deployment" (the two routes, and how the answer streams, after question 3), "Least privilege and secrets" (the Voyage AI key in SSM), "Catalog storage" (the embedding column of `products`), and "Deliberate exclusions" (throttling of the two routes).
-- Depending on open question 1: `business-catalog` ("Publishing a catalog", "Catalog promotion", and "Deliberate exclusions") and `business-import` (businesses' embeddings at import).
-
 ## Impact
 
-- **Backend:** a migration with the next free number when implemented (`add-store-open-status` and `add-product-availability` both propose `010`) that creates the `vector` extension and adds embedding columns to `businesses` and `products`; a Voyage AI client over `fetch`; the related search's handler, service, and repository; the assistant's own streaming handler, outside the Express app, a service with the agent loop and its limits, the three tools defined with `zod` schemas, and their repository; `backend/src/domain/openStatus.ts` copied from the frontend's; eval scripts with their cases; and `infra/template.yaml` (the related search route and its throttling, the assistant's entry point after open question 3 with its own timeout and throttling, the SSM parameter, and its permission). Publishing, promotion, and import change according to open question 1.
+- **Backend:** a migration with the next free number when implemented (`add-store-open-status` and `add-product-availability` both propose `010`) that creates the `vector` extension and adds embedding columns to `businesses` and `products`; a Voyage AI client over `fetch`; the related search's handler, service, and repository; the assistant's own streaming handler, outside the Express app, a service with the agent loop and its limits, the three tools defined with `zod` schemas, and their repository; `backend/src/domain/openStatus.ts` copied from the frontend's; eval scripts with their cases; and `infra/template.yaml` (the related search route and its throttling, the assistant's entry point after open question 3 with its own timeout and throttling, the SSM parameter, and its permission); and the command that recomputes the embeddings of one environment. Publishing, promotion, and import do not change.
 - **Frontend:** `SearchInput` (Enter), `Directory` (the three levels), the highlight function, a query hook for the related search with a debounce and cancellation, a hook that reads the streamed answer, the answer and its cards, skeletons, the invitation row, `NoResults`, and `strings.ts`.
 - **Dependencies:**
   - `zod` for the backend. `@anthropic-ai/sdk` 1.8.0 declares it as an optional peer dependency (`^3.25.0 || ^4.0.0`), and its `betaZodTool` helper imports `zod/v4`. Version 4.6.7 is already in `pnpm-lock.yaml` as a dependency of development tools (`eslint-plugin-react-hooks` and the OpenSpec CLI), so the lockfile gains no new package. The Lambda bundle grows by the part of `zod` the tools import.
