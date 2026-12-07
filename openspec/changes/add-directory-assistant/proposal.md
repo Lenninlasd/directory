@@ -30,6 +30,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - **Limits and failures.** Questions up to 300 characters, at most 4 tool rounds per answer, and a time budget under the timeouts of API Gateway and the Lambda. A question that is not about the directory gets an answer saying the assistant only searches the directory. When the model fails or declines to answer, or a limit is reached, the visitor sees a Spanish error message, while "Coincidencias" and "Relacionados por significado" keep working.
 - **Privacy.** The text the visitor types is sent to Voyage AI for the related search, and to Anthropic when they ask the assistant. For now Voyage AI may keep it to train its models, and the `directory` spec says so where it promises to collect no personal data. The server stores nothing. The assistant's logs hold only counts: tools used, rounds, errors, and tokens. They never hold the text of a question, an answer, or a tool's input or result, and they follow the 30-day retention of the Lambda logs. The answer lives only in the page's memory: it survives a visit to a store page, since the directory stays mounted while a store page shows (`router.tsx`), and it is lost on reload. The directory still collects no personal data, and "Analytics and usage tracking" stays excluded.
 - **Rate limiting** on both new routes, the first public routes that cost money per request: throttling of each route for all visitors together, generous for the related search and strict for the assistant. One abuser can use up a route's quota for everyone, while "Coincidencias" keeps working. Per-visitor limits are their own change, only if abuse appears.
+- **A spending ceiling on Anthropic.** The owner sets a monthly spending limit on the Anthropic account, and Voyage AI's own limits if it offers them, and `infra/README.md` records them under "One-time manual setup". When the Anthropic limit is reached, the assistant shows its Spanish error message until the next month, while "Coincidencias" and "Relacionados por significado" keep working. "Cost budgets and billing alarms" stays an exclusion of `infrastructure`.
 - **An eval set** of about 22 assistant questions (by product, hours, price, chained, missing data, and off-topic), plus cases for the related search, run against a small invented set of businesses and catalogs and a fixed clock, by a script, never by the tests, like the opening hours eval. Each assistant case records the tools called in order, the number of tool rounds, the tokens, and the cost. A new tool, or a new field of a tool, is its own change, measured with the eval before and after.
 - **Deliberate exclusions.** In `directory`, the row "Search on the server, typo-tolerant search, search by location summary or description" changes: the local filter stays in the browser, and the related search and the assistant search on the server, including descriptions. The note "Products and prices are shown only on the store page" changes too, since an assistant card can show the product and price it cites. In `infrastructure`, the row "Web Application Firewall, rate limiting, DDoS-specific configuration" changes to allow throttling of the two new routes only.
 
@@ -53,6 +54,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - **The related search covers businesses and products, with a minimum similarity,** as the agent recommended, over businesses only, which misses what catalogs sell, and over always showing the nearest rows, which shows unrelated businesses when nothing is related.
 - **Sold-out products are returned, marked "Agotado",** over leaving them out, which the agent recommended, because the store page of `add-product-availability` also keeps a sold-out product in its place.
 - **Logs with counts only,** over no metrics, so the tools can be improved from how they are used without knowing what anyone asked.
+- **Cost control: a monthly spending limit on the Anthropic account,** as the agent recommended, over an AWS budget alarm, which warns but stops nothing and does not see the Anthropic or Voyage AI bills. The alarm is its own change, later.
 - **The four technical questions, with the agent's recommendations:**
   - A REST API with response streaming for the assistant route, over a Lambda function URL, a second public entry point with no throttling.
   - Throttling of each route, over WAF rate rules by IP, which `infrastructure` excludes, cost a monthly fee, and may block neighbors who share an IP.
@@ -88,18 +90,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 
 To decide before the specs are written, in order of how much they need the owner. They touch privacy, money, or what visitors see, so only the owner can weigh them. Each lists the options with their advantages and disadvantages, and the agent's recommendation.
 
-### 1. Cost control
-
-| Option | Advantages | Disadvantages |
-|---|---|---|
-| A monthly spending limit on the Anthropic account | A hard ceiling: Claude stops being called once it is reached | Lives outside AWS and outside the repository. When reached, the assistant fails until the next month |
-| A budget alarm in AWS | Warns before the bill grows | Today an exclusion of `infrastructure` ("Cost budgets and billing alarms"). Warns, does not stop. Does not see the Anthropic or Voyage AI bills |
-| Both | Ceiling and warning | Two places to configure |
-| Neither | Nothing to set up | Abuse of the routes has no ceiling except the throttling |
-
-*Recommendation:* the Anthropic spending limit now, recorded in the infrastructure notes, plus Voyage AI's own limits if it offers them. The AWS alarm later, in its own change.
-
-### 2. The selected category
+### 1. The selected category
 
 | Option | Advantages | Disadvantages |
 |---|---|---|
@@ -123,6 +114,7 @@ To decide before the specs are written, in order of how much they need the owner
 - How the Data API passes a `vector`: as text with `CAST(:embedding AS vector)`, in `dev`, as the first test of the migration.
 - That a strict tool with an unsupported constraint returns a 400. This is inferred from the documented limits and was not called, since each call costs money.
 - How the REST API answers the CORS preflight of the assistant route.
+- Whether Voyage AI offers a spending limit, and what the API returns once the Anthropic limit is reached, so the assistant shows its error message.
 - The assistant's latency at `effort: "low"`, measured with the eval, to set its time budget and its Lambda's timeout.
 
 ## Out of scope
@@ -153,6 +145,7 @@ To decide before the specs are written, in order of how much they need the owner
 ## Impact
 
 - **Backend:** a migration with the next free number when implemented (`add-store-open-status` and `add-product-availability` both propose `010`) that creates the `vector` extension and adds embedding columns to `businesses` and `products`; a Voyage AI client over `fetch`; the command that recomputes the embeddings of one environment; the related search's handler, service, and repository; the assistant's own streaming handler, outside the Express app, a service with the agent loop and its limits, the three tools defined with `zod` schemas, and their repository; `backend/src/domain/openStatus.ts` copied from the frontend's; eval scripts with their cases; and `infra/template.yaml` (the related search route and its throttling, the REST API with response streaming for the assistant route, with its own timeout and throttling, the SSM parameter, and its permission). Publishing, promotion, and import do not change.
+- **Docs:** `infra/README.md` gains the Voyage AI key in "Secret parameters", the spending limits in "One-time manual setup", and the command that recomputes embeddings, run after each import or promotion.
 - **Frontend:** `SearchInput` (Enter), `Directory` (the three levels), the highlight function, a query hook for the related search with a debounce and cancellation, a hook that reads the streamed answer, the answer and its cards, skeletons, the invitation row, `NoResults`, and `strings.ts`.
 - **Dependencies:**
   - `zod` for the backend. `@anthropic-ai/sdk` 1.8.0 declares it as an optional peer dependency (`^3.25.0 || ^4.0.0`), and its `betaZodTool` helper imports `zod/v4`. Version 4.6.7 is already in `pnpm-lock.yaml` as a dependency of development tools (`eslint-plugin-react-hooks` and the OpenSpec CLI), so the lockfile gains no new package. The Lambda bundle grows by the part of `zod` the tools import.
