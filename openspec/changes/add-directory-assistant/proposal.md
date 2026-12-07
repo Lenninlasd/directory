@@ -24,7 +24,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - **Exact facts come from code, not from the model.** The open status uses "Store open status" from `add-store-open-status`: Colombia time, the stored hours, and a closing for the day, with four results (open, closed, closed today, no hours). Ordering by price happens in SQL, which leaves out products with no price and never mixes currencies.
 - **Grounded answers.** The answer may cite only businesses that a tool returned while answering. The text streams, the backend checks the citations at the end, and the cards show only once they are checked. A citation the backend drops never becomes a card.
 - **Limits and failures.** Questions up to 300 characters, at most 4 tool rounds per answer, and a time budget under the timeouts of API Gateway and the Lambda. A question that is not about the directory gets an answer saying the assistant only searches the directory. When the model fails or declines to answer, or a limit is reached, the visitor sees a Spanish error message, while "Coincidencias" and "Relacionados por significado" keep working.
-- **Privacy.** The text the visitor types is sent to Voyage AI for the related search, and to Anthropic when they ask the assistant. Whether Voyage AI may keep it to train its models depends on open question 11. The server stores nothing, and its logs never contain the text of a question or an answer. The answer lives only in the page's memory: it survives a visit to a store page, since the directory stays mounted while a store page shows (`router.tsx`), and it is lost on reload. The directory still collects no personal data, and "Analytics and usage tracking" stays excluded.
+- **Privacy.** The text the visitor types is sent to Voyage AI for the related search, and to Anthropic when they ask the assistant. Whether Voyage AI may keep it to train its models depends on open question 11. The server stores nothing, and its logs never contain the text of a question or an answer, only counts (question 10). The answer lives only in the page's memory: it survives a visit to a store page, since the directory stays mounted while a store page shows (`router.tsx`), and it is lost on reload. The directory still collects no personal data, and "Analytics and usage tracking" stays excluded.
 - **Rate limiting** on both new routes, the first public routes that cost money per request.
 - **An eval set** of about 22 assistant questions (by product, hours, price, chained, missing data, and off-topic), plus cases for the related search, run against a small invented set of businesses and catalogs and a fixed clock, by a script, never by the tests, like the opening hours eval. Each assistant case records the tools called in order, the number of tool rounds, the tokens, and the cost. A new tool, or a new field of a tool, is its own change, measured with the eval before and after.
 - **Deliberate exclusions.** In `directory`, the row "Search on the server, typo-tolerant search, search by location summary or description" changes: the local filter stays in the browser, and the related search and the assistant search on the server, including descriptions. The note "Products and prices are shown only on the store page" changes too, since an assistant card can show the product and price it cites. In `infrastructure`, the row "Web Application Firewall, rate limiting, DDoS-specific configuration" changes to allow throttling of the two new routes only.
@@ -45,6 +45,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - **Hybrid search with pgvector in Aurora, in this change,** so embeddings live in the same rows as the data they describe, with no second store to keep in sync.
 - **Voyage AI for embeddings,** for its free tier, with its key in SSM. The check of 2026-12-07 found that keeping the free tier conflicts with privacy: see open question 11.
 - **Each environment computes its own embeddings (question 1).** A command run from a person's machine recomputes every embedding of one environment: a few requests to Voyage AI, under a cent. It is run by hand in an environment after each import or promotion there. Publishing, promotion, and import do not change, and promotion copies no embedding, so `dev` can try another model or text without touching `prod`. Until the command runs, new or changed rows are missing or out of date in the related search. Recomputing only what changed is its own change if the data grows.
+- **Metrics without text (question 10).** The assistant's logs hold only counts: tools used, rounds, errors, and tokens. They never hold the text of a question, an answer, or a tool's input or result, and they follow the 30-day retention of the Lambda logs.
 - **A single question,** no conversation.
 - **A short answer:** 2 to 4 sentences, up to 5 cards.
 - **The agent drafts the Spanish texts** in the spec delta, quoted exactly, for the owner to correct.
@@ -171,14 +172,14 @@ With embeddings, synonyms come from similarity ("almuerzo casero" finds "corrien
 
 *Recommendation:* left out.
 
-### 10. Metrics without text
+### 10. Metrics without text (decided by the owner on 2026-12-07)
 
 | Option | Advantages | Disadvantages |
 |---|---|---|
 | None | Nothing to specify. The most private | Improving the tools depends only on questions written by hand |
 | Counts only: tools used, rounds, errors, tokens. No text | Shows which tools are used and where answers fail, without knowing what anyone asked | A privacy decision to specify. Logs kept under the 30-day retention |
 
-*Recommendation:* counts only.
+*Decision:* counts only.
 
 ### 11. Voyage AI and training (found on 2026-12-07)
 
