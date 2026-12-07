@@ -8,14 +8,14 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 
 - **One field, three levels.** The directory's search field shows, under it:
   - **"Coincidencias"**: the local filter, as today, updated on every key in the browser with no request, now highlighting the matched text.
-  - **"Relacionados por significado"**: businesses related by meaning, searched on the server when the visitor stops typing for about 450 ms and the text has 3 characters or more. It covers businesses and their published products, grouped by business: each result is a business, showing the product that matched, if one did. It shows up to 6 results, and only those above a minimum similarity tuned with the eval, so it stays empty when nothing is related. A newer search cancels the previous request, a skeleton shows while it loads, and a business already in "Coincidencias" is not repeated.
-  - **The assistant's answer**: pressing Enter, or the search key of a phone keyboard, asks the assistant. If the related search has not run yet, it runs at once. Until the visitor asks, a subtle row invites them to press Enter. The answer is 2 to 4 sentences, with up to 5 cards of the businesses it cites, and its text appears as it is written.
+  - **"Relacionados por significado"**: businesses related by meaning, searched on the server when the visitor stops typing for about 450 ms and the text has 3 characters or more. It covers businesses and their published products, grouped by business: each result is a business, showing the product that matched, if one did. It shows up to 6 results, and only those above a minimum similarity tuned with the eval, so it stays empty when nothing is related. Like "Coincidencias", it shows only the selected category when one is selected. A newer search cancels the previous request, a skeleton shows while it loads, and a business already in "Coincidencias" is not repeated.
+  - **The assistant's answer**: pressing Enter, or the search key of a phone keyboard, asks the assistant. If the related search has not run yet, it runs at once. Until the visitor asks, a subtle row invites them to press Enter. The answer is 2 to 4 sentences, with up to 5 cards of the businesses it cites, and its text appears as it is written. The assistant does not receive the selected category: its answer depends only on what the visitor wrote, so it can find a business outside the category, such as a pizza while "Barbería" is still selected.
 - **One question at a time.** Each Enter asks a new, independent question. There are no follow-up questions in this change.
 - **Embeddings in Aurora, one source of truth.** Businesses and published products get an embedding column in their own rows (pgvector), with the model that computed it. There is no separate vector store to keep in sync. Embeddings come from Voyage AI, with its key in SSM. For now the account keeps its free tokens and does not opt out of training, so Voyage AI may use the text it receives to train its models.
 - **Each environment computes its own embeddings.** A command run from a person's machine recomputes every embedding of one environment: a few requests to Voyage AI, under a cent. It is run by hand in an environment after each import or promotion there. Publishing, promotion, and import do not change, and promotion copies no embedding, so `dev` can try another model or text without touching `prod`. Until the command runs, new or changed rows are missing or out of date in the related search. The minimum similarity is tuned again whenever the embedding model changes.
 - **Hybrid search.** The related search and the assistant's tools search by meaning (pgvector) and by words (PostgreSQL full-text search), and merge both rankings in one SQL statement.
 - **Cards from the database.** The cards are built from stored data, never from the model's text, so names, prices, hours, and WhatsApp numbers are always the stored ones. A card opens what a tile opens: the store page for a business with a published catalog, the detail dialog otherwise.
-- **Two public routes.** One returns the businesses related by meaning to a text: one embedding call and one query, cheap and fast. The other takes the question, streams the answer, and returns the ids of the businesses it cites. It runs an agent loop: Claude chooses among three read-only tools, the backend runs them, and Claude answers from their results.
+- **Two public routes.** One returns the businesses related by meaning to a text, within a category when one is given: one embedding call and one query, cheap and fast. The other takes the question, streams the answer, and returns the ids of the businesses it cites. It runs an agent loop: Claude chooses among three read-only tools, the backend runs them, and Claude answers from their results.
 - **The assistant streams through a REST API.** API Gateway HTTP APIs cannot stream a response, so the assistant route goes through an API Gateway REST API with response streaming, for that route only, with its own URL and CORS. The related search stays in the current HTTP API.
 - **A manual agent loop with streaming,** in plain code, with `zod` for the tools' schemas and input validation. The loop streams the final text, checks the citations, keeps the round limit and the time budget, and writes the log of counts.
 - **Three read-only tools,** each backed by fixed, parameterized SQL written in the repository. Claude fills only their validated inputs, and never writes SQL. Each search takes one text (`query`), since synonyms come from similarity:
@@ -55,6 +55,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - **Sold-out products are returned, marked "Agotado",** over leaving them out, which the agent recommended, because the store page of `add-product-availability` also keeps a sold-out product in its place.
 - **Logs with counts only,** over no metrics, so the tools can be improved from how they are used without knowing what anyone asked.
 - **Cost control: a monthly spending limit on the Anthropic account,** as the agent recommended, over an AWS budget alarm, which warns but stops nothing and does not see the Anthropic or Voyage AI bills. The alarm is its own change, later.
+- **The selected category filters the lists, not the assistant.** "Relacionados por significado" shows only the selected category, as "Coincidencias" already does, so the two lists on the same screen agree. The assistant does not receive it. Discarded: sending it to neither, which the agent first recommended, since the related search would then show businesses outside the selected category under a filtered "Coincidencias"; and sending it to both, which would hide input from Claude, make its answers harder to predict and to measure with the eval, and miss a pizza asked for while "Barbería" is still selected.
 - **The four technical questions, with the agent's recommendations:**
   - A REST API with response streaming for the assistant route, over a Lambda function URL, a second public entry point with no throttling.
   - Throttling of each route, over WAF rate rules by IP, which `infrastructure` excludes, cost a monthly fee, and may block neighbors who share an IP.
@@ -76,7 +77,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - Typing again after an answer removes it, and the field goes back to the local filter and the related search. Clearing the field removes everything.
 - The empty state of "Coincidencias" stays short when "Relacionados por significado" has results, since the visitor still has something to look at.
 - The highlight in "Coincidencias" ignores accents and case, as the filter does: "cafe" highlights "Café". It is a pure function that maps the normalized text back to the original letters.
-- The related search is a TanStack Query query keyed by the debounced text, with its `AbortSignal` passed to `fetch`, so a newer search cancels the older request in the browser.
+- The related search is a TanStack Query query keyed by the debounced text and the selected category, with its `AbortSignal` passed to `fetch`, so a newer search cancels the older request in the browser.
 - The assistant route's body is a list of messages that, in this change, accepts exactly one question, so a conversation can be added later without breaking its contract.
 - Voyage AI is called with Node.js's built-in `fetch`, with no SDK package.
 - The embedding model is `voyage-4` with its default 1024 dimensions, with `input_type` `document` for stored text and `query` for what the visitor types. It is chosen over `voyage-4-lite` for quality, since the cost after the free tokens is cents (about US$0.09 per 100,000 searches).
@@ -88,16 +89,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 
 ## Open questions
 
-To decide before the specs are written, in order of how much they need the owner. They touch privacy, money, or what visitors see, so only the owner can weigh them. Each lists the options with their advantages and disadvantages, and the agent's recommendation.
-
-### 1. The selected category
-
-| Option | Advantages | Disadvantages |
-|---|---|---|
-| Not sent to the related search or the assistant | Clear: results depend only on the text | A visitor in "Comida" who asks "¿cuál está abierto?" gets every category |
-| Sent as a filter or as context | Respects what the visitor was browsing | Hidden input to the results. Harder to test |
-
-*Recommendation:* not sent.
+None. The owner decided the last ones on 2026-12-07 (see "Owner decisions").
 
 ## Facts checked on 2026-12-07
 
@@ -139,7 +131,7 @@ To decide before the specs are written, in order of how much they need the owner
 
 ### Modified Capabilities
 
-- `directory`: "Public access without an account" (what the visitor types is sent to Voyage AI and Anthropic, and Voyage AI may use it for training), "Search" (highlighting, the related search while typing, which replaces the scenario "No request while typing", and Enter asks the assistant), "Screen layout" (the invitation row or answer, "Coincidencias", and "Relacionados por significado"), "Full list" (becomes "Coincidencias"), "Interface text" (the new Spanish texts), and "Deliberate exclusions" (search on the server and by description, and products with prices on assistant cards).
+- `directory`: "Public access without an account" (what the visitor types is sent to Voyage AI and Anthropic, and Voyage AI may use it for training), "Search" (highlighting, the related search while typing, which replaces the scenario "No request while typing", and Enter asks the assistant), "Screen layout" (the invitation row or answer, "Coincidencias", and "Relacionados por significado"), "Full list" (becomes "Coincidencias"), "Category filter" (the related search shows only the selected category, and the assistant does not receive it), "Interface text" (the new Spanish texts), and "Deliberate exclusions" (search on the server and by description, and products with prices on assistant cards).
 - `infrastructure`: "Backend deployment" (the related search route in the HTTP API, and the assistant route in a REST API with response streaming), "Least privilege and secrets" (the Voyage AI key in SSM), "Catalog storage" (the embedding column of `products`), and "Deliberate exclusions" (throttling of the two routes).
 
 ## Impact
