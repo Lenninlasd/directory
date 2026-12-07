@@ -11,10 +11,10 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
   - **"Relacionados por significado"**: businesses related by meaning, searched on the server when the visitor stops typing for about 450 ms and the text has 3 characters or more. A newer search cancels the previous request, a skeleton shows while it loads, and a business already in "Coincidencias" is not repeated.
   - **The assistant's answer**: pressing Enter, or the search key of a phone keyboard, asks the assistant. If the related search has not run yet, it runs at once. Until the visitor asks, a subtle row invites them to press Enter. The answer is 2 to 4 sentences, with up to 5 cards of the businesses it cites, and its text appears as it is written.
 - **One question at a time.** Each Enter asks a new, independent question. There are no follow-up questions in this change.
-- **Embeddings in Aurora, one source of truth.** Businesses and published products get an embedding column in their own rows (pgvector), with the model that computed it. There is no separate vector store to keep in sync. Embeddings come from Voyage AI, with its key in SSM. When each embedding is computed is open question 1.
+- **Embeddings in Aurora, one source of truth.** Businesses and published products get an embedding column in their own rows (pgvector), with the model that computed it. There is no separate vector store to keep in sync. Embeddings come from Voyage AI, with its key in SSM. When each embedding is computed is open question 1, and whether Voyage AI may use the text it receives to train its models is open question 11.
 - **Hybrid search.** The related search and the assistant's tools search by meaning (pgvector) and by words (PostgreSQL full-text search), and merge both rankings in one SQL statement.
 - **Cards from the database.** The cards are built from stored data, never from the model's text, so names, prices, hours, and WhatsApp numbers are always the stored ones. A card opens what a tile opens: the store page for a business with a published catalog, the detail dialog otherwise.
-- **Two public routes.** One returns the businesses related by meaning to a text: one embedding call and one query, cheap and fast. The other takes the question, streams the answer, and returns the ids of the businesses it cites. It runs an agent loop: Claude chooses among three read-only tools, the backend runs them, and Claude answers from their results.
+- **Two public routes.** One returns the businesses related by meaning to a text: one embedding call and one query, cheap and fast. The other takes the question, streams the answer, and returns the ids of the businesses it cites. It runs an agent loop: Claude chooses among three read-only tools, the backend runs them, and Claude answers from their results. API Gateway HTTP APIs cannot stream a response, so this route has its own entry point (open question 3).
 - **Three read-only tools,** each backed by fixed, parameterized SQL written in the repository. Claude fills only their validated inputs, and never writes SQL:
   - `search_businesses`: by text, category, and, when asked, only businesses that are open now.
   - `search_products`: published products by text, ordered by relevance or by price, lowest first.
@@ -23,8 +23,8 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
   No tool writes anything, calls an editing route, or returns a private field (business-import spec).
 - **Exact facts come from code, not from the model.** The open status uses "Store open status" from `add-store-open-status`: Colombia time, the stored hours, and a closing for the day, with four results (open, closed, closed today, no hours). Ordering by price happens in SQL, which leaves out products with no price and never mixes currencies.
 - **Grounded answers.** The answer may cite only businesses that a tool returned while answering. The text streams, the backend checks the citations at the end, and the cards show only once they are checked. A citation the backend drops never becomes a card.
-- **Limits and failures.** Questions up to 300 characters, at most 4 tool rounds per answer, and a time budget under the timeouts of API Gateway and the Lambda. A question that is not about the directory gets an answer saying the assistant only searches the directory. When the model fails or a limit is reached, the visitor sees a Spanish error message, while "Coincidencias" and "Relacionados por significado" keep working.
-- **Privacy.** The text the visitor types is sent to Voyage AI for the related search, and to Anthropic when they ask the assistant. The server stores nothing, and its logs never contain the text of a question or an answer. The answer lives only in the page's memory: it survives a visit to a store page, since the directory stays mounted while a store page shows (`router.tsx`), and it is lost on reload. The directory still collects no personal data, and "Analytics and usage tracking" stays excluded.
+- **Limits and failures.** Questions up to 300 characters, at most 4 tool rounds per answer, and a time budget under the timeouts of API Gateway and the Lambda. A question that is not about the directory gets an answer saying the assistant only searches the directory. When the model fails or declines to answer, or a limit is reached, the visitor sees a Spanish error message, while "Coincidencias" and "Relacionados por significado" keep working.
+- **Privacy.** The text the visitor types is sent to Voyage AI for the related search, and to Anthropic when they ask the assistant. Whether Voyage AI may keep it to train its models depends on open question 11. The server stores nothing, and its logs never contain the text of a question or an answer. The answer lives only in the page's memory: it survives a visit to a store page, since the directory stays mounted while a store page shows (`router.tsx`), and it is lost on reload. The directory still collects no personal data, and "Analytics and usage tracking" stays excluded.
 - **Rate limiting** on both new routes, the first public routes that cost money per request.
 - **An eval set** of about 22 assistant questions (by product, hours, price, chained, missing data, and off-topic), plus cases for the related search, run against a small invented set of businesses and catalogs and a fixed clock, by a script, never by the tests, like the opening hours eval. Each assistant case records the tools called in order, the number of tool rounds, the tokens, and the cost. A new tool, or a new field of a tool, is its own change, measured with the eval before and after.
 - **Deliberate exclusions.** In `directory`, the row "Search on the server, typo-tolerant search, search by location summary or description" changes: the local filter stays in the browser, and the related search and the assistant search on the server, including descriptions. The note "Products and prices are shown only on the store page" changes too, since an assistant card can show the product and price it cites. In `infrastructure`, the row "Web Application Firewall, rate limiting, DDoS-specific configuration" changes to allow throttling of the two new routes only.
@@ -43,7 +43,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 
 - **Two levels of search by meaning (R3).** The cheap related search runs on its own while the visitor types. The assistant, the costly one, runs only on Enter. Running the assistant after every pause was discarded: a visitor who pauses three times would start three answers, about US$0.07, and cancelling in the browser does not stop the work, or the bill, on the server.
 - **Hybrid search with pgvector in Aurora, in this change,** so embeddings live in the same rows as the data they describe, with no second store and no sync job.
-- **Voyage AI for embeddings,** for its free tier, with its key in SSM.
+- **Voyage AI for embeddings,** for its free tier, with its key in SSM. The check of 2026-12-07 found that keeping the free tier conflicts with privacy: see open question 11.
 - **A single question,** no conversation.
 - **A short answer:** 2 to 4 sentences, up to 5 cards.
 - **The agent drafts the Spanish texts** in the spec delta, quoted exactly, for the owner to correct.
@@ -63,6 +63,12 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - The related search is a TanStack Query query keyed by the debounced text, with its `AbortSignal` passed to `fetch`, so a newer search cancels the older request in the browser.
 - The assistant route's body is a list of messages that, in this change, accepts exactly one question, so a conversation can be added later without breaking its contract.
 - Voyage AI is called with Node.js's built-in `fetch`, with no SDK package.
+- The embedding model is `voyage-4` with its default 1024 dimensions, with `input_type` `document` for stored text and `query` for what the visitor types. It is chosen over `voyage-4-lite` for quality, since the cost after the free tokens is cents (about US$0.09 per 100,000 searches).
+- No vector index while the tables hold hundreds of rows: an exact scan takes milliseconds and never misses a result. An HNSW index is its own change when the data grows.
+- Claude Sonnet 5.5 runs with adaptive thinking, `effort: "low"` set explicitly, and `tool_choice: "auto"`. The default effort, `high`, thinks before almost every reply, which delays the first word. Forcing a tool returns a 400 on this model.
+- A refusal (`stop_reason: "refusal"`) shows the Spanish error message, with no server-side fallback. The fallback retries only the `cyber` and `frontier_llm` categories, and a declined directory question would most likely fall under `general_harms`.
+- The tools' `zod` schemas declare no constraint that strict tools reject (`minLength`, `maxLength`, `minimum`, `maximum`), and the service checks those limits after `zod` parses the input. The alternative is a small function that strips them from the JSON Schema. The SDK has one (`transformJSONSchema`), but it is internal and undocumented, and `betaZodTool` does not apply it.
+- The assistant route has its own handler that writes the stream, outside the Express app. `serverless-http` cannot stream, and API Gateway returns a 500 when the Lambda behind a streaming integration does not answer in the streaming format.
 
 ## Open questions
 
@@ -93,15 +99,16 @@ A vector search always returns the nearest rows, even when none is really relate
 
 *Recommendation:* businesses and products grouped by business, up to 6 results, with a minimum similarity tuned with the eval.
 
-### 3. How the answer streams (after the agent's check)
+### 3. How the answer streams
+
+Checked on 2026-12-07: "Response streaming is only supported for REST APIs", so the current HTTP API is ruled out for the assistant route. The related search does not stream and stays in the HTTP API.
 
 | Option | Advantages | Disadvantages |
 |---|---|---|
-| The current API Gateway HTTP API | No new infrastructure | The agent believes it does not stream responses. To be checked |
-| A Lambda function URL with response streaming, for the assistant only | Streams text. Can have its own, longer timeout | A second public entry point outside API Gateway, with its own CORS and without API Gateway throttling, so abuse control changes |
-| An API Gateway REST API for the assistant route | Keeps API Gateway features, including per-client usage plans | A second kind of API. Streaming support to be checked |
+| An API Gateway REST API with response streaming, for the assistant route only | Streams for up to 15 minutes, with a 5-minute idle limit on a Regional endpoint. Keeps API Gateway throttling. SAM sets it with `ResponseTransferMode` | A second kind of API in the template, with its own URL and CORS. Only proxy integrations stream |
+| A Lambda function URL with response streaming, for the assistant route only | The least infrastructure. Streams text | A second public entry point outside API Gateway, with no throttling: only the function's reserved concurrency limits it |
 
-*Recommendation:* decide after the check, preferring an option that keeps throttling.
+*Recommendation:* the REST API with streaming, for the assistant route only.
 
 ### 4. Cost control
 
@@ -114,14 +121,14 @@ A vector search always returns the nearest rows, even when none is really relate
 
 *Recommendation:* the Anthropic spending limit now, recorded in the infrastructure notes, plus Voyage AI's own limits if it offers them. The AWS alarm later, in its own change.
 
-### 5. Rate limiting: per route or per visitor (to be verified)
+### 5. Rate limiting: per route or per visitor
 
-The agent believes API Gateway HTTP APIs throttle per route, for all visitors together, not per visitor. To be checked in the AWS documentation before the design.
+Checked on 2026-12-07: HTTP APIs throttle each route and stage for all visitors together, under an account limit per Region that every API shares. Per-client limits exist only in REST APIs, through usage plans and API keys, and a key inside a public page is the same for every visitor, so it does not tell them apart. Only WAF rate rules separate visitors, by IP.
 
 | Option | Advantages | Disadvantages |
 |---|---|---|
-| Throttling of each route (HTTP API) | One line of configuration per route. Caps the total cost per second | One abuser can use up the quota for everyone. "Coincidencias" keeps working |
-| Per visitor: WAF rate rules, or usage plans (REST API only) | Isolates abusers | WAF is an exclusion with its own cost. A REST API changes the infrastructure |
+| Throttling of each route | One line of configuration per route. Caps the total cost per second | One abuser can use up the quota for everyone. "Coincidencias" keeps working |
+| Per visitor, with WAF rate rules by IP | Isolates abusers | WAF is an exclusion of `infrastructure`, with its own monthly cost. Neighbors behind the same carrier or building network may share an IP |
 
 *Recommendation:* throttling of each route, a generous one for the related search and a strict one for the assistant. Per-visitor limits only if abuse appears.
 
@@ -140,7 +147,7 @@ With embeddings, synonyms come from similarity ("almuerzo casero" finds "corrien
 
 | Option | Advantages | Disadvantages |
 |---|---|---|
-| The SDK's `toolRunner` with `betaZodTool` | Less code: the SDK runs the loop and validates inputs. Has `max_iterations` | A beta helper. Streaming the final text, checking citations, the time budget, and logs without text all mean hooking into it |
+| The SDK's `toolRunner` with `betaZodTool` | Less code: the SDK runs the loop and validates inputs. Has `max_iterations` | A beta helper. Streaming the final text, checking citations, the time budget, and logs without text all mean hooking into it. `betaZodTool` sends `zod`'s JSON Schema unchanged, with constraints that strict tools reject |
 | A manual loop with streaming, using `zod` for the schemas and validation | Full control of streaming, limits, citations, and logs, in plain code. No beta helper | About 30 to 40 more lines |
 
 *Recommendation:* a manual loop with streaming, using `zod` for the schemas.
@@ -172,15 +179,34 @@ With embeddings, synonyms come from similarity ("almuerzo casero" finds "corrien
 
 *Recommendation:* counts only.
 
-### Facts the agent checks before the design
+### 11. Voyage AI and training (found on 2026-12-07)
 
-- Whether API Gateway HTTP APIs can stream a response, and the alternatives (question 3).
-- The API Gateway timeouts, and the Lambda's: `infra/template.yaml` sets `Timeout: 10`, which a Claude Sonnet 5.5 answer with 4 tool rounds may not fit.
-- Whether HTTP API throttling is per route or per client (question 5).
-- The pgvector version in Aurora PostgreSQL 17.11 (`infra/template.yaml`), that the migration user can create the extension, and the `unaccent` extension for "cafe" and "Café".
-- Voyage AI: the current free tier, whether it uses API data for training and how to opt out, its multilingual models, their dimensions, and their limits.
-- How Claude Sonnet 5.5 refusals, and the server-side fallback, behave while streaming with tools.
-- That the JSON Schema produced by `zod` 4 fits strict tools: `additionalProperties: false` and every property required.
+By default, Voyage AI may use what it receives to train its models (terms of service, Section 3(iii)). Opting out needs a payment method on file, and "If you opt out, any credits or tokens for free usage of the Service may be automatically void". After the free tokens, a search of about 15 tokens costs little: about US$0.09 per 100,000 searches with `voyage-4`, and less than a cent to embed 2,000 products.
+
+| Option | Advantages | Disadvantages |
+|---|---|---|
+| Opt out, with a payment method | What visitors type is deleted after it is processed and never trains a model. The cost is cents | A card on the Voyage AI account. The free tokens may be lost |
+| Keep the free tokens, without opting out | No card and no cost | What neighbors type, and the published catalogs, may train Voyage AI's models, against the spirit of "the directory collects no personal data" |
+| Another embedding provider inside AWS, such as Amazon Bedrock | Stays inside the AWS account, with an IAM role instead of a key in SSM | Not checked. Today out of scope ("any other embedding provider"), so choosing it changes the scope |
+
+*Recommendation:* opt out, with a payment method.
+
+### Facts checked on 2026-12-07
+
+- **Streaming:** API Gateway HTTP APIs cannot stream. REST APIs can, through proxy integrations, for up to 15 minutes. The Lambda must answer in the streaming format, or API Gateway returns a 500. When the connection closes, "the Lambda function may keep running", so a cancelled answer is still billed (question 3).
+- **Timeouts:** HTTP APIs allow at most 30 seconds per integration, not adjustable. REST APIs allow 29 seconds without streaming. The Lambda's `Timeout: 10` in `infra/template.yaml` fits the related search, and the assistant needs its own, longer timeout.
+- **Throttling:** per route and stage in HTTP APIs, for all visitors together. Per client only in REST APIs, through API keys (question 5).
+- **pgvector:** version 0.8.2 in Aurora PostgreSQL 17.11, and `unaccent` 1.1. Migrations run as the Aurora master user (`alameda_admin`), the user AWS's own example creates the extension with. The Data API lists `VECTOR` among its types but does not document how it is encoded. Its responses are capped at 1 MiB, so no query reads an embedding column.
+- **Voyage AI:** `voyage-4` (general-purpose and multilingual) and `voyage-4-lite` (latency and cost). 1024 dimensions by default (256, 512, and 2048 too), `input_type` `query` or `document`, up to 32,000 tokens per text and 1,000 texts per request. 200 million free tokens per model and account, which do not renew, then US$0.06 per million tokens (`voyage-4`) or US$0.02 (`voyage-4-lite`). The higher rate limits need a payment method. Training use is on by default (question 11).
+- **Claude Sonnet 5.5:** US$2 / US$10 per million input / output tokens, which confirms the estimate of about US$0.024 per question. A refusal is an HTTP 200 with `stop_reason: "refusal"` and one of five categories, and server-side fallback (beta) retries only `cyber` and `frontier_llm`. `effort` defaults to `high`, and from `medium` up the model thinks before almost every reply. Forcing a tool (`tool_choice` `any` or `tool`) and `thinking: {type: "disabled"}` return a 400. Notes between tool calls arrive as `thinking` blocks, so the streamed text is only the answer.
+- **`zod` 4 and strict tools:** checked locally with `zod` 4.6.7. `z.object` produces `additionalProperties: false` and lists only the required fields in `required`. Strict tools accept that: they do not need every property required. It also produces `minLength`, `maxLength`, `minimum`, and `maximum`, which strict tools reject, and the SDK's `betaZodTool` sends them unchanged.
+
+### Still to check during implementation
+
+- How the Data API passes a `vector`: as text with `CAST(:embedding AS vector)`, in `dev`, as the first test of the migration.
+- That a strict tool with an unsupported constraint returns a 400. This is inferred from the documented limits and was not called, since each call costs money.
+- How the REST API answers the CORS preflight of the assistant route.
+- The assistant's latency at `effort: "low"`, measured with the eval, to set its time budget and its Lambda's timeout.
 
 ## Out of scope
 
@@ -210,15 +236,15 @@ With embeddings, synonyms come from similarity ("almuerzo casero" finds "corrien
 
 ## Impact
 
-- **Backend:** a migration with the next free number when implemented (`add-store-open-status` and `add-product-availability` both propose `010`) that creates the `vector` extension and adds embedding columns to `businesses` and `products`; a Voyage AI client over `fetch`; the related search's handler, service, and repository; the assistant's handler, a service with the streaming agent loop and its limits, the three tools defined with `zod` schemas, and their repository; `backend/src/domain/openStatus.ts` copied from the frontend's; eval scripts with their cases; and `infra/template.yaml` (the routes, their throttling, the SSM parameter, and its permission). Publishing, promotion, and import change according to open question 1.
+- **Backend:** a migration with the next free number when implemented (`add-store-open-status` and `add-product-availability` both propose `010`) that creates the `vector` extension and adds embedding columns to `businesses` and `products`; a Voyage AI client over `fetch`; the related search's handler, service, and repository; the assistant's own streaming handler, outside the Express app, a service with the agent loop and its limits, the three tools defined with `zod` schemas, and their repository; `backend/src/domain/openStatus.ts` copied from the frontend's; eval scripts with their cases; and `infra/template.yaml` (the related search route and its throttling, the assistant's entry point after open question 3 with its own timeout and throttling, the SSM parameter, and its permission). Publishing, promotion, and import change according to open question 1.
 - **Frontend:** `SearchInput` (Enter), `Directory` (the three levels), the highlight function, a query hook for the related search with a debounce and cancellation, a hook that reads the streamed answer, the answer and its cards, skeletons, the invitation row, `NoResults`, and `strings.ts`.
 - **Dependencies:**
   - `zod` for the backend. `@anthropic-ai/sdk` 1.8.0 declares it as an optional peer dependency (`^3.25.0 || ^4.0.0`), and its `betaZodTool` helper imports `zod/v4`. Version 4.6.7 is already in `pnpm-lock.yaml` as a dependency of development tools (`eslint-plugin-react-hooks` and the OpenSpec CLI), so the lockfile gains no new package. The Lambda bundle grows by the part of `zod` the tools import.
-  - Voyage AI, a new external service, called without an SDK.
+  - Voyage AI, a new external service, called without an SDK, with the data-use setting chosen in open question 11.
   - Claude Sonnet 5.5, a new row next to Claude Haiku 5.5 under "Anthropic API".
-  - The pgvector extension of Aurora PostgreSQL.
+  - The pgvector extension of Aurora PostgreSQL (0.8.2 in 17.11), and `unaccent`.
 
   All are recorded in `docs/dependencies.md` in this change.
 - **Depends on `add-store-open-status`,** which is not approved yet. This change is implemented after that change is archived, and reads its `closed_on` column and the requirement "Store open status".
 - **Interplay with `add-product-availability`** (open on its own branch): if it is archived first, the related search and `search_products` follow open question 9. Otherwise that change adds the rule.
-- **Cost and the database:** the assistant costs about US$0.024 per question with Claude Sonnet 5.5 (estimated, to be measured with the eval). The related search costs one short Voyage AI embedding per pause, within the free tier to be checked. Both routes read the database on every request and cannot share a cached copy, so they do not fit the idea of pausing `prod` behind a cache (`docs/ideas/cache-public-reads.md`) without a fallback. `prod` keeps a minimum capacity above zero today ("Database capacity and cost").
+- **Cost and the database:** the assistant costs about US$0.024 per question with Claude Sonnet 5.5 (estimated, to be measured with the eval). The related search costs one short Voyage AI embedding per pause: about US$0.09 per 100,000 searches once the free tokens are gone (open question 11). Both routes read the database on every request and cannot share a cached copy, so they do not fit the idea of pausing `prod` behind a cache (`docs/ideas/cache-public-reads.md`) without a fallback. `prod` keeps a minimum capacity above zero today ("Database capacity and cost").
