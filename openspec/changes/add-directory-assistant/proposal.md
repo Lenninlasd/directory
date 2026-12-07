@@ -44,8 +44,10 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - **Two levels of search by meaning (R3).** The cheap related search runs on its own while the visitor types. The assistant, the costly one, runs only on Enter. Running the assistant after every pause was discarded: a visitor who pauses three times would start three answers, about US$0.07, and cancelling in the browser does not stop the work, or the bill, on the server.
 - **Hybrid search with pgvector in Aurora, in this change,** so embeddings live in the same rows as the data they describe, with no second store to keep in sync.
 - **Voyage AI for embeddings,** for its free tier, with its key in SSM. The check of 2026-12-07 found that keeping the free tier conflicts with privacy: see open question 11.
+- **What the related search covers (question 2).** Businesses and their published products, grouped by business: each result is a business, showing the product that matched, if one did. Up to 6 results, and only those above a minimum similarity tuned with the eval, so the section stays empty when nothing is related. The threshold is tuned again whenever the embedding model changes.
 - **Each environment computes its own embeddings (question 1).** A command run from a person's machine recomputes every embedding of one environment: a few requests to Voyage AI, under a cent. It is run by hand in an environment after each import or promotion there. Publishing, promotion, and import do not change, and promotion copies no embedding, so `dev` can try another model or text without touching `prod`. Until the command runs, new or changed rows are missing or out of date in the related search. Recomputing only what changed is its own change if the data grows.
 - **Metrics without text (question 10).** The assistant's logs hold only counts: tools used, rounds, errors, and tokens. They never hold the text of a question, an answer, or a tool's input or result, and they follow the 30-day retention of the Lambda logs.
+- **Unavailable products (question 9),** if `add-product-availability` is archived first. The related search and `search_products` return them, marked "Agotado" as on the store page. The tool result says whether each product is available, and the assistant never offers an unavailable product as one to order: it may say that the business usually sells it and that it is sold out. One eval case asks for a sold-out product.
 - **A single question,** no conversation.
 - **A short answer:** 2 to 4 sentences, up to 5 cards.
 - **The agent drafts the Spanish texts** in the spec delta, quoted exactly, for the owner to correct.
@@ -88,7 +90,7 @@ Products are written by publishing in `dev` (an admin route in the Lambda) and c
 
 *Decision:* in each environment, recomputing every embedding. The agent recommended computing when the text is written. The owner chose this option for simplicity, so that publishing, promotion, and import do not change and `dev` can be tested without touching `prod`.
 
-### 2. What the related search covers, and how related a result must be
+### 2. What the related search covers, and how related a result must be (decided by the owner on 2026-12-07)
 
 A vector search always returns the nearest rows, even when none is really related.
 
@@ -99,7 +101,7 @@ A vector search always returns the nearest rows, even when none is really relate
 | No minimum similarity: always the top results | Always shows something | Shows unrelated businesses when nothing is related |
 | A minimum similarity, tuned with the eval | Shows nothing when nothing is related | Needs tuning, again whenever the embedding model changes |
 
-*Recommendation:* businesses and products grouped by business, up to 6 results, with a minimum similarity tuned with the eval.
+*Decision:* businesses and products grouped by business, up to 6 results, with a minimum similarity tuned with the eval, as the agent recommended.
 
 ### 3. How the answer streams
 
@@ -163,14 +165,14 @@ With embeddings, synonyms come from similarity ("almuerzo casero" finds "corrien
 
 *Recommendation:* not sent.
 
-### 9. Unavailable products (if `add-product-availability` arrives first)
+### 9. Unavailable products (if `add-product-availability` arrives first; decided by the owner on 2026-12-07)
 
 | Option | Advantages | Disadvantages |
 |---|---|---|
 | Left out of the related search and of `search_products` | Nothing that cannot be ordered is recommended | A visitor does not learn that a business usually sells it |
 | Returned, marked "Agotado" | More information | Claude may recommend it anyway. More rules for the answer |
 
-*Recommendation:* left out.
+*Decision:* returned, marked "Agotado". The agent recommended leaving them out. The owner chose this option because the store page of `add-product-availability` also keeps an unavailable product in its place, marked "Agotado".
 
 ### 10. Metrics without text (decided by the owner on 2026-12-07)
 
@@ -246,5 +248,5 @@ By default, Voyage AI may use what it receives to train its models (terms of ser
 
   All are recorded in `docs/dependencies.md` in this change.
 - **Depends on `add-store-open-status`,** which is not approved yet. This change is implemented after that change is archived, and reads its `closed_on` column and the requirement "Store open status".
-- **Interplay with `add-product-availability`** (open on its own branch): if it is archived first, the related search and `search_products` follow open question 9. Otherwise that change adds the rule.
+- **Interplay with `add-product-availability`** (open on its own branch): if it is archived first, the related search and `search_products` return unavailable products marked "Agotado" (question 9). Otherwise that change adds the rule.
 - **Cost and the database:** the assistant costs about US$0.024 per question with Claude Sonnet 5.5 (estimated, to be measured with the eval). The related search costs one short Voyage AI embedding per pause: about US$0.09 per 100,000 searches once the free tokens are gone (open question 11). Both routes read the database on every request and cannot share a cached copy, so they do not fit the idea of pausing `prod` behind a cache (`docs/ideas/cache-public-reads.md`) without a fallback. `prod` keeps a minimum capacity above zero today ("Database capacity and cost").
