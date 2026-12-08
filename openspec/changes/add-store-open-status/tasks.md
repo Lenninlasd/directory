@@ -28,7 +28,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 2. Frontend status logic
 
-- [ ] 2.1 Add `closedOn` to `Business` in `frontend/src/api/businesses.ts` and the test fixtures, add `DIRECTORY_TIME_ZONE` and `clockAt(date, timeZone)` in `frontend/src/clock.ts`, and add `openStatus` and `openStatusText` in `frontend/src/features/store/openStatus.ts`, with their texts in `strings.ts` (directory spec, "Store open status"; design D-5, D-11).
+- [x] 2.1 Add `closedOn` to `Business` in `frontend/src/api/businesses.ts` and the test fixtures, add `DIRECTORY_TIME_ZONE` and `clockAt(date, timeZone)` in `frontend/src/clock.ts`, and add `openStatus` and `openStatusText` in `frontend/src/features/store/openStatus.ts`, with their texts in `strings.ts` (directory spec, "Store open status"; design D-5, D-11).
   - Tests first:
     - `frontend/test/clock.test.ts`: `clockAt` with `America/Bogota` gives the date, day of the week (1 to 7, Monday 1), and minutes in Colombia for instants around midnight UTC, the same under `TZ=Asia/Tokyo`; with `Asia/Tokyo` as the zone it gives Tokyo's values, so the parameter is used; `DIRECTORY_TIME_ZONE` is `America/Bogota`;
     - `frontend/test/features/store/openStatus.test.ts`, `openStatus` and `openStatusText`: every row of the table of "Store open status", a range's opening minute included and its closing minute excluded, a `closedOn` of another date ignored, a store outside its hours closed whatever `closedOn` says, no hours and no closing giving `none`, and no hours closed today giving "Cerrado hoy" with no next opening.

@@ -4,8 +4,11 @@ import { strings } from '../../strings.ts';
 // Directory spec, "Opening hours display" (design D-6). Times are formatted by hand, since the output of
 // Intl.DateTimeFormat for es-CO differs between browsers and the spec fixes the exact text.
 
-/** `HH:MM` (24-hour) to "7:00 a. m."; `00:00` and `24:00` are both "12:00 a. m.". */
-function formatTime(time: string): string {
+/**
+ * `HH:MM` (24-hour) to "7:00 a. m."; `00:00` and `24:00` are both "12:00 a. m.". Exported for the times of the
+ * open status (add-store-open-status design D-5).
+ */
+export function formatTime(time: string): string {
   const [hours = 0, minutes = 0] = time.split(':').map(Number);
   const hourOfDay = hours % 24;
   const hour12 = hourOfDay % 12 === 0 ? 12 : hourOfDay % 12;

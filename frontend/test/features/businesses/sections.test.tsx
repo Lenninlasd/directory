@@ -18,6 +18,7 @@ function business(id: string, name: string): Business {
     description: null,
     instagramUrl: null,
     hasCatalog: false,
+    closedOn: null,
   };
 }
 

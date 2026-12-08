@@ -31,6 +31,7 @@ export function storeBusiness(overrides: Partial<Business> = {}): Business {
     description: 'Pan artesanal todos los días.\nTortas por encargo.',
     instagramUrl: 'https://www.instagram.com/laesquina',
     hasCatalog: true,
+    closedOn: null,
     ...overrides,
   };
 }

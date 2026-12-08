@@ -25,6 +25,7 @@ const businesses: Business[] = [
     description: null,
     instagramUrl: null,
     hasCatalog: false,
+    closedOn: null,
   },
   {
     id: '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22',
@@ -39,15 +40,16 @@ const businesses: Business[] = [
     description: null,
     instagramUrl: null,
     hasCatalog: false,
+    closedOn: null,
   },
 ];
 
 // Spec 003 data: categories with spelling variants, stores, and delivery-only businesses.
 const neighborhood: Business[] = [
-  { id: 'cafe', name: 'Café del Río', category: 'Cafetería', locationSummary: 'Torre 1', hasPhysicalStore: true, whatsappNumber: '573001111111', websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
-  { id: 'bakery', name: 'La Esquina', category: 'Panadería', locationSummary: 'Torre 2', hasPhysicalStore: true, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
-  { id: 'desserts', name: 'Dulces de Ana', category: 'Postres', locationSummary: 'Torre 3', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
-  { id: 'coffee', name: 'Tinto Express', category: 'cafeteria', locationSummary: 'Torre 4', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
+  { id: 'cafe', name: 'Café del Río', category: 'Cafetería', locationSummary: 'Torre 1', hasPhysicalStore: true, whatsappNumber: '573001111111', websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
+  { id: 'bakery', name: 'La Esquina', category: 'Panadería', locationSummary: 'Torre 2', hasPhysicalStore: true, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
+  { id: 'desserts', name: 'Dulces de Ana', category: 'Postres', locationSummary: 'Torre 3', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
+  { id: 'coffee', name: 'Tinto Express', category: 'cafeteria', locationSummary: 'Torre 4', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
 ];
 
 const errorMessage = 'No pudimos cargar los negocios. Inténtalo de nuevo.';

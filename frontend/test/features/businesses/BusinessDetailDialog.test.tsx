@@ -26,6 +26,7 @@ const cafe: Business = {
   description: null,
   instagramUrl: null,
   hasCatalog: false,
+  closedOn: null,
 };
 
 const desserts: Business = {
@@ -41,6 +42,7 @@ const desserts: Business = {
   description: null,
   instagramUrl: null,
   hasCatalog: false,
+  closedOn: null,
 };
 
 // Directory spec, "Detail dialog hours and website rows": a business with both, and one with a website only.
@@ -57,6 +59,7 @@ const bakery: Business = {
   description: null,
   instagramUrl: null,
   hasCatalog: false,
+  closedOn: null,
 };
 
 const tutoring: Business = {
@@ -72,6 +75,7 @@ const tutoring: Business = {
   description: null,
   instagramUrl: null,
   hasCatalog: false,
+  closedOn: null,
 };
 
 // Directory spec, "Maps link": a business with a link to its Google Maps listing and no WhatsApp,

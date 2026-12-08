@@ -5,6 +5,11 @@ function productCount(count: number): string {
   return `${count} ${count === 1 ? 'producto' : 'productos'}`;
 }
 
+/** "a la 1:00 p. m." / "a las 2:00 p. m.": the time of the open status (directory spec, "Store open status"). */
+function atTime(time: string): string {
+  return `${time.startsWith('1:') ? 'a la' : 'a las'} ${time}`;
+}
+
 export const strings = {
   loading: 'Cargando…',
   loadError: 'No pudimos cargar los negocios. Inténtalo de nuevo.',
@@ -131,6 +136,21 @@ export const strings = {
   storeNotFound: 'No encontramos este negocio',
   viewAllBusinesses: 'Ver todos los negocios',
   noCatalog: 'Este negocio aún no tiene catálogo.',
+
+  // Directory spec, "Store open status" (add-store-open-status). The tile shows only the status word.
+  openNow: 'Abierto',
+  closedNow: 'Cerrado',
+  closedForToday: 'Cerrado hoy',
+  /** "Abierto · cierra a las 12:00 p. m.": `status` is one of the words above. */
+  openStatusLine: (status: string, detail: string): string => `${status} · ${detail}`,
+  /** `time` comes from the time format of "Opening hours display". */
+  closesAt: (time: string): string => `cierra ${atTime(time)}`,
+  /** `day` is `opensToday`, `opensTomorrow`, or `opensOnDay(...)`. */
+  opensAt: (day: string, time: string): string => `abre ${day} ${atTime(time)}`,
+  opensToday: 'hoy',
+  opensTomorrow: 'mañana',
+  /** `dayName` is a lowercase day name: "el lunes". */
+  opensOnDay: (dayName: string): string => `el ${dayName}`,
 
   // Directory spec, "Store page order message": the lines of the WhatsApp message of an order.
   orderMessageGreeting: (businessName: string): string => `Hola, quiero hacer este pedido en *${businessName}*:`,
