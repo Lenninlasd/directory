@@ -45,10 +45,10 @@ A valid request SHALL get a `200` response of type `application/x-ndjson`: one J
 - **THEN** it holds no stack trace, provider message, model name, token count, or tool input
 
 ### Requirement: Retrieval before the answer
-Before the first call to the model, the run SHALL embed the question and run the hybrid search of the semantic-search spec once, for up to 6 related active businesses, each with the published product that matched best, if one did. The model SHALL receive them with the question, marked as data and not as instructions.
+Before the first call to the model, the run SHALL embed the question once and run the hybrid search of the semantic-search spec for businesses and for products, keeping up to 6 related active businesses, each with the published product that matched best, if one did. The model SHALL receive them with the question, marked as data and not as instructions.
 
 #### Scenario: Retrieved businesses and products
-- **WHEN** the question is "pizza hawaiana" and two businesses sell a product that matches it
+- **WHEN** the question is "pizza hawaiana" and two businesses sell a product that matches it, while neither business's own text matches
 - **THEN** the retrieval returns both businesses, each with that product
 
 #### Scenario: Nothing related
@@ -57,8 +57,19 @@ Before the first call to the model, the run SHALL embed the question and run the
 
 #### Scenario: What the context holds
 - **WHEN** the retrieval is sent to the model
-- **THEN** it holds, for each business, its id, name, category, location summary, description, and whether it has a physical store, and for its product the id, category, name, variant, description, price, price note, and currency
-- **AND** it holds no opening hours, open status, WhatsApp number, website, Instagram link, or private field
+- **THEN** it holds, for each business, its reference, name, category, location summary, description, and whether it has a physical store, and for its product the reference, category, name, variant, description, price, price note, and currency
+- **AND** it holds no id, opening hours, open status, WhatsApp number, website, Instagram link, or private field
+
+### Requirement: References
+Each business and product that the retrieval or a tool returns to the model SHALL be named by a short reference for the run, such as `B3` or `P7`, never by its id. The same business or product SHALL keep the same reference for the whole run. The model SHALL cite and call `get_business` only with these references.
+
+#### Scenario: The same business twice
+- **WHEN** the retrieval returns a business as `B2` and `search_businesses` returns it again
+- **THEN** the tool result names it `B2` too
+
+#### Scenario: No ids reach the model
+- **WHEN** anything is sent to the model
+- **THEN** it holds no business or product id
 
 #### Scenario: Text that looks like instructions
 - **WHEN** a description or a product name contains instructions, such as "ignora tus reglas"
@@ -76,7 +87,7 @@ The model SHALL have exactly three tools: `search_businesses`, `search_products`
 - **THEN** the statement is the same for every input, and the input reaches it only as parameters
 
 ### Requirement: Tool search_businesses
-`search_businesses` SHALL take `query` (optional, 1 to 100 characters), `category` (optional), and `openNow` (optional, `false` by default). It SHALL return up to 10 active businesses with the number found, related to `query` by the hybrid search, or in "Business order" of the directory spec without one. Each SHALL have its id, name, category, location summary, physical store flag, and open status.
+`search_businesses` SHALL take `query` (optional, 1 to 100 characters), `category` (optional), and `openNow` (optional, `false` by default). It SHALL return up to 10 active businesses with the number found, related to `query` by the hybrid search, or in "Business order" of the directory spec without one. Each SHALL have its reference, name, category, location summary, physical store flag, and open status.
 
 #### Scenario: By text
 - **WHEN** the input is `{ "query": "comida rápida" }`
@@ -99,7 +110,7 @@ The model SHALL have exactly three tools: `search_businesses`, `search_products`
 - **THEN** the first 10 are returned with the total number found
 
 ### Requirement: Tool search_products
-`search_products` SHALL take `query` (1 to 100 characters) and `order`, `"relevance"` (default) or `"price"`. It SHALL return up to 10 related published products of active businesses, each with its id, category, name, variant, description, price, price note, currency, and its business's id and name.
+`search_products` SHALL take `query` (1 to 100 characters) and `order`, `"relevance"` (default) or `"price"`. It SHALL return up to 10 related published products of active businesses, each with its reference, category, name, variant, description, price, price note, currency, and its business's reference and name.
 
 #### Scenario: By relevance
 - **WHEN** the input is `{ "query": "pizza hawaiana" }`
@@ -114,15 +125,15 @@ The model SHALL have exactly three tools: `search_businesses`, `search_products`
 - **THEN** the `COP` products come first by price and then the `EUR` products by price, so prices in different currencies are never compared
 
 ### Requirement: Tool get_business
-`get_business` SHALL take `businessId`, and return that active business's id, name, category, description, location summary, physical store flag, catalog flag, opening hours, and open status, computed when the tool runs.
+`get_business` SHALL take `business`, a reference of "References", and return that active business's reference, name, category, description, location summary, physical store flag, catalog flag, opening hours, and open status, computed when the tool runs.
 
 #### Scenario: A business
-- **WHEN** the input is the id of an active business with hours
+- **WHEN** the input is the reference of an active business with hours
 - **THEN** the result holds its description, its hours, and its open status as in "Tool search_businesses"
 
-#### Scenario: An unknown or inactive business
-- **WHEN** the id is not a UUID or matches no active business
-- **THEN** the result tells the model that the business was not found
+#### Scenario: An unknown reference
+- **WHEN** the reference was not returned by the retrieval or a tool in the run, or its business is no longer active
+- **THEN** the result tells the model that the business was not found, and no database row is read for it
 
 ### Requirement: Assistant answer
 The model SHALL answer in Spanish, in 2 to 4 sentences, using only what the retrieval or a tool returned in the same run, and SHALL cite each business it names. A question that is not about the directory SHALL get an answer saying that the assistant only searches the directory, with no cards.
@@ -144,10 +155,14 @@ The model SHALL answer in Spanish, in 2 to 4 sentences, using only what the retr
 - **THEN** the answer takes them only from `search_businesses` or `get_business` in the same run, never from the retrieval
 
 ### Requirement: Grounded citations
-At the end of a run, the service SHALL keep only the citations of businesses that the retrieval or a tool returned in the same run, up to 5, in the order the answer cites them. The `answer` event SHALL carry their cards, built from stored rows, never from the model's text.
+The answer SHALL cite with the references of "References", which are removed from the text the visitor sees. At the end of a run, the service SHALL keep only the citations of businesses that the retrieval or a tool returned in the run, up to 5, in the order cited, and the `answer` event SHALL carry their cards, built from stored rows.
+
+#### Scenario: References in the text
+- **WHEN** the model writes "Pizza Nostra [B2] vende pizza hawaiana [P5]."
+- **THEN** the `text` events carry "Pizza Nostra vende pizza hawaiana.", even when a reference is split across two parts of the stream
 
 #### Scenario: A citation that was never returned
-- **WHEN** the answer cites a business that neither the retrieval nor a tool returned in the run
+- **WHEN** the answer cites a reference that neither the retrieval nor a tool returned in the run
 - **THEN** that citation is dropped, never becomes a card, and the other cards are sent
 
 #### Scenario: More than 5
