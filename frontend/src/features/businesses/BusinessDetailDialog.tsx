@@ -2,6 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Business } from '../../api/businesses.ts';
 import type { Clock } from '../../clock.ts';
 import { strings } from '../../strings.ts';
+import { OpenStatusBadge } from '../store/OpenStatusBadge.tsx';
+import { openStatus, type OpenStatus } from '../store/openStatus.ts';
 import { AdminKeyDialog } from './AdminKeyDialog.tsx';
 import { getAdminKey, setAdminKey } from './adminKey.ts';
 import { CategoryCover } from './CategoryCover.tsx';
@@ -21,7 +23,7 @@ interface BusinessDetailDialogProps {
   onClose: () => void;
   /** Admin mode adds the opening hours editing controls (business-editing spec, "Admin mode"). */
   adminMode: boolean;
-  /** Directory's clock: gives today's date for "Recibir pedidos hoy" (add-store-open-status design D-9). */
+  /** Directory's clock: the status line and today's date for "Recibir pedidos hoy" (add-store-open-status D-7, D-9). */
   clock: Clock;
 }
 
@@ -47,6 +49,10 @@ export function BusinessDetailDialog({ business, onClose, adminMode, clock }: Bu
   }, [business]);
 
   const close = () => dialogRef.current?.close();
+
+  // From the directory's one clock, so the line changes within a minute (add-store-open-status design D-7).
+  const status: OpenStatus =
+    business === null ? { kind: 'none' } : openStatus(business.openingHours, business.closedOn, clock);
 
   // Editing state is kept by business id, so it never carries over to another business (design D-14).
   const [editingBusinessId, setEditingBusinessId] = useState<string | null>(null);
@@ -207,6 +213,13 @@ export function BusinessDetailDialog({ business, onClose, adminMode, clock }: Bu
                           <MagicPencilIcon className="size-4 text-ai-to" />
                           {strings.editOpeningHours}
                         </button>
+                      </dd>
+                    )}
+                    {/* The status now, above the hours and after "Editar con IA", so the Tab order does not change
+                        (directory spec, "Detail dialog hours and website rows"; add-store-open-status design D-10). */}
+                    {status.kind !== 'none' && (
+                      <dd className="col-span-2 flex items-center gap-2 text-ink">
+                        <OpenStatusBadge status={status} variant="dialog" />
                       </dd>
                     )}
                     {business.openingHours.length > 0 ? (

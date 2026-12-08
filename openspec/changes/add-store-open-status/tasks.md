@@ -64,7 +64,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - `frontend/test/features/businesses/Directory.test.tsx`: at a fixed instant, a business without a catalog shows its status, and it changes when the fake clock passes its closing time.
   - Verify: the tests pass, and every other existing tile and directory test passes unchanged.
 
-- [ ] 4.3 Show the status line in the "Horario" row of `BusinessDetailDialog`, with a `dialog` variant of `OpenStatusBadge` and the status computed from the clock the dialog already gets (directory spec, "Detail dialog hours and website rows" and "Store open status"; design D-7, D-10).
+- [x] 4.3 Show the status line in the "Horario" row of `BusinessDetailDialog`, with a `dialog` variant of `OpenStatusBadge` and the status computed from the clock the dialog already gets (directory spec, "Detail dialog hours and website rows" and "Store open status"; design D-7, D-10).
   - Tests first, in `frontend/test/features/businesses/BusinessDetailDialog.test.tsx`, at a fixed instant: a business with hours shows the line of the table of "Store open status" first in the "Horario" row, above the hours, with its dot hidden from assistive technology; in admin mode the line comes after "Editar con IA"; a business closed today shows "Cerrado hoy · abre …"; a business without hours shows no line, in admin mode and outside it; moving the fake clock past a closing time changes the line within one minute.
   - Verify: the tests pass, and every existing dialog, switch, and hours editor test passes.
 
