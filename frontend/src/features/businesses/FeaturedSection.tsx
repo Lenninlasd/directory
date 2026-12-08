@@ -1,6 +1,8 @@
 import { useId } from 'react';
 import type { Business } from '../../api/businesses.ts';
+import type { Clock } from '../../clock.ts';
 import { strings } from '../../strings.ts';
+import { openStatus } from '../store/openStatus.ts';
 import { BusinessTile } from './BusinessTile.tsx';
 
 interface FeaturedSectionProps {
@@ -9,10 +11,12 @@ interface FeaturedSectionProps {
   /** In admin mode every tile opens the detail dialog. Off unless the directory says so. */
   adminMode?: boolean;
   onOpen: (business: Business, trigger: HTMLElement) => void;
+  /** The directory's one clock, for the status of each catalog tile (add-store-open-status design D-7). */
+  clock: Clock;
 }
 
 // "Visítalos en su tienda" as a horizontal row (spec 003 FR-6). Renders nothing for an empty list.
-export function FeaturedSection({ businesses, adminMode = false, onOpen }: FeaturedSectionProps) {
+export function FeaturedSection({ businesses, adminMode = false, onOpen, clock }: FeaturedSectionProps) {
   const titleId = useId();
 
   if (businesses.length === 0) {
@@ -31,7 +35,12 @@ export function FeaturedSection({ businesses, adminMode = false, onOpen }: Featu
       <ul className="flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-2 [scrollbar-width:none]">
         {businesses.map((business) => (
           <li key={business.id} className="w-64 shrink-0 snap-start sm:w-72">
-            <BusinessTile business={business} adminMode={adminMode} onOpen={(trigger) => onOpen(business, trigger)} />
+            <BusinessTile
+              business={business}
+              adminMode={adminMode}
+              openStatus={openStatus(business.openingHours, business.closedOn, clock)}
+              onOpen={(trigger) => onOpen(business, trigger)}
+            />
           </li>
         ))}
       </ul>

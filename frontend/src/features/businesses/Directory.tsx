@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Business } from '../../api/businesses.ts';
+import { DIRECTORY_TIME_ZONE } from '../../clock.ts';
 import { strings } from '../../strings.ts';
+import { useClock } from '../../useClock.ts';
 import { isAdminMode } from './adminMode.ts';
 import { BusinessDetailDialog } from './BusinessDetailDialog.tsx';
 import { BusinessResults } from './BusinessResults.tsx';
@@ -46,6 +48,9 @@ export function Directory({ isHidden = false }: DirectoryProps) {
   const wasHiddenRef = useRef(isHidden);
   // Read once: admin mode lasts as long as the page (business-editing spec, "Admin mode"; design D-13).
   const [adminMode] = useState(() => isAdminMode(window.location.search));
+  // One clock for every tile, in the directory's time zone: one interval, not one per tile (add-store-open-status
+  // design D-7).
+  const clock = useClock(DIRECTORY_TIME_ZONE);
 
   const businesses = data ?? NO_BUSINESSES;
   const categoryOptions = useMemo(() => listCategoryOptions(businesses), [businesses]);
@@ -139,11 +144,14 @@ export function Directory({ isHidden = false }: DirectoryProps) {
         ) : (
           <>
             <CategoryFilter options={categoryOptions} selectedKey={categoryKey} onSelect={setSelectedCategoryKey} />
-            {results.length > 0 && <FeaturedSection businesses={featured} adminMode={adminMode} onOpen={handleOpen} />}
+            {results.length > 0 && (
+              <FeaturedSection businesses={featured} adminMode={adminMode} clock={clock} onOpen={handleOpen} />
+            )}
             <BusinessResults
               businesses={results}
               categoryLabel={categoryLabel}
               adminMode={adminMode}
+              clock={clock}
               onOpen={handleOpen}
             />
           </>

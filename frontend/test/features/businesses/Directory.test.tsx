@@ -361,3 +361,45 @@ describe('Directory: tiles of businesses with a catalog', () => {
     }
   });
 });
+
+// directory spec, "Business tile", scenario "Open status", and "Store open status", scenario "Time passes";
+// add-store-open-status design D-7: one clock for the whole directory.
+describe('Directory: open status on catalog tiles', () => {
+  const BAKERY_ID = '0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10';
+  // The bakery has a catalog and opens on Saturday from 08:00 to 14:00; Dulces de Ana has neither.
+  const withHours: Business[] = businesses.map((business) =>
+    business.id === BAKERY_ID
+      ? { ...business, hasCatalog: true, openingHours: [{ dayOfWeek: 6, opens: '08:00', closes: '14:00' }] }
+      : business,
+  );
+
+  async function bakeryTileInResults(): Promise<HTMLElement> {
+    const section = await screen.findByRole('region', { name: 'Todos los negocios' });
+    const tile = within(section).getByRole('link', { name: 'Ver catálogo de Panadería La Esquina' }).closest('article');
+    expect(tile).not.toBeNull();
+    return tile as HTMLElement;
+  }
+
+  it('shows the status of a catalog business with hours, and changes it when the store closes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    // Saturday 13:59:30 in Colombia.
+    vi.setSystemTime(new Date('2026-12-05T18:59:30Z'));
+    fetchBusinessesMock.mockResolvedValue(withHours);
+    renderWithRouter(
+      <QueryClientProvider client={createQueryClient()}>
+        <Directory />
+      </QueryClientProvider>,
+    );
+
+    const tile = await bakeryTileInResults();
+    expect(tile).toHaveTextContent('Abierto');
+    expect(within(resultsSection()).queryAllByText(/^(Abierto|Cerrado)$/)).toHaveLength(1);
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(tile).toHaveTextContent('Cerrado');
+    expect(tile).not.toHaveTextContent('Abierto');
+  });
+});

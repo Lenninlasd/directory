@@ -52,7 +52,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 4. The directory
 
-- [ ] 4.1 Show the status on catalog tiles, inside the "Catálogo" pill, with one clock in `Directory` (directory spec, "Business tile" and "Store open status"; design D-7, D-10).
+- [x] 4.1 Show the status on catalog tiles, inside the "Catálogo" pill, with one clock in `Directory` (directory spec, "Business tile" and "Store open status"; design D-7, D-10).
   - Tests first:
     - `frontend/test/features/businesses/BusinessTile.test.tsx`: a catalog tile shows "Abierto" or "Cerrado" with the status given, and nothing when the status is `none`; a tile without a catalog never shows a status; a closed tile still links to its store page; admin mode shows it too;
     - `frontend/test/features/businesses/Directory.test.tsx`: at a fixed instant, a catalog business with hours shows its status, and it changes when the fake clock passes its closing time.

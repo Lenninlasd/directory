@@ -1,6 +1,8 @@
 import { useId } from 'react';
 import type { Business } from '../../api/businesses.ts';
+import type { Clock } from '../../clock.ts';
 import { strings } from '../../strings.ts';
+import { openStatus } from '../store/openStatus.ts';
 import { BusinessTile } from './BusinessTile.tsx';
 import { NoResults } from './NoResults.tsx';
 
@@ -12,10 +14,12 @@ interface BusinessResultsProps {
   /** In admin mode every tile opens the detail dialog. Off unless the directory says so. */
   adminMode?: boolean;
   onOpen: (business: Business, trigger: HTMLElement) => void;
+  /** The directory's one clock, for the status of each catalog tile (add-store-open-status design D-7). */
+  clock: Clock;
 }
 
 // The full list (spec 003 FR-7): title, a count that screen readers announce, and the tile grid.
-export function BusinessResults({ businesses, categoryLabel, adminMode = false, onOpen }: BusinessResultsProps) {
+export function BusinessResults({ businesses, categoryLabel, adminMode = false, onOpen, clock }: BusinessResultsProps) {
   const titleId = useId();
 
   if (businesses.length === 0) {
@@ -36,7 +40,12 @@ export function BusinessResults({ businesses, categoryLabel, adminMode = false, 
       <ul className="grid grid-cols-1 gap-x-4 gap-y-6 px-4 sm:grid-cols-2 lg:grid-cols-3">
         {businesses.map((business) => (
           <li key={business.id} className="min-w-0">
-            <BusinessTile business={business} adminMode={adminMode} onOpen={(trigger) => onOpen(business, trigger)} />
+            <BusinessTile
+              business={business}
+              adminMode={adminMode}
+              openStatus={openStatus(business.openingHours, business.closedOn, clock)}
+              onOpen={(trigger) => onOpen(business, trigger)}
+            />
           </li>
         ))}
       </ul>
