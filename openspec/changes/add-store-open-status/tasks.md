@@ -42,7 +42,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 3. The store page
 
-- [ ] 3.1 Show the status in the summary with `OpenStatusBadge`, add the `--color-open` token, and pass the clock and status from `StorePage` (directory spec, "Store open status" and "Store page business summary"; design D-7, D-10).
+- [x] 3.1 Show the status in the summary with `OpenStatusBadge`, add the `--color-open` token, and pass the clock and status from `StorePage` (directory spec, "Store open status" and "Store page business summary"; design D-7, D-10).
   - Tests first, in `frontend/test/features/store/StorePage.test.tsx`: at a fixed instant the summary shows the status line of the table and "Hoy · …" of Colombia's day; a business without hours shows no status; a business closed today shows "Cerrado hoy · abre …" and "Hoy · Cerrado", also above the category list; moving the fake clock past a closing time changes the status within one minute; the dot is hidden from assistive technology.
   - Verify: the tests pass, and every existing store page test passes with a fixed clock where it reads the hours of today.
 

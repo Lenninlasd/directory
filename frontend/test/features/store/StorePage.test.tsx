@@ -413,6 +413,77 @@ describe('StorePage business summary', () => {
     expect(summary()).toHaveTextContent('Hoy · Cerrado');
   });
 
+  // directory spec, "Store open status", scenario "Status text". The fixture opens Monday 07:00–19:00 and Saturday
+  // 08:00–14:00, and SATURDAY is Saturday 10:00 in Colombia.
+  it('shows the status of the business above the hours of today', async () => {
+    await renderLoadedPage();
+
+    const status = within(summary()).getByText('Abierto · cierra a las 2:00 p. m.');
+    const hours = within(summary()).getByText('Hoy · 8:00 a. m. – 2:00 p. m.');
+    expect(status.compareDocumentPosition(hours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("reads the status and the hours of today in Colombia's day, not in UTC's", async () => {
+    // Saturday 21:00 in Colombia, already Sunday in UTC.
+    vi.setSystemTime(new Date('2026-12-06T02:00:00Z'));
+    await renderLoadedPage();
+
+    expect(summary()).toHaveTextContent('Cerrado · abre el lunes a las 7:00 a. m.');
+    expect(summary()).toHaveTextContent('Hoy · 8:00 a. m. – 2:00 p. m.');
+  });
+
+  // Scenario "No hours".
+  it('shows no status for a business without hours', async () => {
+    await renderLoadedPage(storeBusiness({ openingHours: [] }));
+
+    expect(summary()).not.toHaveTextContent('Abierto');
+    expect(summary()).not.toHaveTextContent('Cerrado');
+  });
+
+  // Scenario "Closed for the day by the admin" of "Store page business summary".
+  it('shows "Cerrado hoy" and "Hoy · Cerrado" for a business closed today, also above the category list', async () => {
+    await renderLoadedPage(storeBusiness({ closedOn: '2026-12-05' }));
+
+    expect(summary()).toHaveTextContent('Cerrado hoy · abre el lunes a las 7:00 a. m.');
+    expect(summary()).toHaveTextContent('Hoy · Cerrado');
+    const [categoryList] = screen.getAllByRole('navigation', { name: 'Categorías del catálogo' });
+    expect(categoryList).toHaveTextContent('Hoy · Cerrado');
+  });
+
+  it('ignores a closing of another day', async () => {
+    await renderLoadedPage(storeBusiness({ closedOn: '2026-12-04' }));
+
+    expect(summary()).toHaveTextContent('Abierto · cierra a las 2:00 p. m.');
+    expect(summary()).toHaveTextContent('Hoy · 8:00 a. m. – 2:00 p. m.');
+  });
+
+  // Scenario "Look": the dot is hidden from assistive technology, and the text alone says the status.
+  it('hides the dot from assistive technology', async () => {
+    await renderLoadedPage();
+
+    const line = within(summary()).getByText('Abierto · cierra a las 2:00 p. m.').closest('li');
+    const dot = line?.querySelector('[aria-hidden="true"]');
+    expect(dot).not.toBeNull();
+    expect(dot).toHaveTextContent('');
+    expect(line).toHaveTextContent(/^Abierto · cierra a las 2:00 p\. m\.$/);
+  });
+
+  // Scenario "Time passes".
+  it('changes the status within one minute when the store closes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    // Saturday 13:59:30 in Colombia.
+    vi.setSystemTime(new Date('2026-12-05T18:59:30Z'));
+    await renderLoadedPage();
+    expect(summary()).toHaveTextContent('Abierto · cierra a las 2:00 p. m.');
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(summary()).toHaveTextContent('Cerrado · abre el lunes a las 7:00 a. m.');
+    expect(summary()).toHaveTextContent('Hoy · 8:00 a. m. – 2:00 p. m.');
+  });
+
   it('leaves out a missing description and missing hours', async () => {
     await renderLoadedPage(storeBusiness({ description: null, openingHours: [] }));
 
