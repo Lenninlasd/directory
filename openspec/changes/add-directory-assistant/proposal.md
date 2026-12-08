@@ -220,6 +220,7 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 - **The retrieved cards with a notice when the assistant cannot answer,** as the agent recommended, over the error message alone, so the search by meaning still works when Claude fails or the spending limit is reached.
 - **Every cited business gets its card,** as the agent recommended, over leaving out businesses already in "Coincidencias", since the card shows the cited product and price.
 - **The invitation text "Buscar con el asistente ↵",** shown until a run starts.
+- **"Asistente" after "Coincidencias",** as the agent proposed, over the answer above them, which the previous version proposed. A run now starts at every pause, so an answer above would push the local results down each time. A question with no local match shows a short empty state in "Coincidencias", so its answer is still near the top.
 - **Keep the stack and rules already decided:**
   - Voyage AI and `voyage-4`, pgvector in Aurora, and the hybrid search.
   - Claude Sonnet 5.5, the three tools, the manual loop, and `zod`.
@@ -228,7 +229,6 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 
 ### Proposed by the agent, to review with the change
 
-- "Asistente" after "Coincidencias" ("What the visitor sees"). The previous version proposed the answer above, which now would push the local results down at every pause.
 - Typing again removes the answer at once. Clearing the field removes everything.
 - The empty state of "Coincidencias" stays short while "Asistente" shows something, since the visitor still has something to look at.
 - The highlight in "Coincidencias" ignores accents and case, as the filter does: "cafe" highlights "Café". It is a pure function that maps the normalized text back to the original letters.
