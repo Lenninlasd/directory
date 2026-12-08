@@ -1,9 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Business } from '../../api/businesses.ts';
+import type { Clock } from '../../clock.ts';
 import { strings } from '../../strings.ts';
 import { AdminKeyDialog } from './AdminKeyDialog.tsx';
 import { getAdminKey, setAdminKey } from './adminKey.ts';
 import { CategoryCover } from './CategoryCover.tsx';
+import { ClosedTodaySwitch } from './ClosedTodaySwitch.tsx';
 import { CloseIcon, ExternalLinkIcon, MagicPencilIcon } from './icons.tsx';
 import { instagramLinkText } from './instagram.ts';
 import { formatOpeningHours } from './openingHours.ts';
@@ -19,11 +21,13 @@ interface BusinessDetailDialogProps {
   onClose: () => void;
   /** Admin mode adds the opening hours editing controls (business-editing spec, "Admin mode"). */
   adminMode: boolean;
+  /** Directory's clock: gives today's date for "Recibir pedidos hoy" (add-store-open-status design D-9). */
+  clock: Clock;
 }
 
 // Native modal dialog (spec 003 FR-8, plan D-4): the browser provides the focus trap, the inert
 // page, and Escape. Bottom sheet on phones, centered from `sm` (AC-8.4). No animation (NFR-9).
-export function BusinessDetailDialog({ business, onClose, adminMode }: BusinessDetailDialogProps) {
+export function BusinessDetailDialog({ business, onClose, adminMode, clock }: BusinessDetailDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -232,6 +236,13 @@ export function BusinessDetailDialog({ business, onClose, adminMode }: BusinessD
                         <p role="status" className="mt-2 text-ink empty:hidden">
                           {savedBusinessId === business.id ? strings.saved : ''}
                         </p>
+                      </dd>
+                    )}
+                    {/* Under the hours, for a business that takes orders (business-editing spec, "Closed today control").
+                        Keyed by business, so its state never carries over to another business. */}
+                    {adminMode && business.hasCatalog && (
+                      <dd className="col-span-2 mt-2 border-t border-border pt-2">
+                        <ClosedTodaySwitch key={business.id} business={business} today={clock.date} />
                       </dd>
                     )}
                   </div>

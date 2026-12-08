@@ -157,7 +157,7 @@ export function Directory({ isHidden = false }: DirectoryProps) {
           </>
         )}
       </main>
-      <BusinessDetailDialog business={openBusiness} onClose={handleDialogClose} adminMode={adminMode} />
+      <BusinessDetailDialog business={openBusiness} onClose={handleDialogClose} adminMode={adminMode} clock={clock} />
     </div>
   );
 }

@@ -154,6 +154,15 @@ export const strings = {
   /** Above the disabled send button while the store is closed (directory spec, "Store page while closed"). */
   storeClosedNotice: 'La tienda está cerrada. Podrás enviar tu pedido cuando abra.',
 
+  // Business-editing spec, "Closed today control" (add-store-open-status). Admin mode only; "Guardando…" is `saving`.
+  receiveOrdersToday: 'Recibir pedidos hoy',
+  /** The hint while the switch is on. */
+  receiveOrdersByHours: 'Según el horario',
+  /** The hint while the switch is off. */
+  closedForTheDay: 'Cerrada por hoy',
+  closedTodaySaved: 'Estado actualizado',
+  closedTodayError: 'No pudimos cambiar el estado. Inténtalo de nuevo.',
+
   // Directory spec, "Store page order message": the lines of the WhatsApp message of an order.
   orderMessageGreeting: (businessName: string): string => `Hola, quiero hacer este pedido en *${businessName}*:`,
   orderMessageLine: (units: number, product: string, amount: string): string => `- ${units} × ${product}: ${amount}`,

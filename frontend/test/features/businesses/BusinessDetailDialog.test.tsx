@@ -593,6 +593,43 @@ describe('BusinessDetailDialog: admin mode', () => {
     expect(within(dialog).getByRole('button', { name: 'Editar con IA' })).toBeInTheDocument();
   });
 
+  // Business-editing spec, "Closed today control", scenarios "Where it is shown" and "No switch".
+  it('shows "Recibir pedidos hoy" under the "Horario" row for a business with a catalog, with its hint below', async () => {
+    window.history.replaceState(null, '', '/?admin');
+    const store: Business = { ...bakery, id: 'store', name: 'Panadería con catálogo', hasCatalog: true };
+    await renderDirectory(createQueryClient(), [store]);
+
+    openTile(store);
+
+    const dialog = screen.getByRole('dialog', { name: store.name });
+    const toggle = within(dialog).getByRole('switch', { name: 'Recibir pedidos hoy' });
+    const lastLine = within(dialog).getByText('Lunes a viernes · 8:00 a. m. – 6:00 p. m.');
+    const hint = within(dialog).getByText('Según el horario');
+    expect(lastLine.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(toggle.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(dialog).getByText('Horario').closest('div')).toContainElement(toggle);
+  });
+
+  it('shows no switch in admin mode for a business without a catalog', async () => {
+    window.history.replaceState(null, '', '/?admin');
+    await renderDirectory(createQueryClient(), [bakery]);
+
+    openTile(bakery);
+
+    const dialog = screen.getByRole('dialog', { name: bakery.name });
+    expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Recibir pedidos hoy')).not.toBeInTheDocument();
+  });
+
+  it('shows no switch outside admin mode', async () => {
+    await renderDirectory(createQueryClient(), [bakery]);
+
+    openTile(bakery);
+
+    const dialog = screen.getByRole('dialog', { name: bakery.name });
+    expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument();
+  });
+
   it('keeps the list and search working as usual', async () => {
     window.history.replaceState(null, '', '/?admin');
     await renderDirectory(createQueryClient(), [bakery, tutoring]);

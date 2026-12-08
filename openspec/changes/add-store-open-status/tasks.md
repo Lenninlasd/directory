@@ -60,7 +60,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 5. The admin control
 
-- [ ] 5.1 Add `saveClosedToday` in `frontend/src/api/closedToday.ts`, `useSaveClosedToday` in `features/businesses/useClosedTodayMutation.ts`, `ClosedTodaySwitch.tsx`, and show it in `BusinessDetailDialog` in admin mode for a business with a catalog, with the clock from `Directory` and its texts in `strings.ts` (business-editing spec, "Closed today control"; design D-9).
+- [x] 5.1 Add `saveClosedToday` in `frontend/src/api/closedToday.ts`, `useSaveClosedToday` in `features/businesses/useClosedTodayMutation.ts`, `ClosedTodaySwitch.tsx`, and show it in `BusinessDetailDialog` in admin mode for a business with a catalog, with the clock from `Directory` and its texts in `strings.ts` (business-editing spec, "Closed today control"; design D-9).
   - Tests first:
     - `frontend/test/api/closedToday.test.ts`: the `PUT` URL, the `Authorization` header, the body for `true` and `false`, and an error with the status for a non-`200` answer;
     - `frontend/test/features/businesses/useClosedTodayMutation.test.tsx`: a success reloads the list and the mutation stays pending until it is loaded;
