@@ -124,3 +124,33 @@ export async function updateActiveBusinessOpeningHours(
   const records = await execute(UPDATE_ACTIVE_BUSINESS_OPENING_HOURS_SQL, { id, openingHours: openingHoursJson });
   return records.length > 0;
 }
+
+// add-store-open-status design D-4: `is_active` in the UPDATE, so an inactive or unknown business is never written.
+// Data API parameters are text here, so clearing the date is its own statement with `NULL` in the SQL.
+const CLOSE_ACTIVE_BUSINESS_FOR_DAY_SQL = `
+UPDATE businesses SET closed_on = CAST(:closedOn AS date)
+WHERE id = CAST(:id AS uuid) AND is_active = true
+RETURNING closed_on::text AS closed_on
+`;
+
+const REOPEN_ACTIVE_BUSINESS_SQL = `
+UPDATE businesses SET closed_on = NULL
+WHERE id = CAST(:id AS uuid) AND is_active = true
+RETURNING closed_on::text AS closed_on
+`;
+
+/**
+ * Stores the closing date of one active business, or clears it with `null` (business-editing spec, "Closed today
+ * update"). Returns the stored value, or `null` when no active business has that id, so nothing was written.
+ */
+export async function updateActiveBusinessClosedOn(
+  execute: Execute,
+  id: string,
+  closedOn: string | null,
+): Promise<{ closedOn: string | null } | null> {
+  const [record] =
+    closedOn === null
+      ? await execute(REOPEN_ACTIVE_BUSINESS_SQL, { id })
+      : await execute(CLOSE_ACTIVE_BUSINESS_FOR_DAY_SQL, { id, closedOn });
+  return record === undefined ? null : { closedOn: readNullableString(record, 'closed_on') };
+}

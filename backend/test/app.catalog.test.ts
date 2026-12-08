@@ -136,6 +136,7 @@ function fakes(state: Partial<Store> = {}, catalogOverrides: Partial<CatalogRout
     readAdminKey: vi.fn(async () => ADMIN_KEY),
     interpretBusinessOpeningHours: vi.fn(async () => ({ status: 'not_found' as const })),
     saveBusinessOpeningHours: vi.fn(async () => ({ status: 'not_found' as const })),
+    saveBusinessClosedToday: vi.fn(async () => ({ status: 'not_found' as const })),
     logRequest: vi.fn<EditingDependencies['logRequest']>(),
   };
   const logError = vi.fn<(error: unknown) => void>();

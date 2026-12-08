@@ -15,6 +15,7 @@ function fakeEditing(overrides: Partial<EditingDependencies> = {}): EditingDepen
     readAdminKey: async () => 'test-admin-key',
     interpretBusinessOpeningHours: async () => ({ status: 'not_found' }),
     saveBusinessOpeningHours: async () => ({ status: 'not_found' }),
+    saveBusinessClosedToday: async () => ({ status: 'not_found' }),
     logRequest: () => {},
     ...overrides,
   };

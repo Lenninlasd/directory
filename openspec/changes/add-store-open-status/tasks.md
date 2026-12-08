@@ -19,7 +19,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - `backend/test/handlers/lambda.test.ts`, "GET /businesses handler": each business has exactly the thirteen fields, with `closedOn` `null` in the example.
   - Verify: the tests pass, and the migration is one statement adding one nullable column.
 
-- [ ] 1.2 Add `DIRECTORY_TIME_ZONE` and `dateInTimeZone(now, timeZone)` in `backend/src/domain/timeZone.ts`, `closedTodayService.ts`, `closedTodayHandlers.ts`, the route in `app.ts` and `lambda.ts`, and its `HttpApi` event in `infra/template.yaml` (business-editing spec, "Closed today update"; infrastructure spec, "Backend deployment"; design D-3, D-4, D-11).
+- [x] 1.2 Add `DIRECTORY_TIME_ZONE` and `dateInTimeZone(now, timeZone)` in `backend/src/domain/timeZone.ts`, `closedTodayService.ts`, `closedTodayHandlers.ts`, the route in `app.ts` and `lambda.ts`, and its `HttpApi` event in `infra/template.yaml` (business-editing spec, "Closed today update"; infrastructure spec, "Backend deployment"; design D-3, D-4, D-11).
   - Tests first:
     - `backend/test/domain/timeZone.test.ts`: with `America/Bogota`, `2026-12-07T02:30:00Z` gives `2026-12-06` and `2026-12-07T05:00:00Z` gives `2026-12-07`; with `Asia/Tokyo`, `2026-12-07T15:30:00Z` gives `2026-12-08`, so the parameter is used; the result does not depend on `process.env.TZ`; `DIRECTORY_TIME_ZONE` is `America/Bogota`;
     - `backend/test/services/closedTodayService.test.ts`: `true` writes today's date in `DIRECTORY_TIME_ZONE` and `false` writes `NULL`, with a fixed `now`; an inactive or unknown business gives `not_found` and writes nothing;

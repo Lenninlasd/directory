@@ -3,6 +3,7 @@ import type { Execute } from '../../src/db/dataApi.ts';
 import {
   findActiveBusinessOpeningHours,
   findActiveBusinessRows,
+  updateActiveBusinessClosedOn,
   updateActiveBusinessOpeningHours,
   type QueryRecords,
 } from '../../src/repositories/businessRepository.ts';
@@ -333,5 +334,57 @@ describe('updateActiveBusinessOpeningHours', () => {
     const { execute } = fakeExecute([]);
 
     expect(await updateActiveBusinessOpeningHours(execute, BUSINESS_ID, WEEK_JSON)).toBe(false);
+  });
+});
+
+// add-store-open-status design D-4: one UPDATE that only touches an active business and returns what it stored.
+describe('updateActiveBusinessClosedOn', () => {
+  it('stores the date of one active business with named parameters cast to date and uuid', async () => {
+    const { execute, calls } = fakeExecute([{ closed_on: '2026-12-06' }]);
+
+    await updateActiveBusinessClosedOn(execute, BUSINESS_ID, '2026-12-06');
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.sql).toMatch(/^\s*UPDATE businesses\s+SET closed_on = CAST\(:closedOn AS date\)/i);
+    expect(calls[0]?.sql).toMatch(/WHERE\s+id\s*=\s*CAST\(:id AS uuid\)\s+AND\s+is_active\s*=\s*true/i);
+    expect(calls[0]?.sql).toMatch(/RETURNING closed_on::text AS closed_on/i);
+    expect(calls[0]?.parameters).toEqual({ id: BUSINESS_ID, closedOn: '2026-12-06' });
+  });
+
+  it('clears the date with NULL in the SQL, since parameters are text', async () => {
+    const { execute, calls } = fakeExecute([{ closed_on: null }]);
+
+    await updateActiveBusinessClosedOn(execute, BUSINESS_ID, null);
+
+    expect(calls[0]?.sql).toMatch(/^\s*UPDATE businesses\s+SET closed_on = NULL\s/i);
+    expect(calls[0]?.sql).toMatch(/WHERE\s+id\s*=\s*CAST\(:id AS uuid\)\s+AND\s+is_active\s*=\s*true/i);
+    expect(calls[0]?.parameters).toEqual({ id: BUSINESS_ID });
+  });
+
+  it('never puts the id or the date into the SQL text', async () => {
+    const { execute, calls } = fakeExecute([{ closed_on: '2026-12-06' }]);
+
+    await updateActiveBusinessClosedOn(execute, BUSINESS_ID, '2026-12-06');
+
+    expect(calls[0]?.sql).not.toContain(BUSINESS_ID);
+    expect(calls[0]?.sql).not.toContain('2026-12-06');
+  });
+
+  it('returns the stored date', async () => {
+    const { execute } = fakeExecute([{ closed_on: '2026-12-06' }]);
+
+    expect(await updateActiveBusinessClosedOn(execute, BUSINESS_ID, '2026-12-06')).toEqual({ closedOn: '2026-12-06' });
+  });
+
+  it('returns a cleared date as null', async () => {
+    const { execute } = fakeExecute([{ closed_on: null }]);
+
+    expect(await updateActiveBusinessClosedOn(execute, BUSINESS_ID, null)).toEqual({ closedOn: null });
+  });
+
+  it('returns null when no active business has that id, so nothing was written', async () => {
+    const { execute } = fakeExecute([]);
+
+    expect(await updateActiveBusinessClosedOn(execute, BUSINESS_ID, '2026-12-06')).toBeNull();
   });
 });
