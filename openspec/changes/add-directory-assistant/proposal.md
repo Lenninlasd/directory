@@ -227,7 +227,7 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
   - Streaming, and cards from stored rows.
   - The privacy and security rules, and the REST API for the stream.
 
-### Proposed by the agent, to review with the change
+2026-12-07, the agent's proposals, all accepted by the owner:
 
 - Typing again removes the answer at once. Clearing the field removes everything.
 - The empty state of "Coincidencias" stays short while "Asistente" shows something, since the visitor still has something to look at.
@@ -261,7 +261,6 @@ The owner decided the behavior on 2026-12-07. These numbers are proposed here an
 1. The time budget and the assistant Lambda's timeout.
 2. The input-token budget per run.
 3. The route's throttling (rate and burst) and the reserved concurrency.
-4. The size of the retrieval (6 businesses) and the reuse window in the browser (2 minutes).
 
 The owner also reviews the amount of the monthly spending limit, now that every pause is a run.
 
