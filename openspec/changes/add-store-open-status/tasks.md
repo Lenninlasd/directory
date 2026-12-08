@@ -70,7 +70,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 6. Check in `dev`
 
-- [ ] 6.1 Deploy to `dev` with `infra/deploy.sh dev` and check by hand on an iPhone with Safari and Chrome, on Android with Chrome, and on desktop:
+- [x] 6.1 Deploy to `dev` with `infra/deploy.sh dev` and check by hand on an iPhone with Safari and Chrome, on Android with Chrome, and on desktop:
   - migration `010` is applied and `GET /businesses` returns `closedOn` `null` for every business;
   - a catalog business with hours shows the status of its hours on its tile and store page; a device set to another time zone shows the same;
   - in admin mode, turning "Recibir pedidos hoy" off in the detail dialog closes the store at once: tile and page show "Cerrado"/"Cerrado hoy · abre …", "+" does nothing, an order already built is kept, and "Enviar pedido por WhatsApp" is disabled under the notice; turning it on returns to the hours; the switch works with VoiceOver and TalkBack;

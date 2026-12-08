@@ -53,3 +53,21 @@
 
 1. Implement on top of `main`; no other open change is needed first. Deploy to `dev` with `infra/deploy.sh dev`: the stack update adds the route, migration `010` adds the nullable column (safe with the previous backend), and the frontend follows.
 2. Rollback: deploy the previous commit. The column stays, unused and harmless; no data needs to move.
+
+## Check in dev (task 6.1)
+
+**Deploy, 2026-12-08**, commit `becd1cd`, with `infra/deploy.sh dev`. `sam deploy` found no stack changes ("No changes to deploy"): the route and the backend of tasks 1.1 and 1.2 were already in `dev`. The first run stopped at the migrations on the auto-paused cluster, as `infra/README.md` documents, and the second applied `010_add_business_closed_on.sql` and uploaded the frontend to `https://alameda-dev.pages.dev`.
+
+| Check | Result |
+|---|---|
+| `GET /businesses` | `200`, 60 businesses, each with `closedOn` `null`. 2 have `hasCatalog` `true`, both with hours; 8 businesses have no hours |
+| `PUT /businesses/{id}/closed-today` without a key | `401` |
+
+**By hand, 2026-12-08**, by the project owner, who reported that the check of the task passed. Two questions came up and were settled without changes:
+
+| Question | Result |
+|---|---|
+| A business without a catalog shows no status ("Café del Río", inside its hours) | As specified: it has `hasCatalog` `false` (directory spec, "Store open status", scenario "Only catalog tiles"; proposal, "Out of scope") |
+| The WhatsApp contact while closed | With "Panadería Doña Rosa" closed for the day, "Escribir por WhatsApp" stays enabled, as scenario "Contact" of "Store page while closed" specifies. The owner reviewed it and kept it: a closed store takes no orders, but can still be contacted. Disabling the contact on the tile and in both dialogs was drafted and not adopted; it can come back as its own change |
+
+The expiry of a closing on the next day in Colombia can be seen by hand only from 2026-12-09; it is covered by the `openStatus` tests with a fixed clock (scenario "Closed today expires by itself").
