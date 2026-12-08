@@ -56,7 +56,7 @@
 1. Implement on top of `main`; no other open change is needed first. Deploy to `dev` with `infra/deploy.sh dev`: the stack update adds the route, migration `010` adds the nullable column (safe with the previous backend), and the frontend follows.
 2. Rollback: deploy the previous commit. The column stays, unused and harmless; no data needs to move.
 
-## Check in dev (task 6.1)
+## Check in dev (tasks 6.1 and 6.2)
 
 **Deploy, 2026-12-08**, commit `becd1cd`, with `infra/deploy.sh dev`. `sam deploy` found no stack changes ("No changes to deploy"): the route and the backend of tasks 1.1 and 1.2 were already in `dev`. The first run stopped at the migrations on the auto-paused cluster, as `infra/README.md` documents, and the second applied `010_add_business_closed_on.sql` and uploaded the frontend to `https://alameda-dev.pages.dev`.
 
@@ -73,3 +73,13 @@
 | The WhatsApp contact while closed | With "Panadería Doña Rosa" closed for the day, "Escribir por WhatsApp" stays enabled, as scenario "Contact" of "Store page while closed" specifies. The owner reviewed it and kept it: a closed store takes no orders, but can still be contacted. Disabling the contact on the tile and in both dialogs was drafted and not adopted; it can come back as its own change |
 
 The expiry of a closing on the next day in Colombia can be seen by hand only from 2026-12-09; it is covered by the `openStatus` tests with a fixed clock (scenario "Closed today expires by itself").
+
+### Task 6.2: the status of businesses without a catalog
+
+**Deploy, 2026-12-08**, commit `58642cc`, with `infra/deploy.sh dev`: no stack changes, "No pending migrations", and the frontend uploaded to `https://alameda-dev.pages.dev` on the first run.
+
+| Check | Result |
+|---|---|
+| Expected statuses, from `GET /businesses` on Tuesday at 16:21 in Colombia | 50 businesses without a catalog have hours: 45 open and 5 closed, by the rule of "Store open status" (opening time included, closing time excluded), as a list to check the tiles against |
+
+**By hand, 2026-12-08**, by the project owner, who reported that every check of the task passed: the status pill on tiles without a catalog, also at 320 px next to the store type badge; the status line in the "Horario" row of the detail dialog, below "Editar con IA" in admin mode; the change within one minute across a closing time; and VoiceOver and TalkBack reading the status text without the dot.

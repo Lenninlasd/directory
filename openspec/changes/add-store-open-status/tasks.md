@@ -89,7 +89,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - a business without hours orders as before.
   - Verify: the results are written under "Check in dev" in `design.md`, with any problem fixed in the task it belongs to before this one is ticked.
 
-- [ ] 6.2 Deploy to `dev` again with `infra/deploy.sh dev` and check by hand, on a phone and on desktop:
+- [x] 6.2 Deploy to `dev` again with `infra/deploy.sh dev` and check by hand, on a phone and on desktop:
   - a tile without a catalog shows its status in its own pill, and the pill and the store type badge fit on a tile at 320 px;
   - the detail dialog of a business without a catalog shows the status line above its hours, and in admin mode below "Editar con IA";
   - a dialog left open across a closing time changes within one minute;
