@@ -8,7 +8,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 
 - **Two sections under the search field.**
   - **"Coincidencias"**: the local filter, as today, updated on every key in the browser with no request, now highlighting the matched text.
-  - **"Asistente"**: the assistant's answer, 2 to 4 sentences with up to 5 cards of the businesses it cites, its text appearing as it is written. It starts when the visitor stops typing for 450 ms with 3 characters or more, or at once when they press Enter or the search key of a phone keyboard. Until a run starts, the section shows "Buscar con el asistente ↵". The assistant does not receive the selected category, so it can find a pizza while "Barbería" is still selected.
+  - **"Asistente"**: the assistant's answer, 2 to 4 sentences with up to 5 cards of the businesses it cites, its text appearing as it is written. It starts when the visitor stops typing for 750 ms with 3 characters or more, or at once when they press Enter or the search key of a phone keyboard. Until a run starts, the section shows "Buscar con el asistente ↵". The assistant does not receive the selected category, so it can find a pizza while "Barbería" is still selected.
 - **One smart search, one route.** The pause and Enter call the same frontend function and the same public route, which retrieves first and then runs the agent ("How a search works"). No list of results by meaning exists without the assistant: "Relacionados por significado" and its route, from the previous version of this proposal, are removed.
 - **Retrieval before the agent (RAG).** Before the first call to Claude, the route embeds the question and runs the hybrid search once, for the businesses and published products related to it above a minimum similarity tuned with the eval. Claude receives them with the question, answers from them when they are enough, and calls its tools when they are not.
 - **One question at a time.** Each run answers one independent question. There are no follow-up questions in this change.
@@ -30,7 +30,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - **Grounded answers.** The answer may cite only businesses that the retrieval or a tool returned in the same run. The text streams, the backend checks the citations at the end, and the cards show only once they are checked. A citation the backend drops never becomes a card.
 - **Limits.** Questions of 3 to 300 characters, at most 4 tool rounds and 6 tool calls per run, an input-token budget per run, and a time budget under the timeouts of API Gateway and the Lambda. A question that is not about the directory gets an answer saying the assistant only searches the directory.
 - **Cost control.** Every pause with 3 characters or more is a paid run, so runs are limited before they start, while they run, and all together ("Cost control").
-- **Privacy.** What the visitor types is sent to Voyage AI and to Anthropic after every pause of 450 ms with 3 characters or more, and on Enter. That includes half-typed text and names that "Coincidencias" already found. For now Voyage AI may keep it to train its models, and the `directory` spec says so where it promises to collect no personal data. The server stores nothing: no question, embedding, retrieved result, or answer is cached on the server. The assistant's logs hold only counts: trigger, tools used, rounds, errors, fallbacks, and tokens. They never hold the text of a question, an answer, or a tool's input or result, and they follow the 30-day retention of the Lambda logs. The answer lives only in the page's memory: it survives a visit to a store page, since the directory stays mounted while a store page shows (`router.tsx`), and it is lost on reload. The directory still collects no personal data, and "Analytics and usage tracking" stays excluded.
+- **Privacy.** What the visitor types is sent to Voyage AI and to Anthropic after every pause of 750 ms with 3 characters or more, and on Enter. That includes half-typed text and names that "Coincidencias" already found. For now Voyage AI may keep it to train its models, and the `directory` spec says so where it promises to collect no personal data. The server stores nothing: no question, embedding, retrieved result, or answer is cached on the server. The assistant's logs hold only counts: trigger, tools used, rounds, errors, fallbacks, and tokens. They never hold the text of a question, an answer, or a tool's input or result, and they follow the 30-day retention of the Lambda logs. The answer lives only in the page's memory: it survives a visit to a store page, since the directory stays mounted while a store page shows (`router.tsx`), and it is lost on reload. The directory still collects no personal data, and "Analytics and usage tracking" stays excluded.
 - **Rate limiting** on the new route, the first public route that costs money per request: throttling for all visitors together, strict, and a reserved concurrency on the assistant's Lambda that caps the runs in progress at once. One abuser can use up the quota for everyone, while "Coincidencias" keeps working. Per-visitor limits are their own change, only if abuse appears.
 - **A spending ceiling on Anthropic.** The owner sets a monthly spending limit on the Anthropic account, and Voyage AI's own limits if it offers them, and `infra/README.md` records them under "One-time manual setup". When the Anthropic limit is reached, the assistant shows the retrieved cards with its notice until the next month. "Cost budgets and billing alarms" stays an exclusion of `infrastructure`.
 - **An eval set** of about 22 assistant questions (by product, hours, price, chained, missing data, and off-topic), plus cases for the retrieval and its minimum similarity, run against a small invented set of businesses and catalogs and a fixed clock, by a script, never by the tests, like the opening hours eval. Some cases are answerable from the retrieved context alone, and others need a tool: "abiertas ahora" needs `search_businesses` with the open-now filter, "la más barata" needs `search_products` ordered by price, and "horario" needs `get_business`. Each case records whether a tool was called and which ones in order, the number of tool rounds, the tokens, the cache reads, and the cost. A new tool, or a new field of a tool, is its own change, measured with the eval before and after.
@@ -42,7 +42,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 
 1. The visitor types. "Coincidencias" updates on every key, with the matched text highlighted.
 2. While the text has 3 characters or more and no run has started for it, "Asistente" shows "Buscar con el asistente ↵".
-3. After 450 ms without typing, or at once on Enter, a run starts and "Asistente" shows a skeleton. While a tool runs, the skeleton shows a short status line, such as "Buscando en el directorio…" or "Revisando horarios…".
+3. After 750 ms without typing, or at once on Enter, a run starts and "Asistente" shows a skeleton. While a tool runs, the skeleton shows a short status line, such as "Buscando en el directorio…" or "Revisando horarios…".
 4. The answer's text replaces the skeleton and appears as it is written.
 5. When the run ends, the cards of the cited businesses appear under the text, once the backend has checked them.
 6. Typing again removes the answer at once and starts over from step 1. Clearing the field removes everything.
@@ -54,7 +54,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 In the browser:
 
 1. Every key updates the field and "Coincidencias".
-2. A 450 ms timer restarts on every key. When it fires, or on Enter, which also clears it, the frontend calls one function, `askAssistant(text)`.
+2. A 750 ms timer restarts on every key. When it fires, or on Enter, which also clears it, the frontend calls one function, `askAssistant(text)`.
 3. `askAssistant` turns the text into a key ("Triggers, deduplication, and cancellation"). A key under 3 characters, or equal to the current one, starts nothing. Otherwise it becomes the current question.
 4. A TanStack Query query, keyed by that key, posts the question to the assistant route with the query's `AbortSignal`, and reads the stream into the query's data.
 
@@ -74,7 +74,7 @@ In the assistant route:
 | "Asistente" shows | When |
 |---|---|
 | Nothing | The text has fewer than 3 characters. |
-| "Buscar con el asistente ↵" | No run has started for the text yet, during the 450 ms pause. |
+| "Buscar con el asistente ↵" | No run has started for the text yet, during the 750 ms pause. |
 | A skeleton, with a status line while a tool runs | A run started and no text has arrived. |
 | The answer's text, growing | The text streams. No card shows yet. |
 | The text and its cards | The run ended and the citations were checked. |
@@ -97,7 +97,7 @@ Screen readers hear the answer once, when it is complete. A skeleton, a growing 
 
 | Part | Does | Never |
 |---|---|---|
-| Frontend | The local filter and its highlight, the 450 ms timer and Enter, the single entry function and its key, one query per key, and drawing the stream, the cards, the fallback, and the error | Calls Voyage AI or Anthropic, or builds a card from the model's text |
+| Frontend | The local filter and its highlight, the 750 ms timer and Enter, the single entry function and its key, one query per key, and drawing the stream, the cards, the fallback, and the error | Calls Voyage AI or Anthropic, or builds a card from the model's text |
 | Assistant handler | Parses the body, calls the service, writes the events to the stream, and notices a closed stream | Holds business logic |
 | Retrieval | Embeds the question and runs the hybrid search once | Calls Claude, or puts hours or an open status in the context |
 | Agent service | Runs the loop, the limits, and the tools, checks the citations, and builds the cards, the fallback, and the log line | Runs SQL written by the model, or trusts the model's text for a fact |
@@ -106,7 +106,7 @@ Screen readers hear the answer once, when it is complete. A skeleton, a growing 
 
 ## Triggers, deduplication, and cancellation
 
-- **One entry function.** The pause and Enter both call `askAssistant(text)`. Enter also clears the pending timer, so one Enter never starts a second run 450 ms later.
+- **One entry function.** The pause and Enter both call `askAssistant(text)`. Enter also clears the pending timer, so one Enter never starts a second run 750 ms later.
 - **Equivalent questions.** The key is the text trimmed, with inner spaces collapsed, in lowercase, without accents, and without leading or trailing punctuation (¿ ? ¡ ! . ,). "¿Pizza hawaiana?" and "pizza hawaiana" are one question.
 - **Reuse.** Equal keys share one query. Enter while a run for the key is in progress, or after it answered, starts nothing new and shows that run. Enter after a failed run tries it again once.
 - **Cancellation in the browser.** A new key leaves the previous query with no observer, and TanStack Query aborts its signal, which closes the request. Anything that arrives late for an old key is written to that key, never to the one on screen, so an older answer never replaces a newer one.
@@ -135,14 +135,14 @@ Every pause with 3 characters or more is a paid run (owner decision of 2026-12-0
   - A search costs one run per pause, and how many pauses a search takes is unknown until the logs count runs by trigger.
 
   The previous version estimated US$0.024 per question asked with Enter.
-- **Measured from the logs:** runs by trigger, tool rounds, tokens, cache reads, and fallbacks. If runs per search turn out too costly, each alternative discarded on 2026-12-07 is a small change of its own: starting after a pause only when "Coincidencias" is empty, or a longer pause.
+- **Measured from the logs:** runs by trigger, tool rounds, tokens, cache reads, and fallbacks. If runs per search turn out too costly, starting after a pause only when "Coincidencias" is empty, the alternative discarded on 2026-12-07, is a small change of its own, and so is a longer pause.
 
 ## Changes from the previous version
 
 The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning. This version:
 
 - **Removes "Relacionados por significado"** and its route in the HTTP API, with its throttling, its 6 results, and its rule of not repeating businesses from "Coincidencias".
-- **Starts the assistant after every 450 ms pause,** not only on Enter, which reverses decision R3.
+- **Starts the assistant after every 750 ms pause,** not only on Enter, which reverses decision R3.
 - **Adds the retrieval step** before the first call to Claude, and keeps hours and open status out of the retrieved context.
 - **Adds the retrieved cards** for when Claude cannot answer, including when the spending limit is reached.
 - **Changes the invitation row** to "Buscar con el asistente ↵", shown only until a run starts.
@@ -214,7 +214,7 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 
 2026-12-07, one smart search:
 
-- **One flow for the pause and Enter, superseding R3.** After 450 ms without typing with 3 characters or more, or on Enter, the same route retrieves and runs the agent, and the visitor always gets the assistant's answer. Discarded: keeping the two levels of R3; starting after a pause only when "Coincidencias" is empty, which the agent recommended so that lookups by name cost nothing; and a pause of about 1 second. The owner accepts that every such pause is a paid run, including names that "Coincidencias" already found and half-typed text, and that cancelling in the browser does not stop it.
+- **One flow for the pause and Enter, superseding R3.** After a pause without typing (450 ms, changed to 750 ms on 2026-12-08) with 3 characters or more, or on Enter, the same route retrieves and runs the agent, and the visitor always gets the assistant's answer. Discarded: keeping the two levels of R3; starting after a pause only when "Coincidencias" is empty, which the agent recommended so that lookups by name cost nothing; and a pause of about 1 second. The owner accepts that every such pause is a paid run, including names that "Coincidencias" already found and half-typed text, and that cancelling in the browser does not stop it.
 - **No list by meaning without the assistant.** "Relacionados por significado" and its route are removed.
 - **Retrieval before the agent (RAG),** with Claude deciding whether the retrieved data is enough or which tools to call, and chaining tools within the limits.
 - **The retrieved cards with a notice when the assistant cannot answer,** as the agent recommended, over the error message alone, so the search by meaning still works when Claude fails or the spending limit is reached.
@@ -253,6 +253,10 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 - A refusal (`stop_reason: "refusal"`) shows the retrieved cards with the notice, with no server-side fallback to another model. The server-side fallback retries only the `cyber` and `frontier_llm` categories, and a declined directory question would most likely fall under `general_harms`.
 - The tools' `zod` schemas declare no constraint that strict tools reject (`minLength`, `maxLength`, `minimum`, `maximum`), and the service checks those limits after `zod` parses the input. The alternative is a small function that strips them from the JSON Schema. The SDK has one (`transformJSONSchema`), but it is internal and undocumented, and `betaZodTool` does not apply it.
 - The assistant route has its own handler that writes the stream, outside the Express app. `serverless-http` cannot stream, and API Gateway returns a 500 when the Lambda behind a streaming integration does not answer in the streaming format.
+
+2026-12-08:
+
+- **A pause of 750 ms before the assistant starts,** over 450 ms, so that fewer runs start on half-typed text and the bill is lower. It adds 300 ms before the first word, which already takes about 2 to 3 seconds, and "Buscar con el asistente ↵" stays in view longer between words. Enter still starts a run at once. The logs' runs by trigger show whether it saves enough.
 
 ## Open questions
 
@@ -342,7 +346,7 @@ The owner also reviews the amount of the monthly spending limit, now that every 
 - **Frontend:**
   - `SearchInput` (Enter), and `Directory` ("Coincidencias" and "Asistente").
   - The highlight function, and the key of equivalent questions.
-  - A hook with the 450 ms timer, Enter, and a TanStack Query query that reads the stream, with no retries or refetches.
+  - A hook with the 750 ms timer, Enter, and a TanStack Query query that reads the stream, with no retries or refetches.
   - The answer, its status line, its cards, the retrieved cards and their notice, skeletons, and the invitation row.
   - `NoResults` and `strings.ts`.
 - **Dependencies:**
