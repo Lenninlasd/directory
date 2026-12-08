@@ -2,9 +2,13 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Business } from '../../api/businesses.ts';
 import { strings } from '../../strings.ts';
 import { ClockIcon, PinIcon } from '../businesses/icons.tsx';
+import { OpenStatusBadge } from './OpenStatusBadge.tsx';
+import type { OpenStatus } from './openStatus.ts';
 
 interface BusinessSummaryProps {
   business: Business;
+  /** The status now, from StorePage's clock (directory spec, "Store open status"). */
+  openStatus: OpenStatus;
   /** "Hoy · …", or `null` for a business without hours (design D-16). */
   todayHours: string | null;
   /** Opens the information dialog; the button is passed so focus can go back to it (design D-17). */
@@ -14,10 +18,10 @@ interface BusinessSummaryProps {
 const linkClassName =
   'underline decoration-espresso/30 underline-offset-4 transition-colors hover:decoration-espresso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso';
 
-// directory spec, "Store page business summary": the category and store type, the location, the hours of today, the
-// description in three lines, and the button to the rest. A field without data is left out. StorePage renders it
-// twice, in the left column and under the header on phones, and CSS shows one (design D-14).
-export function BusinessSummary({ business, todayHours, onOpenInfo }: BusinessSummaryProps) {
+// directory spec, "Store page business summary": the category and store type, the location, the status, the hours of
+// today, the description in three lines, and the button to the rest. A field without data is left out. StorePage
+// renders it twice, in the left column and under the header on phones, and CSS shows one (design D-14).
+export function BusinessSummary({ business, openStatus, todayHours, onOpenInfo }: BusinessSummaryProps) {
   const descriptionId = useId();
   const [isExpanded, setIsExpanded] = useState(false);
   // design D-18: measured while limited, so the text decides whether "Más" is needed, as in the detail dialog.
@@ -42,6 +46,12 @@ export function BusinessSummary({ business, todayHours, onOpenInfo }: BusinessSu
           <PinIcon className="mt-px size-4 shrink-0 text-roast" />
           <span className="min-w-0 break-words">{business.locationSummary}</span>
         </li>
+        {/* add-store-open-status design D-10: a line of its own, above the hours. The dot sits in the icon column. */}
+        {openStatus.kind !== 'none' && (
+          <li className="flex items-center gap-3.5 pl-1">
+            <OpenStatusBadge status={openStatus} variant="storePage" />
+          </li>
+        )}
         {todayHours !== null && (
           <li className="flex gap-2.5">
             <ClockIcon className="mt-px size-4 shrink-0 text-roast" />

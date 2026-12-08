@@ -23,6 +23,7 @@ function business(overrides: Partial<Business> & Pick<Business, 'id'>): Business
     description: null,
     instagramUrl: null,
     hasCatalog: false,
+    closedOn: null,
     ...overrides,
   };
 }

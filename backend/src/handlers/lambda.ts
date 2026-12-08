@@ -8,6 +8,7 @@ import type { CallModel } from '../interpretation/openingHoursInterpretation.ts'
 import {
   findActiveBusinessOpeningHours,
   findActiveBusinessRows,
+  updateActiveBusinessClosedOn,
   updateActiveBusinessOpeningHours,
 } from '../repositories/businessRepository.ts';
 import {
@@ -18,6 +19,7 @@ import {
   saveDraftItem,
 } from '../repositories/catalogRepository.ts';
 import { listActiveBusinesses, type FindActiveBusinessRows } from '../services/businessService.ts';
+import { saveBusinessClosedToday } from '../services/closedTodayService.ts';
 import {
   publishCatalogDraft,
   readCatalogDraft,
@@ -122,6 +124,11 @@ export const handler = createHandler({
       saveBusinessOpeningHours(input, {
         updateOpeningHours: (id, openingHoursJson) =>
           updateActiveBusinessOpeningHours(executeThroughDataApi, id, openingHoursJson),
+      }),
+    saveBusinessClosedToday: (input) =>
+      saveBusinessClosedToday(input, {
+        updateClosedOn: (id, closedOn) => updateActiveBusinessClosedOn(executeThroughDataApi, id, closedOn),
+        now: () => new Date(),
       }),
     // One JSON line per editing request, for CloudWatch Logs Insights (design D-12).
     logRequest: (entry) => console.log(JSON.stringify(entry)),

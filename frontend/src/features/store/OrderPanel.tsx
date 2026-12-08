@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import type { CatalogCurrency } from '../../api/catalog.ts';
 import { strings } from '../../strings.ts';
 import { CloseIcon, TrashIcon } from '../businesses/icons.tsx';
@@ -22,6 +22,11 @@ interface OrderPanelProps {
   onClear: () => void;
   /** Shows "Cerrar pedido", in the side panel only. */
   onClose?: () => void;
+  /**
+   * `false` while the store is closed: the "+" of each line adds nothing, and sending is replaced by a disabled
+   * button under a notice. "−", remove, and "Vaciar" still work (directory spec, "Store page while closed").
+   */
+  canOrder: boolean;
 }
 
 /** The total, with "+ lo que falta consultar" under it (directory spec, "Store page order panel", scenario "The total"). */
@@ -36,6 +41,7 @@ export function OrderTotal({ summary, currency }: { summary: OrderSummary; curre
 }
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso';
+const sendClassName = `flex min-h-13 items-center justify-center rounded-full bg-espresso px-6 text-center font-medium text-cream ${focusRing}`;
 
 // directory spec, "Store page order panel"; add-store-page design D-15, D-21, D-24. Rendered in the third column from
 // `xl` and in the side panel below it. A line is two rows, the name with the remove button and then the quantity
@@ -51,7 +57,9 @@ export function OrderPanel({
   onRemoveLine,
   onClear,
   onClose,
+  canOrder,
 }: OrderPanelProps) {
+  const closedNoticeId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const removeButtonsRef = useRef(new Map<string, HTMLButtonElement>());
   // The place of a line that left from this panel's own controls. A change made from the catalog leaves it null,
@@ -168,6 +176,7 @@ export function OrderPanel({
                       units={units}
                       onAdd={() => onAdd(product.id)}
                       onRemove={() => removeUnitAt(index, line)}
+                      canAdd={canOrder}
                     />
                     <p className="text-right leading-tight tabular-nums">
                       <span className="block font-semibold">
@@ -192,16 +201,34 @@ export function OrderPanel({
                 <OrderTotal summary={summary} currency={currency} />
               </span>
             </div>
-            {/* design D-21: a link, so it can also be long-pressed or copied; WhatsApp opens in a new tab or its app,
-                and the page stays open with the same order. A dark button with no glyph ("Order buttons"). */}
-            <a
-              href={buildWhatsappUrl(whatsappNumber, orderMessage(businessName, lines, currency))}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`flex min-h-13 items-center justify-center rounded-full bg-espresso px-6 text-center font-medium text-cream transition-colors hover:bg-espresso/90 ${focusRing}`}
-            >
-              {strings.sendOrder}
-            </a>
+            {canOrder ? (
+              /* design D-21: a link, so it can also be long-pressed or copied; WhatsApp opens in a new tab or its app,
+                 and the page stays open with the same order. A dark button with no glyph ("Order buttons"). */
+              <a
+                href={buildWhatsappUrl(whatsappNumber, orderMessage(businessName, lines, currency))}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${sendClassName} transition-colors hover:bg-espresso/90`}
+              >
+                {strings.sendOrder}
+              </a>
+            ) : (
+              /* add-store-open-status design D-8: a button with the same text, aria-disabled so it keeps the focus and
+                 its place in the tab order, described by the notice above it. */
+              <>
+                <p id={closedNoticeId} className="text-sm text-roast">
+                  {strings.storeClosedNotice}
+                </p>
+                <button
+                  type="button"
+                  aria-disabled="true"
+                  aria-describedby={closedNoticeId}
+                  className={`${sendClassName} w-full cursor-not-allowed opacity-50`}
+                >
+                  {strings.sendOrder}
+                </button>
+              </>
+            )}
           </div>
         </>
       )}

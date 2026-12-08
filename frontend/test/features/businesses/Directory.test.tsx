@@ -25,6 +25,7 @@ const businesses: Business[] = [
     description: null,
     instagramUrl: null,
     hasCatalog: false,
+    closedOn: null,
   },
   {
     id: '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22',
@@ -39,15 +40,16 @@ const businesses: Business[] = [
     description: null,
     instagramUrl: null,
     hasCatalog: false,
+    closedOn: null,
   },
 ];
 
 // Spec 003 data: categories with spelling variants, stores, and delivery-only businesses.
 const neighborhood: Business[] = [
-  { id: 'cafe', name: 'Café del Río', category: 'Cafetería', locationSummary: 'Torre 1', hasPhysicalStore: true, whatsappNumber: '573001111111', websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
-  { id: 'bakery', name: 'La Esquina', category: 'Panadería', locationSummary: 'Torre 2', hasPhysicalStore: true, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
-  { id: 'desserts', name: 'Dulces de Ana', category: 'Postres', locationSummary: 'Torre 3', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
-  { id: 'coffee', name: 'Tinto Express', category: 'cafeteria', locationSummary: 'Torre 4', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false },
+  { id: 'cafe', name: 'Café del Río', category: 'Cafetería', locationSummary: 'Torre 1', hasPhysicalStore: true, whatsappNumber: '573001111111', websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
+  { id: 'bakery', name: 'La Esquina', category: 'Panadería', locationSummary: 'Torre 2', hasPhysicalStore: true, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
+  { id: 'desserts', name: 'Dulces de Ana', category: 'Postres', locationSummary: 'Torre 3', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
+  { id: 'coffee', name: 'Tinto Express', category: 'cafeteria', locationSummary: 'Torre 4', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
 ];
 
 const errorMessage = 'No pudimos cargar los negocios. Inténtalo de nuevo.';
@@ -357,5 +359,82 @@ describe('Directory: tiles of businesses with a catalog', () => {
     } finally {
       window.history.replaceState(null, '', '/');
     }
+  });
+});
+
+// directory spec, "Business tile", scenario "Open status", and "Store open status", scenario "Time passes";
+// add-store-open-status design D-7: one clock for the whole directory.
+describe('Directory: open status on catalog tiles', () => {
+  const BAKERY_ID = '0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10';
+  // The bakery has a catalog and opens on Saturday from 08:00 to 14:00; Dulces de Ana has neither.
+  const withHours: Business[] = businesses.map((business) =>
+    business.id === BAKERY_ID
+      ? { ...business, hasCatalog: true, openingHours: [{ dayOfWeek: 6, opens: '08:00', closes: '14:00' }] }
+      : business,
+  );
+
+  async function bakeryTileInResults(): Promise<HTMLElement> {
+    const section = await screen.findByRole('region', { name: 'Todos los negocios' });
+    const tile = within(section).getByRole('link', { name: 'Ver catálogo de Panadería La Esquina' }).closest('article');
+    expect(tile).not.toBeNull();
+    return tile as HTMLElement;
+  }
+
+  it('shows the status of a catalog business with hours, and changes it when the store closes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    // Saturday 13:59:30 in Colombia.
+    vi.setSystemTime(new Date('2026-12-05T18:59:30Z'));
+    fetchBusinessesMock.mockResolvedValue(withHours);
+    renderWithRouter(
+      <QueryClientProvider client={createQueryClient()}>
+        <Directory />
+      </QueryClientProvider>,
+    );
+
+    const tile = await bakeryTileInResults();
+    expect(tile).toHaveTextContent('Abierto');
+    expect(within(resultsSection()).queryAllByText(/^(Abierto|Cerrado)$/)).toHaveLength(1);
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(tile).toHaveTextContent('Cerrado');
+    expect(tile).not.toHaveTextContent('Abierto');
+  });
+});
+
+// directory spec, "Store open status", scenario "Businesses without a catalog"; add-store-open-status design D-12.
+describe('Directory: open status on tiles without a catalog', () => {
+  // Dulces de Ana has no catalog, and opens on Saturday from 08:00 to 14:00.
+  const withHours: Business[] = businesses.map((business) =>
+    business.name === 'Dulces de Ana'
+      ? { ...business, openingHours: [{ dayOfWeek: 6, opens: '08:00', closes: '14:00' }] }
+      : business,
+  );
+
+  it('shows the status of a business without a catalog, and changes it when it closes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    // Saturday 13:59:30 in Colombia.
+    vi.setSystemTime(new Date('2026-12-05T18:59:30Z'));
+    fetchBusinessesMock.mockResolvedValue(withHours);
+    renderWithRouter(
+      <QueryClientProvider client={createQueryClient()}>
+        <Directory />
+      </QueryClientProvider>,
+    );
+
+    const section = await screen.findByRole('region', { name: 'Todos los negocios' });
+    const tile = within(section).getByRole('button', { name: 'Ver detalles de Dulces de Ana' }).closest('article');
+    expect(tile).not.toBeNull();
+    expect(tile).toHaveTextContent('Abierto');
+    expect(tile).not.toHaveTextContent('Catálogo');
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(tile).toHaveTextContent('Cerrado');
+    expect(tile).not.toHaveTextContent('Abierto');
   });
 });

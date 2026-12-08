@@ -15,8 +15,11 @@ function openingHoursUrl(businessId: string): string {
   return `${import.meta.env.VITE_API_BASE_URL ?? ''}/businesses/${encodeURIComponent(businessId)}/opening-hours`;
 }
 
-/** Sends a JSON body with the admin key, and returns the JSON answer of a `2xx` response. */
-async function sendWithAdminKey(url: string, method: 'POST' | 'PUT', adminKey: string, body: unknown): Promise<unknown> {
+/**
+ * Sends a JSON body with the admin key, and returns the JSON answer of a `2xx` response. Also used by the closed
+ * today route (add-store-open-status design D-9), which answers the same way.
+ */
+export async function sendWithAdminKey(url: string, method: 'POST' | 'PUT', adminKey: string, body: unknown): Promise<unknown> {
   const response = await fetch(url, {
     method,
     headers: { authorization: `Bearer ${adminKey}`, 'content-type': 'application/json' },
