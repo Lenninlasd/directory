@@ -30,6 +30,10 @@ function never<T>(): Promise<T> {
 
 beforeEach(() => {
   document.title = DIRECTORY_TITLE;
+  // A fixed clock for every test, inside the fixture's hours, so ordering works whatever day the tests run
+  // (directory spec, "Store page while closed"). Only Date is faked: the page's waits keep their real timers.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(SATURDAY);
 });
 
 afterEach(() => {
@@ -803,5 +807,136 @@ describe('StorePage order', () => {
     expect(screen.queryByRole('button', { name: 'Ver pedido' })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Tu pedido', hidden: true })).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+// directory spec, "Store page while closed"; add-store-open-status design D-8. The fixture opens Saturday 08:00–14:00.
+describe('StorePage while closed', () => {
+  const SEND = 'Enviar pedido por WhatsApp';
+  const CLOSED_NOTICE = 'La tienda está cerrada. Podrás enviar tu pedido cuando abra.';
+
+  function addButton(sectionName: string, productTitle: string): HTMLElement {
+    return within(catalogSection(sectionName)).getByRole('button', { name: `Agregar ${productTitle}` });
+  }
+
+  function orderColumn(): HTMLElement {
+    return screen.getByRole('region', { name: 'Tu pedido' });
+  }
+
+  function saveOrder(order: Record<string, number>) {
+    sessionStorage.setItem(`alameda.order.v1.${BUSINESS_ID}`, JSON.stringify(order));
+  }
+
+  /** Starts the page at `instant` with the clock's interval faked, so a test can move the time. */
+  async function renderAt(instant: string, business: Business = storeBusiness()) {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(new Date(instant));
+    await renderLoadedPage(business);
+  }
+
+  function passMinute() {
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+  }
+
+  // Scenario "Adding".
+  it('disables every "+" of the catalog, which keeps its name and adds nothing', async () => {
+    await renderLoadedPage(storeBusiness({ closedOn: '2026-12-05' }));
+
+    for (const [section, product] of [
+      ['Bebidas', 'Limonada'],
+      ['Postres', 'Torta del día'],
+      ['Otros', 'Sopa del día'],
+    ] as const) {
+      const add = addButton(section, product);
+      expect(add).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(add);
+    }
+
+    expect(within(orderColumn()).getByText('Aún no has elegido nada.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver pedido' })).not.toBeInTheDocument();
+  });
+
+  // Scenarios "An order already built" and "Sending".
+  it('keeps an order of two lines, whose "−", remove, and "Vaciar" work, and disables sending under the notice', async () => {
+    saveOrder({ limonada: 2, tinto: 1 });
+    await renderLoadedPage(storeBusiness({ closedOn: '2026-12-05' }));
+    const column = orderColumn();
+
+    expect(within(column).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(column).queryByRole('link', { name: SEND })).not.toBeInTheDocument();
+    const send = within(column).getByRole('button', { name: SEND });
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(within(column).getByText(CLOSED_NOTICE)).toBeInTheDocument();
+    fireEvent.click(send);
+
+    const add = within(column).getByRole('button', { name: 'Agregar Limonada' });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(add);
+    expect(within(column).getAllByRole('listitem')[0]).toHaveTextContent('$ 16.000');
+
+    fireEvent.click(within(column).getByRole('button', { name: 'Quitar uno: Limonada' }));
+    expect(within(column).getAllByRole('listitem')[0]).toHaveTextContent('$ 8.000');
+    fireEvent.click(within(column).getByRole('button', { name: 'Eliminar Tinto del pedido' }));
+    expect(within(column).getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(within(column).getByRole('button', { name: 'Vaciar' }));
+    expect(within(column).getByText('Aún no has elegido nada.')).toBeInTheDocument();
+  });
+
+  it('still opens the side panel from the bar at the bottom, with the notice', async () => {
+    saveOrder({ limonada: 1 });
+    await renderLoadedPage(storeBusiness({ closedOn: '2026-12-05' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver pedido' }));
+
+    const drawer = screen.getByRole('dialog', { name: 'Tu pedido' });
+    expect(within(drawer).getByText(CLOSED_NOTICE)).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: SEND })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  // Scenario "Time passes" of "Store open status", with the order already built.
+  it('keeps the order and the focus of a "+" when the store closes while the page is shown', async () => {
+    saveOrder({ limonada: 1 });
+    // Saturday 13:59:30 in Colombia.
+    await renderAt('2026-12-05T18:59:30Z');
+    const add = addButton('Bebidas', 'Limonada');
+    add.focus();
+    expect(add).not.toHaveAttribute('aria-disabled');
+
+    passMinute();
+
+    expect(add).toHaveFocus();
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(within(orderColumn()).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(orderColumn()).getByText(CLOSED_NOTICE)).toBeInTheDocument();
+  });
+
+  // Scenario "Opening again".
+  it('enables every "+" and sending again within one minute of opening, and removes the notice', async () => {
+    saveOrder({ limonada: 1 });
+    // Saturday 07:59:30 in Colombia.
+    await renderAt('2026-12-05T12:59:30Z');
+    expect(addButton('Bebidas', 'Limonada')).toHaveAttribute('aria-disabled', 'true');
+
+    passMinute();
+
+    expect(addButton('Bebidas', 'Limonada')).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(addButton('Bebidas', 'Tinto'));
+    expect(within(orderColumn()).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(orderColumn()).getByRole('link', { name: SEND })).toBeInTheDocument();
+    expect(screen.queryByText(CLOSED_NOTICE)).not.toBeInTheDocument();
+  });
+
+  // Scenario "No hours" of "Store open status".
+  it('lets a business without hours take orders as before', async () => {
+    // Sunday, when the fixture's hours would be closed.
+    await renderAt('2026-12-06T15:00:00Z', storeBusiness({ openingHours: [] }));
+
+    fireEvent.click(addButton('Bebidas', 'Limonada'));
+
+    expect(addButton('Bebidas', 'Limonada')).not.toHaveAttribute('aria-disabled');
+    expect(within(orderColumn()).getByRole('link', { name: SEND })).toBeInTheDocument();
+    expect(screen.queryByText(CLOSED_NOTICE)).not.toBeInTheDocument();
   });
 });

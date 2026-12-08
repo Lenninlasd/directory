@@ -186,11 +186,16 @@ export function StorePage({ businessId }: StorePageProps) {
         : null;
     const status = openStatus(business.openingHours, business.closedOn, clock);
     const today = todayHours(business.openingHours, business.closedOn, clock);
+    // add-store-open-status design D-8: while closed, nothing is added and the order is not sent. A business with
+    // no status orders as before.
+    const canOrder = status.kind === 'open' || status.kind === 'none';
     const { whatsappNumber } = business;
     // Orders reach the business only through WhatsApp: without a valid number there are no controls, no panel, and
     // no bar (directory spec, "Store page quantities", scenario "No WhatsApp number").
     const ordering: Ordering | null =
-      whatsappNumber === null ? null : { order: order.order, onAdd: order.add, onRemove: order.remove };
+      whatsappNumber === null
+        ? null
+        : { order: order.order, onAdd: order.add, onRemove: order.remove, canAdd: canOrder };
     const orderPanelProps =
       whatsappNumber === null || facts === null
         ? null
@@ -204,6 +209,7 @@ export function StorePage({ businessId }: StorePageProps) {
             onRemove: order.remove,
             onRemoveLine: order.removeLine,
             onClear: order.clear,
+            canOrder,
           };
     // design D-22: only changes are announced; an order that becomes empty says so.
     let orderAnnouncement = '';

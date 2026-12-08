@@ -151,6 +151,8 @@ export const strings = {
   opensTomorrow: 'mañana',
   /** `dayName` is a lowercase day name: "el lunes". */
   opensOnDay: (dayName: string): string => `el ${dayName}`,
+  /** Above the disabled send button while the store is closed (directory spec, "Store page while closed"). */
+  storeClosedNotice: 'La tienda está cerrada. Podrás enviar tu pedido cuando abra.',
 
   // Directory spec, "Store page order message": the lines of the WhatsApp message of an order.
   orderMessageGreeting: (businessName: string): string => `Hola, quiero hacer este pedido en *${businessName}*:`,
