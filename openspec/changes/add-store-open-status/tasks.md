@@ -34,7 +34,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - `frontend/test/features/store/openStatus.test.ts`, `openStatus` and `openStatusText`: every row of the table of "Store open status", a range's opening minute included and its closing minute excluded, a `closedOn` of another date ignored, a store outside its hours closed whatever `closedOn` says, no hours and no closing giving `none`, and no hours closed today giving "Cerrado hoy" with no next opening.
   - Verify: the tests pass; neither `clock.ts` nor `openStatus.ts` imports React, and `America/Bogota` appears only in `DIRECTORY_TIME_ZONE`.
 
-- [ ] 2.2 Add `useClock(timeZone)` in `frontend/src/useClock.ts`, and make `todayHours` take the clock and `closedOn` (directory spec, "Store page business summary"; design D-6, D-7, D-11).
+- [x] 2.2 Add `useClock(timeZone)` in `frontend/src/useClock.ts`, and make `todayHours` take the clock and `closedOn` (directory spec, "Store page business summary"; design D-6, D-7, D-11).
   - Tests first:
     - `frontend/test/useClock.test.tsx`: with fake timers, a component re-renders when the minute changes in the given zone and not between, and the interval is cleared on unmount;
     - `frontend/test/features/store/todayHours.test.ts`: the existing cases, now given a clock in place of a `Date`; "Hoy · Cerrado" when `closedOn` is today, and the usual hours when it is another day; the device's own day no longer matters.

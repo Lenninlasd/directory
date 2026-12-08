@@ -1,6 +1,7 @@
 import { Link, useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CatalogNotFoundError, type CatalogProduct } from '../../api/catalog.ts';
+import { clockAt, DIRECTORY_TIME_ZONE } from '../../clock.ts';
 import { isFromDirectory } from '../../navigation.ts';
 import { strings } from '../../strings.ts';
 import { useBusinesses } from '../businesses/useBusinesses.ts';
@@ -180,7 +181,7 @@ export function StorePage({ businessId }: StorePageProps) {
       currency !== null && products.length > 0
         ? { productCount: products.length, sectionCount: sections.length, currency }
         : null;
-    const today = todayHours(business.openingHours, visitDate);
+    const today = todayHours(business.openingHours, business.closedOn, clockAt(visitDate, DIRECTORY_TIME_ZONE));
     const { whatsappNumber } = business;
     // Orders reach the business only through WhatsApp: without a valid number there are no controls, no panel, and
     // no bar (directory spec, "Store page quantities", scenario "No WhatsApp number").
