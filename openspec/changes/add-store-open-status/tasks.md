@@ -19,24 +19,24 @@ These tasks start only after the owner approves the whole change in chat and the
     - `backend/test/handlers/lambda.test.ts`, "GET /businesses handler": each business has exactly the thirteen fields, with `closedOn` `null` in the example.
   - Verify: the tests pass, and the migration is one statement adding one nullable column.
 
-- [ ] 1.2 Add `colombiaDate(now)` in `backend/src/domain/colombiaTime.ts`, `closedTodayService.ts`, `closedTodayHandlers.ts`, the route in `app.ts` and `lambda.ts`, and its `HttpApi` event in `infra/template.yaml` (business-editing spec, "Closed today update"; infrastructure spec, "Backend deployment"; design D-3, D-4).
+- [ ] 1.2 Add `DIRECTORY_TIME_ZONE` and `dateInTimeZone(now, timeZone)` in `backend/src/domain/timeZone.ts`, `closedTodayService.ts`, `closedTodayHandlers.ts`, the route in `app.ts` and `lambda.ts`, and its `HttpApi` event in `infra/template.yaml` (business-editing spec, "Closed today update"; infrastructure spec, "Backend deployment"; design D-3, D-4, D-11).
   - Tests first:
-    - `backend/test/domain/colombiaTime.test.ts`: `2026-12-07T02:30:00Z` gives `2026-12-06`; `2026-12-07T05:00:00Z` gives `2026-12-07`; the result does not depend on `process.env.TZ`;
-    - `backend/test/services/closedTodayService.test.ts`: `true` writes today's Colombia date and `false` writes `NULL`, with a fixed `now`; an inactive or unknown business gives `not_found` and writes nothing;
+    - `backend/test/domain/timeZone.test.ts`: with `America/Bogota`, `2026-12-07T02:30:00Z` gives `2026-12-06` and `2026-12-07T05:00:00Z` gives `2026-12-07`; with `Asia/Tokyo`, `2026-12-07T15:30:00Z` gives `2026-12-08`, so the parameter is used; the result does not depend on `process.env.TZ`; `DIRECTORY_TIME_ZONE` is `America/Bogota`;
+    - `backend/test/services/closedTodayService.test.ts`: `true` writes today's date in `DIRECTORY_TIME_ZONE` and `false` writes `NULL`, with a fixed `now`; an inactive or unknown business gives `not_found` and writes nothing;
     - `backend/test/app.closedToday.test.ts`: `200` with `{ "closedOn": … }` for each valid body; `400 invalid_closed_today` for a non-JSON body, a missing `closedToday`, `"true"`, `1`, `null`, and an extra field; `401` without a key or with a wrong one; `404` for an unknown id and a non-UUID; the log line has the route template and the outcome, and no key or body text.
   - Verify: the tests pass; `sam validate --lint` passes for `infra/template.yaml`; the route table of the infrastructure spec matches the template's events.
 
 ## 2. Frontend status logic
 
-- [ ] 2.1 Add `closedOn` to `Business` in `frontend/src/api/businesses.ts` and the test fixtures, and add `colombiaClock`, `openStatus`, and `openStatusText` in `frontend/src/features/store/openStatus.ts`, with their texts in `strings.ts` (directory spec, "Store open status"; design D-5).
-  - Tests first, in `frontend/test/features/store/openStatus.test.ts`:
-    - `colombiaClock`: the date, day of the week (1 to 7, Monday 1), and minutes in Colombia for instants around midnight UTC, the same under `TZ=Asia/Tokyo`;
-    - `openStatus` and `openStatusText`: every row of the table of "Store open status", a range's opening minute included and its closing minute excluded, a `closedOn` of another date ignored, a store outside its hours closed whatever `closedOn` says, no hours and no closing giving `none`, and no hours closed today giving "Cerrado hoy" with no next opening.
-  - Verify: the tests pass; the module imports no React.
-
-- [ ] 2.2 Add `useColombiaClock()` in `frontend/src/features/store/useColombiaClock.ts`, and make `todayHours` take the clock and `closedOn` (directory spec, "Store page business summary"; design D-6, D-7).
+- [ ] 2.1 Add `closedOn` to `Business` in `frontend/src/api/businesses.ts` and the test fixtures, add `DIRECTORY_TIME_ZONE` and `clockAt(date, timeZone)` in `frontend/src/clock.ts`, and add `openStatus` and `openStatusText` in `frontend/src/features/store/openStatus.ts`, with their texts in `strings.ts` (directory spec, "Store open status"; design D-5, D-11).
   - Tests first:
-    - `frontend/test/features/store/useColombiaClock.test.tsx`: with fake timers, a component re-renders when the minute changes in Colombia and not between, and the interval is cleared on unmount;
+    - `frontend/test/clock.test.ts`: `clockAt` with `America/Bogota` gives the date, day of the week (1 to 7, Monday 1), and minutes in Colombia for instants around midnight UTC, the same under `TZ=Asia/Tokyo`; with `Asia/Tokyo` as the zone it gives Tokyo's values, so the parameter is used; `DIRECTORY_TIME_ZONE` is `America/Bogota`;
+    - `frontend/test/features/store/openStatus.test.ts`, `openStatus` and `openStatusText`: every row of the table of "Store open status", a range's opening minute included and its closing minute excluded, a `closedOn` of another date ignored, a store outside its hours closed whatever `closedOn` says, no hours and no closing giving `none`, and no hours closed today giving "Cerrado hoy" with no next opening.
+  - Verify: the tests pass; neither `clock.ts` nor `openStatus.ts` imports React, and `America/Bogota` appears only in `DIRECTORY_TIME_ZONE`.
+
+- [ ] 2.2 Add `useClock(timeZone)` in `frontend/src/useClock.ts`, and make `todayHours` take the clock and `closedOn` (directory spec, "Store page business summary"; design D-6, D-7, D-11).
+  - Tests first:
+    - `frontend/test/useClock.test.tsx`: with fake timers, a component re-renders when the minute changes in the given zone and not between, and the interval is cleared on unmount;
     - `frontend/test/features/store/todayHours.test.ts`: the existing cases, now given a clock in place of a `Date`; "Hoy · Cerrado" when `closedOn` is today, and the usual hours when it is another day; the device's own day no longer matters.
   - Verify: the tests pass, and only the fixtures of the existing `todayHours` tests change.
 

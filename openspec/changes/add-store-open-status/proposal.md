@@ -43,6 +43,6 @@ None.
 ## Impact
 
 - **Backend:** migration `010`, the list query, the business domain, `businessService`, a new handler and service for the route, and `app.ts`. `infra/template.yaml` adds the route.
-- **Frontend:** a pure module for the status and the Colombia clock, a hook that ticks every minute, the store summary, the quantity controls, the order panel, the tile, `BusinessDetailDialog` in admin mode with a new switch component, `strings.ts`, and the API types.
+- **Frontend:** a pure module for the status, a clock for a given time zone and its hook that ticks every minute (the zone, `America/Bogota`, in one constant), the store summary, the quantity controls, the order panel, the tile, `BusinessDetailDialog` in admin mode with a new switch component, `strings.ts`, and the API types.
 - **Independent of `fix-hours-editor-keyboard` and `edit-hours-on-store-page`.** Its deltas start from `openspec/specs/` on `main`, and it can be implemented and archived before or after them. It shares one requirement with `edit-hours-on-store-page`, "Business tile": whichever of the two is archived second must base its version of that block on the other's. If `edit-hours-on-store-page` is archived second, it also moves the switch with the hours editor to the store page's "Información del negocio" (design, "Risks / Trade-offs").
 - No new dependency. Colombia time uses `Intl.DateTimeFormat`, built into browsers and Node.js.
