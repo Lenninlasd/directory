@@ -35,6 +35,7 @@ const sampleRecord = {
   description: 'Pan artesanal y tortas por encargo.',
   instagram_url: 'https://www.instagram.com/example.panaderia/',
   has_catalog: true,
+  closed_on: '2026-12-06',
 };
 
 describe('findActiveBusinessRows', () => {
@@ -54,6 +55,7 @@ describe('findActiveBusinessRows', () => {
     const aliases = [...(calls[0]?.sql ?? '').matchAll(/\bAS\s+(\w+)/gi)].map((match) => match[1]);
     expect(aliases.sort()).toEqual([
       'category',
+      'closed_on',
       'created_at',
       'description',
       'has_catalog',
@@ -125,6 +127,7 @@ describe('findActiveBusinessRows', () => {
         description: 'Pan artesanal y tortas por encargo.',
         instagramUrl: 'https://www.instagram.com/example.panaderia/',
         hasCatalog: true,
+        closedOn: '2026-12-06',
       },
     ]);
   });
@@ -201,6 +204,29 @@ describe('findActiveBusinessRows', () => {
     const { query } = fakeQuery([{ ...sampleRecord, has_catalog: 't' }]);
 
     await expect(findActiveBusinessRows(query)).rejects.toThrow(/has_catalog/);
+  });
+
+  // add-store-open-status design D-2: the date is read as stored, as text, and validated by the service.
+  it('reads the closing date as text (directory spec, "Business list API")', async () => {
+    const { query, calls } = fakeQuery([]);
+
+    await findActiveBusinessRows(query);
+
+    expect(calls[0]?.sql).toMatch(/closed_on::text AS closed_on/);
+  });
+
+  it('keeps a NULL closing date as null', async () => {
+    const { query } = fakeQuery([{ ...sampleRecord, closed_on: null }]);
+
+    const rows = await findActiveBusinessRows(query);
+
+    expect(rows[0]?.closedOn).toBeNull();
+  });
+
+  it('fails clearly when the closing date is not text', async () => {
+    const { query } = fakeQuery([{ ...sampleRecord, closed_on: 20261206 }]);
+
+    await expect(findActiveBusinessRows(query)).rejects.toThrow(/closed_on/);
   });
 
   it('fails clearly when the creation time is not a valid date', async () => {

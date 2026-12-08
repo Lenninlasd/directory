@@ -11,7 +11,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 1. Backend
 
-- [ ] 1.1 Add migration `backend/migrations/010_add_business_closed_on.sql`, and read the column in the list: `closed_on::text` in `businessRepository.ts`, `closedOn` in `BusinessRow` and `Business`, validated in `businessService.ts` (directory spec, "Business list API"; design D-1, D-2).
+- [x] 1.1 Add migration `backend/migrations/010_add_business_closed_on.sql`, and read the column in the list: `closed_on::text` in `businessRepository.ts`, `closedOn` in `BusinessRow` and `Business`, validated in `businessService.ts` (directory spec, "Business list API"; design D-1, D-2).
   - Before writing the migration, check `ALTER TABLE … ADD COLUMN … DATE NULL` against the Aurora PostgreSQL documentation for the cluster's engine version, and note the version in the commit report. The runner allows one statement per file (`runMigrations.test.ts`).
   - Tests first:
     - `backend/test/repositories/businessRepository.test.ts`: the SQL selects `closed_on`, and a record with a non-string value in it is refused like any other column;

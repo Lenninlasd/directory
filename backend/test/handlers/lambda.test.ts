@@ -70,6 +70,7 @@ function row(overrides: Partial<BusinessRow> & Pick<BusinessRow, 'id'>): Busines
     description: null,
     instagramUrl: null,
     hasCatalog: false,
+    closedOn: null,
     ...overrides,
   };
 }
@@ -124,6 +125,7 @@ describe('GET /businesses handler', () => {
           description: 'Pan artesanal y tortas por encargo.',
           instagramUrl: 'https://www.instagram.com/example.panaderia/',
           hasCatalog: false,
+          closedOn: null,
         },
         {
           id: '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22',
@@ -138,9 +140,14 @@ describe('GET /businesses handler', () => {
           description: null,
           instagramUrl: null,
           hasCatalog: true,
+          closedOn: null,
         },
       ],
     });
+    // Directory spec, "Business list API": each business has exactly the thirteen fields.
+    for (const business of JSON.parse(response.body).businesses as object[]) {
+      expect(Object.keys(business)).toHaveLength(13);
+    }
   });
 
   it('returns 200 with an empty list when there are no businesses (FR-7, EC-1)', async () => {
