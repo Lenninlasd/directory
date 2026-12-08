@@ -58,6 +58,16 @@ These tasks start only after the owner approves the whole change in chat and the
     - `frontend/test/features/businesses/Directory.test.tsx`: at a fixed instant, a catalog business with hours shows its status, and it changes when the fake clock passes its closing time.
   - Verify: the tests pass, and every existing tile and directory test passes.
 
+- [ ] 4.2 Show the status on tiles without a catalog, in a light pill of its own at the top right, where a catalog tile has its "Catálogo" pill (directory spec, "Business tile" and "Store open status"; design D-10, D-12).
+  - Tests first:
+    - `frontend/test/features/businesses/BusinessTile.test.tsx`: a tile without a catalog shows "Abierto" or "Cerrado" with its hidden dot in a pill of its own, with no "Catálogo" label, and nothing when the status is `none`; it still opens the dialog; admin mode shows it too. This replaces the test "a tile without a catalog never shows a status", since the revised spec asks the opposite;
+    - `frontend/test/features/businesses/Directory.test.tsx`: at a fixed instant, a business without a catalog shows its status, and it changes when the fake clock passes its closing time.
+  - Verify: the tests pass, and every other existing tile and directory test passes unchanged.
+
+- [ ] 4.3 Show the status line in the "Horario" row of `BusinessDetailDialog`, with a `dialog` variant of `OpenStatusBadge` and the status computed from the clock the dialog already gets (directory spec, "Detail dialog hours and website rows" and "Store open status"; design D-7, D-10).
+  - Tests first, in `frontend/test/features/businesses/BusinessDetailDialog.test.tsx`, at a fixed instant: a business with hours shows the line of the table of "Store open status" first in the "Horario" row, above the hours, with its dot hidden from assistive technology; in admin mode the line comes after "Editar con IA"; a business closed today shows "Cerrado hoy · abre …"; a business without hours shows no line, in admin mode and outside it; moving the fake clock past a closing time changes the line within one minute.
+  - Verify: the tests pass, and every existing dialog, switch, and hours editor test passes.
+
 ## 5. The admin control
 
 - [x] 5.1 Add `saveClosedToday` in `frontend/src/api/closedToday.ts`, `useSaveClosedToday` in `features/businesses/useClosedTodayMutation.ts`, `ClosedTodaySwitch.tsx`, and show it in `BusinessDetailDialog` in admin mode for a business with a catalog, with the clock from `Directory` and its texts in `strings.ts` (business-editing spec, "Closed today control"; design D-9).
@@ -78,6 +88,13 @@ These tasks start only after the owner approves the whole change in chat and the
   - the next day in Colombia, the closing of the day before no longer applies, with no action;
   - a business without hours orders as before.
   - Verify: the results are written under "Check in dev" in `design.md`, with any problem fixed in the task it belongs to before this one is ticked.
+
+- [ ] 6.2 Deploy to `dev` again with `infra/deploy.sh dev` and check by hand, on a phone and on desktop:
+  - a tile without a catalog shows its status in its own pill, and the pill and the store type badge fit on a tile at 320 px;
+  - the detail dialog of a business without a catalog shows the status line above its hours, and in admin mode below "Editar con IA";
+  - a dialog left open across a closing time changes within one minute;
+  - VoiceOver and TalkBack read the status text, without the dot.
+  - Verify: the results are added under "Check in dev" in `design.md`, with any problem fixed in the task it belongs to before this one is ticked.
 
 ## Workflow follow-up
 

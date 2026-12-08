@@ -1,14 +1,14 @@
 ## ADDED Requirements
 
 ### Requirement: Store open status
-For a business with hours, or closed today, the store page and its catalog tile SHALL show whether it is open or closed now. It is open inside a range of its hours, unless its `closedOn` is today. "Now" and "today" SHALL be the time and date in Colombia (`America/Bogota`), whatever the device's clock or time zone. A business with neither SHALL show no status.
+For a business with hours, or closed today, its tile and the "Horario" row of its detail dialog, and the store page of a business with a catalog, SHALL show whether it is open or closed now. It is open inside a range of its hours, unless its `closedOn` is today. "Now" and "today" SHALL be the time and date in Colombia (`America/Bogota`), whatever the device's clock or time zone. A business with neither SHALL show no status.
 
 #### Scenario: Status text
 - **GIVEN** a business open Monday to Friday 08:00–12:00 and 14:00–18:00, Saturday 07:00–13:00, and closed on Sunday
-- **WHEN** the store page and the tile are shown at a time of this table, in Colombia
+- **WHEN** the store page, the detail dialog, and the tile are shown at a time of this table, in Colombia
 - **THEN** they show the text of its row, where a range includes its opening time and excludes its closing time
 
-| Now | `closedOn` | Store page | Tile |
+| Now | `closedOn` | Store page and dialog | Tile |
 |---|---|---|---|
 | Monday 09:00 | `null` | "Abierto · cierra a las 12:00 p. m." | "Abierto" |
 | Saturday 08:00 | `null` | "Abierto · cierra a la 1:00 p. m." | "Abierto" |
@@ -34,7 +34,7 @@ For a business with hours, or closed today, the store page and its catalog tile 
 
 #### Scenario: No hours
 - **WHEN** a business has no hours and is not closed today
-- **THEN** its store page and tile show no status, and its store page takes orders as usual
+- **THEN** its tile, detail dialog, and store page show no status, and its store page takes orders as usual
 
 #### Scenario: No hours and closed today
 - **WHEN** a business has no hours and its `closedOn` is today
@@ -48,9 +48,9 @@ For a business with hours, or closed today, the store page and its catalog tile 
 - **WHEN** a status is shown
 - **THEN** an open status has a green dot before its text and a closed one a gray dot, the dot is hidden from assistive technology, and the text alone says the status
 
-#### Scenario: Only catalog tiles
-- **WHEN** a tile belongs to a business with `hasCatalog` `false`
-- **THEN** it shows no status
+#### Scenario: Businesses without a catalog
+- **WHEN** a business with `hasCatalog` `false` has hours
+- **THEN** its tile and detail dialog show its status as for any business, and nothing else changes for it: it has no store page and no "Recibir pedidos hoy" switch
 
 ### Requirement: Store page while closed
 While a business is closed, as defined by "Store open status", its store page SHALL keep showing the catalog and the order, but SHALL NOT let products be added or the order be sent. The rest of the page SHALL work as usual.
@@ -150,8 +150,9 @@ The system SHALL display each business as a tile with a cover in the category co
 - **THEN** its tile cover shows the label "Catálogo" in ink on a light pill, like the store type badge, in admin mode as well
 
 #### Scenario: Open status
-- **WHEN** a business has `hasCatalog` `true` and a status, as defined by "Store open status"
-- **THEN** its tile shows "Abierto" or "Cerrado" with its dot, in admin mode as well, and a closed store's tile opens the same as an open one
+- **WHEN** a business has a status, as defined by "Store open status"
+- **THEN** its tile shows "Abierto" or "Cerrado" with its dot, in admin mode as well: inside the "Catálogo" pill on a tile with a catalog, and in a light pill of its own, in the same place, on a tile without one
+- **AND** a closed business's tile opens the same as an open one
 
 #### Scenario: Admin mode
 - **WHEN** the directory is in admin mode
@@ -187,3 +188,38 @@ The store page SHALL show a summary of the business: its category and store type
 #### Scenario: Missing fields
 - **WHEN** a business has no description, no hours, or no status
 - **THEN** the summary shows no line and no text for that field
+
+### Requirement: Detail dialog hours and website rows
+Below "Ubicación", the detail dialog SHALL display a "Horario" row when the business has opening hours, then a "Página web" row when it has a website, and then an "Instagram" row when it has an Instagram link. A row without data SHALL NOT be displayed, except the "Horario" row in admin mode. When the business has a status, as defined by "Store open status", the "Horario" row SHALL show its full status line above the hours.
+
+#### Scenario: Opening hours row
+- **WHEN** the business has opening hours
+- **THEN** the dialog shows a "Horario" row below "Ubicación", as defined in "Opening hours display"
+
+#### Scenario: Status in the hours row
+- **WHEN** the dialog of a business with a status shows the "Horario" row
+- **THEN** the row shows the status line of "Store open status", such as "Abierto · cierra a las 6:00 p. m.", with its dot, above the hours, and after "Editar con IA" in admin mode
+
+#### Scenario: No status in the hours row
+- **WHEN** the business has no status, or the dialog shows no "Horario" row
+- **THEN** the dialog shows no status line
+
+#### Scenario: Website row
+- **WHEN** the business has a website
+- **THEN** the dialog shows a "Página web" row after "Ubicación" and "Horario", with the link defined in "Website link"
+
+#### Scenario: Instagram row
+- **WHEN** the business has an Instagram link
+- **THEN** the dialog shows an "Instagram" row after the other rows, with the link defined in "Instagram link"
+
+#### Scenario: No hours or no website
+- **WHEN** `openingHours` is `[]` or `websiteUrl` is `null`, outside admin mode
+- **THEN** the dialog does not show that row, and shows no text in its place
+
+#### Scenario: No Instagram
+- **WHEN** `instagramUrl` is `null`
+- **THEN** the dialog does not show the "Instagram" row, and shows no text in its place
+
+#### Scenario: No hours in admin mode
+- **WHEN** `openingHours` is `[]` in admin mode
+- **THEN** the dialog shows the "Horario" row with "Sin horario registrado" and the "Editar con IA" button
