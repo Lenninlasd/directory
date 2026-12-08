@@ -403,3 +403,38 @@ describe('Directory: open status on catalog tiles', () => {
     expect(tile).not.toHaveTextContent('Abierto');
   });
 });
+
+// directory spec, "Store open status", scenario "Businesses without a catalog"; add-store-open-status design D-12.
+describe('Directory: open status on tiles without a catalog', () => {
+  // Dulces de Ana has no catalog, and opens on Saturday from 08:00 to 14:00.
+  const withHours: Business[] = businesses.map((business) =>
+    business.name === 'Dulces de Ana'
+      ? { ...business, openingHours: [{ dayOfWeek: 6, opens: '08:00', closes: '14:00' }] }
+      : business,
+  );
+
+  it('shows the status of a business without a catalog, and changes it when it closes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    // Saturday 13:59:30 in Colombia.
+    vi.setSystemTime(new Date('2026-12-05T18:59:30Z'));
+    fetchBusinessesMock.mockResolvedValue(withHours);
+    renderWithRouter(
+      <QueryClientProvider client={createQueryClient()}>
+        <Directory />
+      </QueryClientProvider>,
+    );
+
+    const section = await screen.findByRole('region', { name: 'Todos los negocios' });
+    const tile = within(section).getByRole('button', { name: 'Ver detalles de Dulces de Ana' }).closest('article');
+    expect(tile).not.toBeNull();
+    expect(tile).toHaveTextContent('Abierto');
+    expect(tile).not.toHaveTextContent('Catálogo');
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(tile).toHaveTextContent('Cerrado');
+    expect(tile).not.toHaveTextContent('Abierto');
+  });
+});

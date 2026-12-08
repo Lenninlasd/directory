@@ -11,7 +11,7 @@ interface FeaturedSectionProps {
   /** In admin mode every tile opens the detail dialog. Off unless the directory says so. */
   adminMode?: boolean;
   onOpen: (business: Business, trigger: HTMLElement) => void;
-  /** The directory's one clock, for the status of each catalog tile (add-store-open-status design D-7). */
+  /** The directory's one clock, for the status of each tile (add-store-open-status design D-7, D-12). */
   clock: Clock;
 }
 

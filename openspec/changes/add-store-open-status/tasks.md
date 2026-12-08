@@ -58,7 +58,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - `frontend/test/features/businesses/Directory.test.tsx`: at a fixed instant, a catalog business with hours shows its status, and it changes when the fake clock passes its closing time.
   - Verify: the tests pass, and every existing tile and directory test passes.
 
-- [ ] 4.2 Show the status on tiles without a catalog, in a light pill of its own at the top right, where a catalog tile has its "Catálogo" pill (directory spec, "Business tile" and "Store open status"; design D-10, D-12).
+- [x] 4.2 Show the status on tiles without a catalog, in a light pill of its own at the top right, where a catalog tile has its "Catálogo" pill (directory spec, "Business tile" and "Store open status"; design D-10, D-12).
   - Tests first:
     - `frontend/test/features/businesses/BusinessTile.test.tsx`: a tile without a catalog shows "Abierto" or "Cerrado" with its hidden dot in a pill of its own, with no "Catálogo" label, and nothing when the status is `none`; it still opens the dialog; admin mode shows it too. This replaces the test "a tile without a catalog never shows a status", since the revised spec asks the opposite;
     - `frontend/test/features/businesses/Directory.test.tsx`: at a fixed instant, a business without a catalog shows its status, and it changes when the fake clock passes its closing time.
