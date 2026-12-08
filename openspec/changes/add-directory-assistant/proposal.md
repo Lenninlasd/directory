@@ -26,7 +26,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 
   No tool writes anything, calls an editing route, or returns a private field (business-import spec).
 - **Exact facts come from code, not from the model.** The open status uses "Store open status" from `add-store-open-status`: Colombia time, the stored hours, and a closing for the day, with four results (open, closed, closed today, no hours). Ordering by price happens in SQL, which leaves out products with no price and never mixes currencies.
-- **Sold-out products,** if `add-product-availability` is archived first. The retrieval and `search_products` return them, marked "Agotado" as on the store page. The context and the tool result say whether each product is available, and the assistant never offers a sold-out product as one to order: it may say that the business usually sells it and that it is sold out. One eval case asks for a sold-out product.
+- **No sold-out products in this change.** Product availability (`add-product-availability`) is not archived, so the retrieval and the tools return every published product, as the store page does today. When that change is archived, it adds the rule to the assistant: the retrieval and `search_products` keep a sold-out product marked "Agotado", the assistant never offers it as one to order, and one eval case asks for it (owner decision of 2026-12-08).
 - **Grounded answers.** The answer may cite only businesses that the retrieval or a tool returned in the same run. The text streams, the backend checks the citations at the end, and the cards show only once they are checked. A citation the backend drops never becomes a card.
 - **Limits.** Questions of 3 to 300 characters, at most 4 tool rounds and 6 tool calls per run, an input-token budget per run, and a time budget under the timeouts of API Gateway and the Lambda. A question that is not about the directory gets an answer saying the assistant only searches the directory.
 - **Cost control.** Every pause with 3 characters or more is a paid run, so runs are limited before they start, while they run, and all together ("Cost control").
@@ -194,7 +194,7 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 - **Keep Voyage AI's free tokens without opting out of training, for now.** By default Voyage AI may use what it receives to train its models (terms of service, Section 3(iii)), and opting out needs a payment method and "may" void the free tokens. What visitors type, and the published catalogs, may train its models. Discarded: opting out with a payment method, which the agent recommended, and a provider inside AWS such as Amazon Bedrock, which changes the scope. Opting out later is a setting of the Voyage AI account and a payment method, with no change to the code.
 - **Each environment recomputes all its embeddings,** over computing them when the text is written and copying them with promotion, which the agent recommended, and over computing them on demand inside a search. The owner chose it for simplicity: publishing, promotion, and import do not change, and `dev` can be tested without touching `prod`. Recomputing only what changed is its own change if the data grows.
 - **The search by meaning covers businesses and products, with a minimum similarity,** as the agent recommended, over businesses only, which misses what catalogs sell, and over always taking the nearest rows, which brings unrelated businesses when nothing is related. Decided for the related search, it now applies to the retrieval step.
-- **Sold-out products are returned, marked "Agotado",** over leaving them out, which the agent recommended, because the store page of `add-product-availability` also keeps a sold-out product in its place.
+- **Sold-out products are returned, marked "Agotado",** over leaving them out, which the agent recommended, because the store page of `add-product-availability` also keeps a sold-out product in its place. Moved to `add-product-availability` on 2026-12-08.
 - **Logs with counts only,** over no metrics, so the tools can be improved from how they are used without knowing what anyone asked.
 - **Cost control: a monthly spending limit on the Anthropic account,** as the agent recommended, over an AWS budget alarm, which warns but stops nothing and does not see the Anthropic or Voyage AI bills. The alarm is its own change, later.
 - **The selected category filters the lists, not the assistant.** The assistant does not receive it. Discarded: sending it to the assistant too, which would hide input from Claude, make its answers harder to predict and to measure with the eval, and miss a pizza asked for while "Barbería" is still selected. With "Relacionados por significado" removed, the category filters only "Coincidencias".
@@ -237,7 +237,7 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 - A status line in the skeleton while a tool runs.
 - The retrieved cards replace the text when a run fails after its text appeared, since its citations were never checked.
 - Screen readers hear the answer once, when it is complete.
-- The retrieved context holds only static data: names, categories, descriptions, products, prices, and "Agotado". Hours and the open status reach Claude only through its tools.
+- The retrieved context holds only static data: names, categories, descriptions, products, and prices. Hours and the open status reach Claude only through its tools. ("Agotado" was in this list until 2026-12-08.)
 - The retrieval returns up to 6 businesses, each with the product that matched, as the related search did.
 - One embedding per distinct text within a run.
 - Prompt caching of the system prompt and tools, and of the conversation between rounds.
@@ -257,6 +257,7 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 2026-12-08:
 
 - **A pause of 750 ms before the assistant starts,** over 450 ms, so that fewer runs start on half-typed text and the bill is lower. It adds 300 ms before the first word, which already takes about 2 to 3 seconds, and "Buscar con el asistente ↵" stays in view longer between words. Enter still starts a run at once. The logs' runs by trigger show whether it saves enough.
+- **Sold-out products are left to `add-product-availability`,** over waiting for it to be archived before writing this change's specs. A delta can only modify what is already in `openspec/specs/`, and a requirement that applies only "if another change is archived first" cannot be tested. In this change, every published product is available, as on the store page today, and "Product availability" is a deliberate exclusion of `directory-assistant`.
 
 ## Open questions
 
@@ -310,7 +311,7 @@ The owner also reviews the amount of the monthly spending limit, now that every 
 ### New Capabilities
 
 - `semantic-search`: embeddings stored in Aurora with the model that computed them, the command that recomputes them in each environment, and the hybrid search that the retrieval step and the assistant's tools share. It has no public route of its own.
-- `directory-assistant`: the assistant route and its streaming, the retrieval step and what its context holds, the tools and their contracts, grounding of citations, the retrieved cards when the assistant cannot answer, limits, cost controls, failures, and privacy.
+- `directory-assistant`: the assistant route and its stream, the retrieval step and what its context holds, the tools and their contracts, grounding of citations, the cards, the retrieved cards when the assistant cannot answer, limits, failures, privacy and the log line, the "Asistente" section and its runs from the search field, and its Spanish texts, as `business-editing` holds the admin texts.
 
 ### Modified Capabilities
 
@@ -318,26 +319,29 @@ The owner also reviews the amount of the monthly spending limit, now that every 
   - "Public access without an account": what the visitor types is sent to Voyage AI and Anthropic after every pause and on Enter, and Voyage AI may use it for training.
   - "Search": highlighting; a pause sends the text to the assistant, which replaces the scenario "No request while typing"; Enter asks at once.
   - "Screen layout": "Coincidencias", then "Asistente".
-  - "Full list": becomes "Coincidencias".
+  - "Full list": titled "Coincidencias" while the search field has text, with a short empty state while "Asistente" shows something.
   - "Category filter": it filters "Coincidencias", and the assistant does not receive it.
-  - "Interface text": the new Spanish texts.
-  - "Deliberate exclusions": search on the server and by description, and products with prices on assistant cards.
+  - "Interface text": the title "Coincidencias" and the short empty state. The assistant's texts are in `directory-assistant`.
+  - "Deliberate exclusions": search on the server and by description, products with prices on assistant cards, and a note that the assistant's logs hold only counts.
 - `infrastructure`:
-  - "Backend deployment": the assistant route in a REST API with response streaming, and its Lambda's timeout and reserved concurrency.
-  - "Least privilege and secrets": the Voyage AI key in SSM.
+  - "Infrastructure as code": storing the Voyage AI key, and the spending limits set by hand.
+  - "Backend deployment": the assistant route in a REST API with response streaming, its own Lambda with its own timeout and reserved concurrency, and the route's throttling.
+  - "Cross-origin access": the same rule for the REST API.
+  - "Least privilege and secrets": the Voyage AI key in SSM, and a role of its own for the assistant's Lambda, which cannot read the admin key.
+  - "Frontend hosting": the assistant's URL at build time.
   - "Catalog storage": the embedding column of `products`.
   - "Deliberate exclusions": throttling of the assistant route.
 
 ## Impact
 
 - **Backend:**
-  - A migration with the next free number when implemented (`add-store-open-status` and `add-product-availability` both propose `010`). It creates the `vector` extension and adds embedding columns to `businesses` and `products`.
+  - Migration `011`, the next free number, since `add-store-open-status` took `010` (`010_add_business_closed_on.sql`). It creates the `vector` extension and adds embedding columns to `businesses` and `products`. If `add-product-availability` is archived first, its migration takes `011` and this one the next number.
   - A Voyage AI client over `fetch`, and the command that recomputes the embeddings of one environment.
   - The hybrid search repository, shared by the retrieval step and the tools.
   - The assistant's own streaming handler, outside the Express app.
   - A service with the retrieval step, the agent loop and its limits, the citation check, the cards, and the retrieved cards for failures.
   - The three tools defined with `zod` schemas, and their repository.
-  - `backend/src/domain/openStatus.ts`, copied from the frontend's.
+  - `backend/src/domain/openStatus.ts`, copied from `frontend/src/features/store/openStatus.ts`: only the computation of the status, since the Spanish status lines stay in the frontend. It uses the backend's existing `openingHours.ts` and `timeZone.ts`.
   - Eval scripts with their cases.
   - `infra/template.yaml`: the REST API with response streaming for the assistant route, its Lambda with its own timeout and reserved concurrency, the route's throttling, and the SSM parameter and its permission. The HTTP API gains no route.
 
@@ -356,8 +360,8 @@ The owner also reviews the amount of the monthly spending limit, now that every 
   - The pgvector extension of Aurora PostgreSQL (0.8.2 in 17.11), and `unaccent`.
 
   All are recorded in `docs/dependencies.md` in this change.
-- **Depends on `add-store-open-status`,** which is not approved yet. This change is implemented after that change is archived, and reads its `closed_on` column and the requirement "Store open status".
-- **Interplay with `add-product-availability`** (open on its own branch): if it is archived first, the retrieval and `search_products` return sold-out products marked "Agotado". Otherwise that change adds the rule.
+- **Depends on `add-store-open-status`,** archived on 2026-12-08. This change reads its `closed_on` column, the `closedOn` field of "Business list API", and the requirement "Store open status" of the `directory` spec.
+- **Interplay with `add-product-availability`** (open on its own branch): sold-out products are not part of this change (owner decision of 2026-12-08). When that change is archived, it adds "Agotado" to the retrieval and to `search_products`, and removes "Product availability" from the deliberate exclusions of `directory-assistant`. Both changes modify "Backend deployment" and "Catalog storage" of `infrastructure`, so whichever is archived second rewrites its `MODIFIED` blocks on the text the first one archived.
 - **Cost and the database:**
   - The assistant costs about US$0.01 to US$0.02 per run, with one run per pause ("Cost control"), estimated and to be measured with the eval.
   - Voyage AI costs one short embedding per run, plus one per distinct text a tool searches: about US$0.09 per 100,000 embeddings once the free tokens are gone.
