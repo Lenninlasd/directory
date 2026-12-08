@@ -23,6 +23,20 @@ function compareRows(left: BusinessRow, right: BusinessRow): number {
   return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
 }
 
+const CALENDAR_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A real `YYYY-MM-DD` date passes unchanged; anything else is `null` (add-store-open-status design D-2). */
+function normalizeClosedOn(value: string | null): string | null {
+  const match = value === null ? null : CALENDAR_DATE_PATTERN.exec(value);
+  if (!match) {
+    return null;
+  }
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const isRealDate = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return isRealDate ? value : null;
+}
+
 function toBusiness(row: BusinessRow): Business {
   return {
     id: row.id,
@@ -37,6 +51,7 @@ function toBusiness(row: BusinessRow): Business {
     description: normalizeDescription(row.description),
     instagramUrl: normalizeInstagramUrl(row.instagramUrl),
     hasCatalog: row.hasCatalog,
+    closedOn: normalizeClosedOn(row.closedOn),
   };
 }
 

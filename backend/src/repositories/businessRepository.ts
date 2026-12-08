@@ -10,6 +10,7 @@ export type QueryRecords = (sql: string) => Promise<Record<string, unknown>[]>;
 // The column list stays explicit, so the private columns of import-businesses design D-7 are never read.
 // `has_catalog` is true when the business has published products. Drafts never reach `products`, so a
 // business with only an open draft reads false (directory spec, "Business list API"; add-store-page design D-1).
+// `closed_on` is read as stored, past dates included, and validated by the service (add-store-open-status design D-2).
 const FIND_ACTIVE_BUSINESSES_SQL = `
 SELECT
   id::text AS id,
@@ -24,7 +25,8 @@ SELECT
   maps_url AS maps_url,
   description AS description,
   instagram_url AS instagram_url,
-  EXISTS (SELECT 1 FROM products WHERE products.business_id = businesses.id) AS has_catalog
+  EXISTS (SELECT 1 FROM products WHERE products.business_id = businesses.id) AS has_catalog,
+  closed_on::text AS closed_on
 FROM businesses
 WHERE is_active = true
 `;
@@ -72,6 +74,7 @@ function toBusinessRow(record: Record<string, unknown>): BusinessRow {
     description: readNullableString(record, 'description'),
     instagramUrl: readNullableString(record, 'instagram_url'),
     hasCatalog: readBoolean(record, 'has_catalog'),
+    closedOn: readNullableString(record, 'closed_on'),
   };
 }
 
@@ -120,4 +123,34 @@ export async function updateActiveBusinessOpeningHours(
 ): Promise<boolean> {
   const records = await execute(UPDATE_ACTIVE_BUSINESS_OPENING_HOURS_SQL, { id, openingHours: openingHoursJson });
   return records.length > 0;
+}
+
+// add-store-open-status design D-4: `is_active` in the UPDATE, so an inactive or unknown business is never written.
+// Data API parameters are text here, so clearing the date is its own statement with `NULL` in the SQL.
+const CLOSE_ACTIVE_BUSINESS_FOR_DAY_SQL = `
+UPDATE businesses SET closed_on = CAST(:closedOn AS date)
+WHERE id = CAST(:id AS uuid) AND is_active = true
+RETURNING closed_on::text AS closed_on
+`;
+
+const REOPEN_ACTIVE_BUSINESS_SQL = `
+UPDATE businesses SET closed_on = NULL
+WHERE id = CAST(:id AS uuid) AND is_active = true
+RETURNING closed_on::text AS closed_on
+`;
+
+/**
+ * Stores the closing date of one active business, or clears it with `null` (business-editing spec, "Closed today
+ * update"). Returns the stored value, or `null` when no active business has that id, so nothing was written.
+ */
+export async function updateActiveBusinessClosedOn(
+  execute: Execute,
+  id: string,
+  closedOn: string | null,
+): Promise<{ closedOn: string | null } | null> {
+  const [record] =
+    closedOn === null
+      ? await execute(REOPEN_ACTIVE_BUSINESS_SQL, { id })
+      : await execute(CLOSE_ACTIVE_BUSINESS_FOR_DAY_SQL, { id, closedOn });
+  return record === undefined ? null : { closedOn: readNullableString(record, 'closed_on') };
 }

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import type { Business } from '../../../src/api/businesses.ts';
 import { BusinessTile } from '../../../src/features/businesses/BusinessTile.tsx';
+import type { OpenStatus } from '../../../src/features/store/openStatus.ts';
 import { isFromDirectory } from '../../../src/navigation.ts';
 import { renderWithRouter } from '../../renderWithRouter.tsx';
 
@@ -21,6 +22,7 @@ const bakery: Business = {
   description: null,
   instagramUrl: null,
   hasCatalog: false,
+  closedOn: null,
 };
 
 const desserts: Business = {
@@ -36,6 +38,7 @@ const desserts: Business = {
   description: null,
   instagramUrl: null,
   hasCatalog: false,
+  closedOn: null,
 };
 
 describe('BusinessTile', () => {
@@ -210,5 +213,110 @@ describe('BusinessTile of a business with a catalog', () => {
     expect(await screen.findByRole('button', { name: 'Ver detalles de Panadería La Esquina' })).toBeInTheDocument();
     expect(screen.queryByText('Catálogo')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: catalogLinkName })).not.toBeInTheDocument();
+  });
+});
+
+// directory spec, "Business tile", scenario "Open status", and "Store open status", scenarios "Look" and "Only catalog
+// tiles"; add-store-open-status design D-10.
+describe('BusinessTile open status', () => {
+  const open: OpenStatus = { kind: 'open', closesAt: '14:00' };
+  const closed: OpenStatus = { kind: 'closed', nextOpening: { day: 'tomorrow', time: '08:00' } };
+  const closedToday: OpenStatus = { kind: 'closedToday', nextOpening: { day: 1, time: '08:00' } };
+
+  /** The "Catálogo" pill, where the status sits. */
+  function catalogPill(): HTMLElement {
+    const pill = screen.getByText('Catálogo').parentElement;
+    expect(pill).not.toBeNull();
+    return pill as HTMLElement;
+  }
+
+  it.each<[string, OpenStatus, string]>([
+    ['an open store', open, 'Abierto'],
+    ['a closed store', closed, 'Cerrado'],
+    ['a store closed today', closedToday, 'Cerrado'],
+  ])('shows the status word of %s inside the "Catálogo" pill', async (_case, status, word) => {
+    renderWithRouter(<BusinessTile business={catalogBakery} openStatus={status} onOpen={() => {}} />);
+
+    await screen.findByRole('link', { name: catalogLinkName });
+    expect(catalogPill()).toHaveTextContent(`Catálogo${word}`);
+  });
+
+  it('shows no status when the status is none', async () => {
+    renderWithRouter(<BusinessTile business={catalogBakery} openStatus={{ kind: 'none' }} onOpen={() => {}} />);
+
+    await screen.findByRole('link', { name: catalogLinkName });
+    expect(catalogPill()).toHaveTextContent(/^Catálogo$/);
+  });
+
+  // Replaces "never shows a status on a tile without a catalog": the revised spec shows it on every tile (directory
+  // spec, "Business tile", scenario "Open status"; add-store-open-status design D-12).
+  it.each<[string, OpenStatus, string]>([
+    ['an open business', open, 'Abierto'],
+    ['a closed business', closed, 'Cerrado'],
+    ['a business closed today', closedToday, 'Cerrado'],
+  ])('shows the status word of %s in a pill of its own on a tile without a catalog', (_case, status, word) => {
+    render(<BusinessTile business={bakery} openStatus={status} onOpen={() => {}} />);
+
+    const pill = screen.getByText(word).parentElement as HTMLElement;
+    expect(pill).toHaveTextContent(new RegExp(`^${word}$`));
+    expect(screen.queryByText('Catálogo')).not.toBeInTheDocument();
+  });
+
+  it('gives the status pill of a tile without a catalog the look and place of the "Catálogo" pill', async () => {
+    const { unmount } = render(<BusinessTile business={bakery} openStatus={open} onOpen={() => {}} />);
+    const statusPillClassName = (screen.getByText('Abierto').parentElement as HTMLElement).className;
+    unmount();
+
+    renderWithRouter(<BusinessTile business={catalogBakery} openStatus={open} onOpen={() => {}} />);
+    await screen.findByRole('link', { name: catalogLinkName });
+
+    expect(statusPillClassName).toBe(catalogPill().className);
+  });
+
+  it('shows no pill on a tile without a catalog when the status is none', () => {
+    render(<BusinessTile business={bakery} openStatus={{ kind: 'none' }} onOpen={() => {}} />);
+
+    expect(screen.queryByText(/^(Abierto|Cerrado)$/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Catálogo')).not.toBeInTheDocument();
+  });
+
+  it('still opens the dialog from a tile without a catalog that shows a status, in admin mode too', () => {
+    const onOpen = vi.fn();
+    render(<BusinessTile business={bakery} adminMode openStatus={closed} onOpen={onOpen} />);
+
+    expect(screen.getByText('Cerrado')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver detalles de Panadería La Esquina' }));
+
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the dot of a tile without a catalog from assistive technology', () => {
+    render(<BusinessTile business={bakery} openStatus={open} onOpen={() => {}} />);
+
+    const hidden = (screen.getByText('Abierto').parentElement as HTMLElement).querySelectorAll('[aria-hidden="true"]');
+    expect(hidden).toHaveLength(1);
+    expect(hidden[0]).toHaveTextContent('');
+  });
+
+  it('still links a closed tile to its store page', async () => {
+    renderWithRouter(<BusinessTile business={catalogBakery} openStatus={closed} onOpen={() => {}} />);
+
+    expect(await screen.findByRole('link', { name: catalogLinkName })).toHaveAttribute('href', `/store/${bakery.id}`);
+  });
+
+  it('shows the status in admin mode too', async () => {
+    renderWithRouter(<BusinessTile business={catalogBakery} adminMode openStatus={open} onOpen={() => {}} />);
+
+    await screen.findByRole('button', { name: 'Ver detalles de Panadería La Esquina' });
+    expect(catalogPill()).toHaveTextContent('CatálogoAbierto');
+  });
+
+  it('hides the dot and the separator from assistive technology', async () => {
+    renderWithRouter(<BusinessTile business={catalogBakery} openStatus={open} onOpen={() => {}} />);
+
+    await screen.findByRole('link', { name: catalogLinkName });
+    const hidden = catalogPill().querySelectorAll('[aria-hidden="true"]');
+    expect(hidden.length).toBeGreaterThanOrEqual(2);
+    hidden.forEach((element) => expect(element).toHaveTextContent(''));
   });
 });

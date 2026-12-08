@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { Business } from '../../../src/api/businesses.ts';
 import { BusinessResults } from '../../../src/features/businesses/BusinessResults.tsx';
 import { FeaturedSection } from '../../../src/features/businesses/FeaturedSection.tsx';
+import type { Clock } from '../../../src/clock.ts';
+
+/** Any clock: these businesses have no catalog, so no status is shown. */
+const CLOCK: Clock = { date: '2026-12-05', dayOfWeek: 6, minutes: 600 };
 
 function business(id: string, name: string): Business {
   return {
@@ -18,6 +22,7 @@ function business(id: string, name: string): Business {
     description: null,
     instagramUrl: null,
     hasCatalog: false,
+    closedOn: null,
   };
 }
 
@@ -30,7 +35,7 @@ const tileNames = (container: HTMLElement) =>
 
 describe('FeaturedSection', () => {
   it('shows the title, the subtitle, and the tiles in the given order', () => {
-    render(<FeaturedSection businesses={businesses} onOpen={() => {}} />);
+    render(<FeaturedSection clock={CLOCK} businesses={businesses} onOpen={() => {}} />);
 
     const section = screen.getByRole('region', { name: 'Visítalos en su tienda' });
     expect(within(section).getByRole('heading', { level: 2 })).toHaveTextContent('Visítalos en su tienda');
@@ -39,7 +44,7 @@ describe('FeaturedSection', () => {
   });
 
   it('renders nothing for an empty list', () => {
-    const { container } = render(<FeaturedSection businesses={[]} onOpen={() => {}} />);
+    const { container } = render(<FeaturedSection clock={CLOCK} businesses={[]} onOpen={() => {}} />);
 
     expect(container).toBeEmptyDOMElement();
   });
@@ -47,29 +52,29 @@ describe('FeaturedSection', () => {
 
 describe('BusinessResults', () => {
   it('titles the section "Todos los negocios" with no category', () => {
-    render(<BusinessResults businesses={businesses} categoryLabel={null} onOpen={() => {}} />);
+    render(<BusinessResults clock={CLOCK} businesses={businesses} categoryLabel={null} onOpen={() => {}} />);
 
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Todos los negocios');
   });
 
   it('titles the section with the category label when one is selected', () => {
-    render(<BusinessResults businesses={businesses} categoryLabel="Panadería" onOpen={() => {}} />);
+    render(<BusinessResults clock={CLOCK} businesses={businesses} categoryLabel="Panadería" onOpen={() => {}} />);
 
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Panadería');
   });
 
   it('shows the count inside a status element', () => {
     const { rerender } = render(
-      <BusinessResults businesses={businesses.slice(0, 1)} categoryLabel={null} onOpen={() => {}} />,
+      <BusinessResults clock={CLOCK} businesses={businesses.slice(0, 1)} categoryLabel={null} onOpen={() => {}} />,
     );
     expect(screen.getByRole('status')).toHaveTextContent('1 negocio');
 
-    rerender(<BusinessResults businesses={businesses} categoryLabel={null} onOpen={() => {}} />);
+    rerender(<BusinessResults clock={CLOCK} businesses={businesses} categoryLabel={null} onOpen={() => {}} />);
     expect(screen.getByRole('status')).toHaveTextContent('3 negocios');
   });
 
   it('shows the tiles in the given order', () => {
-    render(<BusinessResults businesses={businesses} categoryLabel={null} onOpen={() => {}} />);
+    render(<BusinessResults clock={CLOCK} businesses={businesses} categoryLabel={null} onOpen={() => {}} />);
 
     expect(tileNames(screen.getByRole('region', { name: 'Todos los negocios' }))).toEqual([
       'Arepas La Mona',
@@ -79,7 +84,7 @@ describe('BusinessResults', () => {
   });
 
   it('shows the no-results message in place of the list for an empty list (AC-7.5)', () => {
-    render(<BusinessResults businesses={[]} categoryLabel="Panadería" onOpen={() => {}} />);
+    render(<BusinessResults clock={CLOCK} businesses={[]} categoryLabel="Panadería" onOpen={() => {}} />);
 
     expect(screen.getByText('No encontramos negocios')).toBeInTheDocument();
     expect(screen.getByText('Prueba con otra búsqueda o categoría.')).toBeInTheDocument();

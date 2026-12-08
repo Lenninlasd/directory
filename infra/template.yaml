@@ -238,6 +238,12 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /businesses/{id}/opening-hours
             Method: PUT
+        SaveClosedToday:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /businesses/{id}/closed-today
+            Method: PUT
         # The business catalog routes (business-catalog spec). The public one needs no key; Express checks the
         # admin key on the other three, which are deployed to prod too, where no draft exists (add-catalog-api D-13).
         ReadPublicCatalog:

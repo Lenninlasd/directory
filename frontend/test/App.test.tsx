@@ -87,6 +87,7 @@ describe('App: from a tile to the store page and back', () => {
     name: 'Café del Río',
     category: 'Cafetería',
     hasCatalog: false,
+    closedOn: null,
   });
   const storeHeading = { level: 1, name: 'Panadería La Esquina' } as const;
   const catalogLinkName = 'Ver catálogo de Panadería La Esquina';

@@ -114,6 +114,12 @@
   --color-terracotta: #b4472e;
   /* Part headings. */
   --color-moss: #4a5530;
+  /*
+   * The dot of an open store (directory spec, "Store open status"; add-store-open-status design D-10). A graphic
+   * object, never text: 4.2 on paper, 3.9 on cream, 4.3 on surface, 3.9 on canvas (WCAG 1.4.11, at least 3:1).
+   * Not the WhatsApp green, which means "WhatsApp" across the site.
+   */
+  --color-open: #2f8a3e;
 
   --spacing: 0.25rem;
 

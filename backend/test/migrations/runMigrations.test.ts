@@ -350,6 +350,17 @@ describe('migration files in backend/migrations', () => {
     // Design D-9: a mistaken delete must never remove a published catalog silently.
     expect(sql).not.toMatch(/ON DELETE/i);
   });
+
+  it('010_add_business_closed_on.sql adds exactly one nullable date column (add-store-open-status design D-1)', () => {
+    const statement = readFileSync(join(directory, '010_add_business_closed_on.sql'), 'utf8')
+      .split('\n')
+      .filter((line) => !line.startsWith('--'))
+      .join('\n');
+    expect(statement).toMatch(/^ALTER TABLE businesses\b/m);
+    expect(statement.match(/ADD COLUMN \w+ [^,;]+/g)).toEqual(['ADD COLUMN closed_on DATE NULL']);
+    // A nullable column with no default, so the deployed backend keeps working (infrastructure spec, "Database migrations").
+    expect(statement).not.toMatch(/\bDEFAULT\b/i);
+  });
 });
 
 describe('dev seed in backend/seeds', () => {

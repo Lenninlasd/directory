@@ -161,6 +161,17 @@ describe('store page strings', () => {
     );
   });
 
+  it('has the exact texts of the closed today switch (business-editing spec, "Closed today control")', () => {
+    expect(strings).toMatchObject({
+      receiveOrdersToday: 'Recibir pedidos hoy',
+      receiveOrdersByHours: 'Según el horario',
+      closedForTheDay: 'Cerrada por hoy',
+      saving: 'Guardando…',
+      closedTodaySaved: 'Estado actualizado',
+      closedTodayError: 'No pudimos cambiar el estado. Inténtalo de nuevo.',
+    });
+  });
+
   it('writes the lines of the order message (directory spec, "Store page order message")', () => {
     expect(strings.orderMessageGreeting('Panadería La Esquina')).toBe(
       'Hola, quiero hacer este pedido en *Panadería La Esquina*:',
