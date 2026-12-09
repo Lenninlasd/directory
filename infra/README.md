@@ -184,6 +184,8 @@ Refused: prod accepts only the file last applied to dev. Import this file into d
 
 Any answer other than `prod` prints `Stopped. prod was not changed.`
 
+**5. Recompute the embeddings.** After each apply, run the embeddings command in the same environment ("Embeddings" below), so the directory assistant finds the new and changed businesses by meaning.
+
 **What a refused file looks like.** The whole file is refused if one business breaks a rule, and nothing is written. Each problem names the position, place id, and field, never the value:
 
 ```
@@ -264,7 +266,39 @@ Dry run: nothing was written. Run again with --apply to promote this catalog to 
 
 With `--apply` and `prod` typed, it writes the `dev` products in one `prod` transaction, reads them back, and commits only when their fingerprint is the `dev` one. It then prints `Promoted to prod: 41 products, fingerprint <hash>.` Otherwise it prints `The promotion was rolled back: ...` and `prod` stays as it was. When both fingerprints are already equal, it prints `prod is up to date: it publishes the same catalog as dev. Nothing was written.` Any answer other than `prod` prints `Stopped. prod was not changed.`
 
+**5. Recompute the embeddings.** Publishing and promoting replace the business's product rows, so the new rows have no embedding. Run the embeddings command in `dev` after publishing there, and in `prod` after promoting ("Embeddings" below).
+
 **Errors.** As with the business import, a paused `dev` cluster fails the first read with `DatabaseResumingException`, and a failed write rolls back and prints the error name only, since a database message can quote a menu value.
+
+### Embeddings (add-directory-assistant)
+
+The directory assistant finds businesses and products by meaning, with one embedding in each row (semantic-search spec). This command recomputes every embedding of one environment with Voyage AI. Run it in an environment after every business import, catalog publication, or catalog promotion there, and after the embedding model changes. Until then, new products are found only by their words, and a changed business is found by its previous text.
+
+It needs the Voyage AI key of that environment ("Secret parameters" below), and the migrations up to `014`.
+
+```
+node backend/scripts/embeddings.ts dev           # dry run: prints the counts, sends nothing to Voyage AI
+node backend/scripts/embeddings.ts dev --apply   # computes and writes every embedding
+```
+
+```
+Embeddings for dev, with voyage-4:
+  Businesses: 52
+  Products: 310
+Wrote the embeddings of 52 businesses and 310 products in dev.
+```
+
+It sends Voyage AI the name, category, and description of every business, and the category, name, variant, and description of every published product: never a price or a private field. It prints counts only. `prod` works the same way, and asks nothing: the command changes only the embedding columns.
+
+To check the result, count the rows with an embedding. Both numbers match the command's:
+
+```
+aws rds-data execute-statement --region us-east-1 --resource-arn "$CLUSTER_ARN" --secret-arn "$SECRET_ARN" \
+  --database alameda --sql "SELECT (SELECT count(*) FROM businesses WHERE embedding IS NOT NULL) AS businesses, \
+  (SELECT count(*) FROM products WHERE embedding IS NOT NULL) AS products"
+```
+
+**Errors.** If Voyage AI refuses a request, the command prints its HTTP status and stops: `401` is a wrong key, and `429` is the account's rate limit. If a write fails, it prints the error name only, since a database message can quote an embedding. In both cases the rows already written keep their new embedding, and running the command again completes every row. A paused `dev` cluster fails the first read with `DatabaseResumingException`: run it again after about 30 seconds.
 
 ## Rollback (002-T9, spec AC-6.3)
 
@@ -316,16 +350,17 @@ pnpm dlx wrangler@4.151.1 pages project create alameda-dev --production-branch m
 2. Put that URL in `FrontendOrigin` in the `dev` section of `infra/samconfig.toml` (`parameter_overrides`), then run `sam deploy --config-env dev` so the API allows it (CORS).
 3. For `prod`, do the same with `alameda-prod` when the directory launches (002-T10).
 
-### Secret parameters (edit-opening-hours-with-natural-language, design D-8)
+### Secret parameters (edit-opening-hours-with-natural-language, design D-8; add-directory-assistant)
 
-The editing routes need two secrets per environment. CloudFormation cannot create `SecureString` parameters, so each one is stored once by hand from your terminal. Their values never go into a file, the template, or the Lambda environment variables, which hold only the parameter names (`ADMIN_KEY_PARAMETER`, `ANTHROPIC_API_KEY_PARAMETER`).
+The editing routes need two secrets per environment, and the directory assistant needs the Voyage AI key too. CloudFormation cannot create `SecureString` parameters, so each one is stored once by hand from your terminal. Their values never go into a file, the template, or the Lambda environment variables, which hold only the parameter names (`ADMIN_KEY_PARAMETER`, `ANTHROPIC_API_KEY_PARAMETER`).
 
 | Parameter | Holds |
 |---|---|
 | `/alameda/<env>/admin-key` | The admin key of that environment: 32 random bytes in base64 |
 | `/alameda/<env>/anthropic-api-key` | An Anthropic API key used only by that environment |
+| `/alameda/<env>/voyage-api-key` | A Voyage AI API key used only by that environment (add-directory-assistant) |
 
-Both use the AWS managed key `aws/ssm` (the default for `--type SecureString`). `dev` and `prod` always have **different** values, so a `dev` key is rejected by `prod`.
+All use the AWS managed key `aws/ssm` (the default for `--type SecureString`). `dev` and `prod` always have **different** values, so a `dev` key is rejected by `prod`.
 
 **Admin key.** Generate it and store it in one step, so it never appears on screen or in your shell history:
 
@@ -348,6 +383,17 @@ aws ssm put-parameter --name /alameda/<env>/anthropic-api-key --type SecureStrin
   --value "$ANTHROPIC_KEY"
 unset ANTHROPIC_KEY
 ```
+
+**Voyage AI API key.** Create a key for that environment in the Voyage AI dashboard (**API keys**), copy it, then paste it at the hidden prompt:
+
+```
+read -rs VOYAGE_KEY
+aws ssm put-parameter --name /alameda/<env>/voyage-api-key --type SecureString --overwrite \
+  --value "$VOYAGE_KEY"
+unset VOYAGE_KEY
+```
+
+The embeddings command reads it with your own credentials.
 
 **Rotating a key.** Run the same `put-parameter` command again; `--overwrite` replaces the value. Nothing caches it, so the next request uses the new value, with no deploy (design D-8). After rotating the admin key, the browser gets a `401` on its next request, forgets the old key, and asks for the new one. For the Anthropic key, create the new key first, store it, check one interpretation (see Verification), and only then delete the old key in the Console.
 
