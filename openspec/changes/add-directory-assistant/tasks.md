@@ -51,7 +51,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Tests first: `backend/test/domain/timeZone.test.ts` gains the `clockAt` cases of `frontend/test/clock.test.ts`; `backend/test/domain/openStatus.test.ts` covers every row of the table of "Store open status" as kinds and times, a range's opening minute included and its closing minute excluded, a `closedOn` of another day ignored, no hours giving `none`, and no hours closed today giving `closedToday` with no next opening.
   - Verify: the tests pass, and the frontend's `openStatus` tests pass unchanged.
 
-- [ ] 2.2 Add `references.ts` and `citationFilter.ts` in `backend/src/assistant/` (directory-assistant spec, "References", "Grounded citations"; design D-14).
+- [x] 2.2 Add `references.ts` and `citationFilter.ts` in `backend/src/assistant/` (directory-assistant spec, "References", "Grounded citations"; design D-14).
   - Tests first:
     - `backend/test/assistant/references.test.ts`: businesses get `B1`, `B2`… and products `P1`, `P2`… in order of first appearance; the same id keeps its reference; a product reference knows its business; an unknown reference resolves to nothing;
     - `backend/test/assistant/citationFilter.test.ts`: "Pizza Nostra [B2] vende pizza hawaiana [P5]." comes out as "Pizza Nostra vende pizza hawaiana." whether the markers arrive whole or split in any place across deltas; a `[` that is not a marker is released within 6 characters; citations are collected in order, without repeats; a product citation counts for its business.
