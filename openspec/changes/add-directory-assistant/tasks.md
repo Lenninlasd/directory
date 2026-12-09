@@ -13,7 +13,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 1. Semantic search
 
-- [ ] 1.1 Add migrations `011_create_vector_extension.sql`, `012_create_unaccent_extension.sql`, `013_add_business_embedding.sql`, and `014_add_product_embedding.sql` (semantic-search spec, "Stored embeddings"; infrastructure spec, "Catalog storage"; design D-1).
+- [x] 1.1 Add migrations `011_create_vector_extension.sql`, `012_create_unaccent_extension.sql`, `013_add_business_embedding.sql`, and `014_add_product_embedding.sql` (semantic-search spec, "Stored embeddings"; infrastructure spec, "Catalog storage"; design D-1).
   - Before writing them, check `CREATE EXTENSION vector` and `unaccent` and `ADD COLUMN … vector(1024) NULL` against the Aurora PostgreSQL documentation for 17.11, and note the versions in the comment of each file, as `010` does.
   - Tests first: `backend/test/migrations/runMigrations.test.ts` already refuses a file with more than one statement; add a case that the four new files are applied in order after `010`.
   - Record pgvector 0.8.2 and `unaccent` 1.1 under "Tools and services outside the lockfile" in `docs/dependencies.md`.
