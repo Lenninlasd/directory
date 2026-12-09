@@ -47,7 +47,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 2. The assistant's building blocks
 
-- [ ] 2.1 Copy the open status into the backend: `clockAt` in `backend/src/domain/timeZone.ts`, and `backend/src/domain/openStatus.ts` without the Spanish texts (directory spec, "Store open status"; design D-18).
+- [x] 2.1 Copy the open status into the backend: `clockAt` in `backend/src/domain/timeZone.ts`, and `backend/src/domain/openStatus.ts` without the Spanish texts (directory spec, "Store open status"; design D-18).
   - Tests first: `backend/test/domain/timeZone.test.ts` gains the `clockAt` cases of `frontend/test/clock.test.ts`; `backend/test/domain/openStatus.test.ts` covers every row of the table of "Store open status" as kinds and times, a range's opening minute included and its closing minute excluded, a `closedOn` of another day ignored, no hours giving `none`, and no hours closed today giving `closedToday` with no next opening.
   - Verify: the tests pass, and the frontend's `openStatus` tests pass unchanged.
 
