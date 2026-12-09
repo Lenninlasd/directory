@@ -19,7 +19,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Record pgvector 0.8.2 and `unaccent` 1.1 under "Tools and services outside the lockfile" in `docs/dependencies.md`.
   - Verify: the tests pass, and each file is one statement that adds nothing but nullable columns or an extension.
 
-- [ ] 1.2 Add `embeddingText.ts` and `searchSettings.ts` in `backend/src/search/`, and `voyageClient.ts` over `fetch` (semantic-search spec, "Embedded text"; design D-2, D-6, D-8).
+- [x] 1.2 Add `embeddingText.ts` and `searchSettings.ts` in `backend/src/search/`, and `voyageClient.ts` over `fetch` (semantic-search spec, "Embedded text"; design D-2, D-6, D-8).
   - Tests first:
     - `backend/test/search/embeddingText.test.ts`: the business and product texts of the spec's scenarios; empty fields skipped; no location summary, price, currency, or private field ever in the text; the field list is the same one the word search uses (an exported constant read by task 1.3);
     - `backend/test/search/voyageClient.test.ts`, with a fake `fetch`: the URL, the `Authorization` header, `model: 'voyage-4'`, `output_dimension: 1024`, `input_type` `query` or `document`; embeddings returned in `index` order; a non-`200` answer throws an error that names the status and holds no response body and no key; a request over 3 seconds is aborted.

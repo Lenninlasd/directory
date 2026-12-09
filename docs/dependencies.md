@@ -38,6 +38,7 @@ Version ranges live in each `package.json` and exact versions in `pnpm-lock.yaml
 | Anthropic API (Claude Haiku 5.5) | external paid service, called by the backend | Interprets opening hours requests written in Spanish (edit-opening-hours-with-natural-language) | 2026-11-11, owner in chat |
 | pgvector `0.8.2` (PostgreSQL extension `vector`) | Aurora PostgreSQL 17.11, created by migration `011` | Stores the embeddings of businesses and products in their own rows and computes the cosine distance of the hybrid search (add-directory-assistant, design D-1) | 2026-12-08, owner in chat |
 | `unaccent` `1.1` (PostgreSQL extension) | Aurora PostgreSQL 17.11, created by migration `012` | Makes the word search and the category filter ignore accents (add-directory-assistant, design D-4) | 2026-12-08, owner in chat |
+| Voyage AI (`voyage-4`, 1024 dimensions) | external service with free tokens, called by the backend with Node's `fetch`, no SDK package | Embeds the text of businesses and published products, and what the visitor types (add-directory-assistant, design D-6). The account does not opt out of training, so Voyage AI may use the text it receives to train its models (proposal, owner decision) | 2026-12-08, owner in chat |
 
 Tools outside the lockfile are documented with their required version in `infra/README.md`.
 
