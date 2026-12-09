@@ -26,7 +26,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Record Voyage AI (`voyage-4`, called with `fetch`, no SDK, training not opted out) in `docs/dependencies.md`.
   - Verify: the tests pass.
 
-- [ ] 1.3 Add `hybridSearchRepository.ts` with one statement per target, businesses and products (semantic-search spec, "Hybrid search", "Missing or outdated embeddings"; directory-assistant spec, "Tool search_businesses", "Tool search_products"; design D-3, D-4, D-5, D-17).
+- [x] 1.3 Add `hybridSearchRepository.ts` with one statement per target, businesses and products (semantic-search spec, "Hybrid search", "Missing or outdated embeddings"; directory-assistant spec, "Tool search_businesses", "Tool search_products"; design D-3, D-4, D-5, D-17).
   - Tests first, in `backend/test/repositories/hybridSearchRepository.test.ts`, with a fake `execute`:
     - the embedding is sent as a `[…]` text parameter with numbers rounded to 6 decimals and cast in SQL, and no column `embedding` is selected;
     - only rows with the current `embedding_model` are ranked by meaning, with `:minSimilarity`; the word ranking reads the fields of task 1.2 through `unaccent` and the `spanish` configuration, and builds an OR query with `tsvector_to_array` and `to_tsquery('simple', …)`;
