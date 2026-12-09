@@ -36,7 +36,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - the question's text reaches the SQL only as a parameter.
   - Verify: the tests pass.
 
-- [ ] 1.4 Add `embeddingRepository.ts` and the command `backend/scripts/embeddings.ts <dev|prod> [--apply]`, and document it in `infra/README.md` with the Voyage AI key's `put-parameter` command (semantic-search spec, "Embeddings command", "Embeddings stay in the database"; infrastructure spec, "Infrastructure as code"; design D-7).
+- [x] 1.4 Add `embeddingRepository.ts` and the command `backend/scripts/embeddings.ts <dev|prod> [--apply]`, and document it in `infra/README.md` with the Voyage AI key's `put-parameter` command (semantic-search spec, "Embeddings command", "Embeddings stay in the database"; infrastructure spec, "Infrastructure as code"; design D-7).
   - Tests first, in `backend/test/scripts/embeddings.test.ts`, with injected stack settings, key reader, embedder, and database:
     - a dry run prints how many businesses and products it would embed, calls no embedder, and writes nothing;
     - `--apply` embeds in batches of at most 128 texts with `input_type` `document` and writes one `UPDATE` per row with the model name;
