@@ -11,6 +11,10 @@ interface BusinessResultsProps {
   businesses: readonly Business[];
   /** The selected category label, or null for "Todos". */
   categoryLabel: string | null;
+  /** What the search field holds: it titles the list and is highlighted in the tiles. */
+  searchText?: string;
+  /** Whether the section "Asistente" follows the list, which shortens the no-results message. */
+  isAssistantShown?: boolean;
   /** In admin mode every tile opens the detail dialog. Off unless the directory says so. */
   adminMode?: boolean;
   onOpen: (business: Business, trigger: HTMLElement) => void;
@@ -19,18 +23,26 @@ interface BusinessResultsProps {
 }
 
 // The full list (spec 003 FR-7): title, a count that screen readers announce, and the tile grid.
-export function BusinessResults({ businesses, categoryLabel, adminMode = false, onOpen, clock }: BusinessResultsProps) {
+export function BusinessResults({
+  businesses,
+  categoryLabel,
+  searchText = '',
+  isAssistantShown = false,
+  adminMode = false,
+  onOpen,
+  clock,
+}: BusinessResultsProps) {
   const titleId = useId();
 
   if (businesses.length === 0) {
-    return <NoResults />;
+    return <NoResults isShort={isAssistantShown} />;
   }
 
   return (
     <section aria-labelledby={titleId} className="mt-6">
       <div className="mb-3 px-4">
         <h2 id={titleId} className="text-xl font-bold tracking-tight text-ink">
-          {categoryLabel ?? strings.allBusinessesTitle}
+          {searchText.trim() !== '' ? strings.matchesTitle : (categoryLabel ?? strings.allBusinessesTitle)}
         </h2>
         {/* role="status" is polite, so the count is announced after typing pauses (plan R-6). */}
         <p role="status" className="text-sm text-ink-muted">
@@ -42,6 +54,7 @@ export function BusinessResults({ businesses, categoryLabel, adminMode = false, 
           <li key={business.id} className="min-w-0">
             <BusinessTile
               business={business}
+              searchText={searchText}
               adminMode={adminMode}
               openStatus={openStatus(business.openingHours, business.closedOn, clock)}
               onOpen={(trigger) => onOpen(business, trigger)}

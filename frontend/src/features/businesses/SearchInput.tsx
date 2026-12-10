@@ -7,11 +7,13 @@ import { useTypedExample } from './useTypedExample.ts';
 interface SearchInputProps {
   value: string;
   onChange: (value: string) => void;
+  /** Enter, or the search key of a phone keyboard (directory spec, "Search", scenario "Asking the assistant"). */
+  onEnter?: () => void;
 }
 
 // Controlled search field (spec 003 AC-2.5). It has its own clear button because some browsers
 // show no built-in one, so the native control is hidden to avoid showing two.
-export function SearchInput({ value, onChange }: SearchInputProps) {
+export function SearchInput({ value, onChange, onEnter }: SearchInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   // The example questions stop for good at the first focus, so visitors can stop the movement (directory spec,
   // "Search", scenario "Example questions stop"; add-directory-assistant design D-35).
@@ -25,8 +27,14 @@ export function SearchInput({ value, onChange }: SearchInputProps) {
       <input
         ref={inputRef}
         type="search"
+        enterKeyHint="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            onEnter?.();
+          }
+        }}
         aria-label={strings.searchLabel}
         onFocus={() => setWasFocused(true)}
         placeholder={isReducedMotion ? strings.searchPlaceholder : example}

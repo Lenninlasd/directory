@@ -206,8 +206,42 @@ describe('Directory: filtering', () => {
 
     fireEvent.change(search, { target: { value: 'dulces' } });
 
-    expect(tileNames(resultsSection())).toEqual(['Dulces de Ana']);
-    expect(within(resultsSection()).getByRole('status')).toHaveTextContent('1 negocio');
+    expect(tileNames(resultsSection('Coincidencias'))).toEqual(['Dulces de Ana']);
+    expect(within(resultsSection('Coincidencias')).getByRole('status')).toHaveTextContent('1 negocio');
+  });
+
+  // directory spec, "Full list", scenarios "Section title" and "Section title while searching".
+  it('titles the section "Coincidencias" only while the field has text, with a category or without it', async () => {
+    fetchBusinessesMock.mockResolvedValue(neighborhood);
+    renderDirectory();
+    const search = await screen.findByRole('searchbox');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cafetería' }));
+    fireEvent.change(search, { target: { value: 'c' } });
+    expect(tileNames(resultsSection('Coincidencias'))).toEqual(['Café del Río', 'Tinto Express']);
+
+    fireEvent.change(search, { target: { value: '  ' } });
+    expect(resultsSection('Cafetería')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Todos' }));
+    expect(resultsSection('Todos los negocios')).toBeInTheDocument();
+  });
+
+  // directory spec, "Search", scenarios "Highlight" and "Highlight and assistive technology".
+  it('highlights the match in the name and the category, and keeps the accessible names', async () => {
+    fetchBusinessesMock.mockResolvedValue(neighborhood);
+    renderDirectory();
+    const search = await screen.findByRole('searchbox');
+
+    fireEvent.change(search, { target: { value: 'cafe' } });
+
+    const section = resultsSection('Coincidencias');
+    const tile = within(section).getByRole('button', { name: 'Ver detalles de Café del Río' }).closest('article');
+    expect([...(tile?.querySelectorAll('mark') ?? [])].map((mark) => mark.textContent)).toEqual(['Café', 'Cafe']);
+    expect(within(section).getByRole('heading', { level: 3, name: 'Café del Río' })).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: '' } });
+    expect(document.querySelector('mark')).toBeNull();
   });
 
   it('filters the results by category and titles the section with it', async () => {
@@ -228,10 +262,28 @@ describe('Directory: filtering', () => {
     renderDirectory();
     const search = await screen.findByRole('searchbox');
 
-    fireEvent.change(search, { target: { value: 'zapatería' } });
+    // Under 3 characters the section "Asistente" is not shown, so the message is the full one.
+    fireEvent.change(search, { target: { value: ' zz ' } });
 
     expect(screen.getByText('No encontramos negocios')).toBeInTheDocument();
     expect(screen.getByText('Prueba con otra búsqueda o categoría.')).toBeInTheDocument();
+    expect(screen.queryByText('Ningún negocio coincide por nombre o categoría.')).not.toBeInTheDocument();
+    expect(screen.getByRole('searchbox')).toHaveValue(' zz ');
+    expect(screen.getByRole('navigation', { name: 'Categorías' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
+  });
+
+  // directory spec, "Full list", scenario "Nothing matches while the assistant is shown".
+  it('shows only the short message when nothing matches 3 characters or more', async () => {
+    fetchBusinessesMock.mockResolvedValue(neighborhood);
+    renderDirectory();
+    const search = await screen.findByRole('searchbox');
+
+    fireEvent.change(search, { target: { value: 'zapatería' } });
+
+    expect(screen.getByText('Ningún negocio coincide por nombre o categoría.')).toBeInTheDocument();
+    expect(screen.queryByText('No encontramos negocios')).not.toBeInTheDocument();
+    expect(screen.queryByText('Prueba con otra búsqueda o categoría.')).not.toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toHaveValue('zapatería');
     expect(screen.getByRole('navigation', { name: 'Categorías' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();

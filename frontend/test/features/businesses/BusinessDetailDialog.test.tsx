@@ -650,7 +650,7 @@ describe('BusinessDetailDialog: admin mode', () => {
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar negocios' }), { target: { value: 'tutorías' } });
 
-    const results = screen.getByRole('region', { name: 'Todos los negocios' });
+    const results = screen.getByRole('region', { name: 'Coincidencias' });
     expect(within(results).getByText('1 negocio')).toBeInTheDocument();
   });
 });

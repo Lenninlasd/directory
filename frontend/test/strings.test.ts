@@ -42,6 +42,13 @@ describe('strings', () => {
     ]);
   });
 
+  it('has the exact texts of the full list while searching (directory spec, "Interface text")', () => {
+    expect(strings).toMatchObject({
+      matchesTitle: 'Coincidencias',
+      noMatches: 'Ningún negocio coincide por nombre o categoría.',
+    });
+  });
+
   it('has the exact texts of the opening hours and website rows (directory spec, "Interface text")', () => {
     expect(strings).toMatchObject({
       openingHoursLabel: 'Horario',

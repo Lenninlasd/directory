@@ -135,7 +135,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 4. Frontend
 
-- [ ] 4.1 Highlight the matches, add Enter and the search key to `SearchInput`, title the list "Coincidencias" while searching, and add the short empty state (directory spec, "Search", "Full list", "Interface text"; design D-29, D-31).
+- [x] 4.1 Highlight the matches, add Enter and the search key to `SearchInput`, title the list "Coincidencias" while searching, and add the short empty state (directory spec, "Search", "Full list", "Interface text"; design D-29, D-31).
   - Tests first:
     - `frontend/test/features/businesses/highlight.test.ts`: "cafe" in "Café del Río" marks "Café"; "pena" in "Peña" marks "Peña"; case, accents, and surrounding spaces ignored; no match gives one plain segment;
     - `frontend/test/features/businesses/SearchInput.test.tsx`: `enterkeyhint="search"`; Enter calls `onEnter` once; other keys do not;

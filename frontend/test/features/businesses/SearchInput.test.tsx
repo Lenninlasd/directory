@@ -35,6 +35,26 @@ describe('SearchInput', () => {
     expect(onChange).toHaveBeenCalledWith('');
     expect(screen.getByRole('searchbox')).toHaveFocus();
   });
+
+  // directory spec, "Search", scenarios "Asking the assistant" and "Search key on phones".
+  it('shows a search key on the keyboard of a phone', () => {
+    render(<SearchInput value="" onChange={() => {}} />);
+
+    expect(screen.getByRole('searchbox')).toHaveAttribute('enterkeyhint', 'search');
+  });
+
+  it('calls onEnter once on Enter, and not on other keys', () => {
+    const onEnter = vi.fn();
+    render(<SearchInput value="cafe" onChange={() => {}} onEnter={onEnter} />);
+    const field = screen.getByRole('searchbox');
+
+    fireEvent.keyDown(field, { key: 'a' });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(onEnter).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(onEnter).toHaveBeenCalledOnce();
+  });
 });
 
 // directory spec, "Search", scenarios "Example questions" to "Example questions with reduced motion".

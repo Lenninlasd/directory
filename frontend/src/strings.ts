@@ -40,6 +40,10 @@ export const strings = {
   resultCount: (count: number): string => `${count} ${count === 1 ? 'negocio' : 'negocios'}`,
   noResultsTitle: 'No encontramos negocios',
   noResultsHint: 'Prueba con otra búsqueda o categoría.',
+  /** Title of the full list while searching. */
+  matchesTitle: 'Coincidencias',
+  /** In place of the two texts of no results while the section "Asistente" is shown. */
+  noMatches: 'Ningún negocio coincide por nombre o categoría.',
   viewDetailsLabel: (businessName: string): string => `Ver detalles de ${businessName}`,
   closeDialogLabel: 'Cerrar',
   locationLabel: 'Ubicación',

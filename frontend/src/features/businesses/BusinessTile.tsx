@@ -6,11 +6,14 @@ import { OpenStatusBadge } from '../store/OpenStatusBadge.tsx';
 import type { OpenStatus } from '../store/openStatus.ts';
 import { CategoryCover } from './CategoryCover.tsx';
 import { opensStorePage } from './directory.ts';
+import { highlightSegments } from './highlight.ts';
 import { StoreTypeBadge } from './StoreTypeBadge.tsx';
 import { WhatsAppIconLink } from './WhatsAppButton.tsx';
 
 interface BusinessTileProps {
   business: Business;
+  /** Highlighted in the name and the category (directory spec, "Search", scenario "Highlight"). */
+  searchText?: string;
   /** In admin mode every tile opens the detail dialog (directory spec, "Business tile", scenario "Admin mode"). */
   adminMode?: boolean;
   /**
@@ -32,6 +35,18 @@ const NO_STATUS: OpenStatus = { kind: 'none' };
 const coverPillClassName =
   'absolute top-2 right-2 inline-flex items-center gap-1.5 rounded-full bg-surface px-2 py-1 text-xs font-medium text-ink shadow-sm';
 
+function HighlightedText({ text, searchText }: { text: string; searchText: string }) {
+  return highlightSegments(text, searchText).map((segment, index) =>
+    segment.isMatch ? (
+      <mark key={index} className="bg-highlight text-inherit">
+        {segment.text}
+      </mark>
+    ) : (
+      segment.text
+    ),
+  );
+}
+
 const stretchedControlClassName =
   'absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink';
 
@@ -39,7 +54,13 @@ const stretchedControlClassName =
 // link cannot sit inside a button or another link. The control is a router link to the store page for a business
 // with a catalog, and otherwise the button that opens the dialog (add-store-page design D-6). Shows only the
 // attributes of AC-5.1 and AC-5.2 (AC-5.8), the "Catálogo" label, and the open status.
-export function BusinessTile({ business, adminMode = false, onOpen, openStatus = NO_STATUS }: BusinessTileProps) {
+export function BusinessTile({
+  business,
+  searchText = '',
+  adminMode = false,
+  onOpen,
+  openStatus = NO_STATUS,
+}: BusinessTileProps) {
   return (
     <article className="group relative min-w-0">
       {opensStorePage(business, adminMode) ? (
@@ -96,9 +117,13 @@ export function BusinessTile({ business, adminMode = false, onOpen, openStatus =
         )}
       </CategoryCover>
       <div className="mt-2 min-w-0">
-        <h3 className="truncate font-semibold text-ink">{business.name}</h3>
+        <h3 className="truncate font-semibold text-ink">
+          <HighlightedText text={business.name} searchText={searchText} />
+        </h3>
         <p className="truncate text-sm text-ink-muted">
-          <span>{business.category}</span>
+          <span>
+            <HighlightedText text={business.category} searchText={searchText} />
+          </span>
           <span aria-hidden="true"> · </span>
           <span>{business.locationSummary}</span>
         </p>

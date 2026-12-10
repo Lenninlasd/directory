@@ -65,6 +65,7 @@ export function Directory({ isHidden = false }: DirectoryProps) {
     [businesses, searchText, categoryKey],
   );
   const categoryLabel = categoryOptions.find((option) => option.key === categoryKey)?.label ?? null;
+  const isAssistantShown = searchText.trim().length >= 3;
   const hasBusinesses = !isPending && !isError && businesses.length > 0;
 
   // Read from the query data, so a reload that removes the business closes the dialog (AC-8.7).
@@ -150,6 +151,8 @@ export function Directory({ isHidden = false }: DirectoryProps) {
             <BusinessResults
               businesses={results}
               categoryLabel={categoryLabel}
+              searchText={searchText}
+              isAssistantShown={isAssistantShown}
               adminMode={adminMode}
               clock={clock}
               onOpen={handleOpen}

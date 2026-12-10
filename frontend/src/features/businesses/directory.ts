@@ -15,9 +15,14 @@ const supportedNameByKey = new Map<string, string>(
 
 const spanishCollator = new Intl.Collator('es');
 
+/** Removes diacritics and lowercases, so "Café" and "cafe" match. Keeps the spaces, for a text read letter by letter. */
+export function foldLetters(text: string): string {
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+}
+
 /** Removes diacritics, lowercases, and trims, so "  Café " and "cafe" match (AC-2.2, AC-4.2, D-8). */
 export function normalizeForMatching(text: string): string {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+  return foldLetters(text).trim();
 }
 
 /**
