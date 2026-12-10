@@ -120,29 +120,36 @@ export async function embeddings(args: string[], dependencies: EmbeddingsDepende
   return 0;
 }
 
+/** The database of a stack, through the Data API. Also used by assistantLocal.ts. */
+export function connectWithDataApi(settings: StackSettings): Execute {
+  return createDataApi(
+    { resourceArn: settings.clusterArn, secretArn: settings.secretArn, database: settings.databaseName },
+    new RDSDataClient({ region: REGION }),
+  ).execute;
+}
+
+/** Reads the Voyage AI key of one environment with the developer's credentials. Also used by assistantLocal.ts. */
+export async function readVoyageKeyWithAwsCli(environment: string): Promise<string> {
+  const { stdout } = await promisify(execFile)('aws', [
+    'ssm',
+    'get-parameter',
+    '--name',
+    `/alameda/${environment}/voyage-api-key`,
+    '--with-decryption',
+    '--query',
+    'Parameter.Value',
+    '--region',
+    REGION,
+    '--output',
+    'text',
+  ]);
+  return stdout.trim();
+}
+
 const dependencies: EmbeddingsDependencies = {
   readStackSettings: readStackSettingsWithAwsCli,
-  connect: (settings) =>
-    createDataApi(
-      { resourceArn: settings.clusterArn, secretArn: settings.secretArn, database: settings.databaseName },
-      new RDSDataClient({ region: REGION }),
-    ).execute,
-  async readVoyageKey(environment) {
-    const { stdout } = await promisify(execFile)('aws', [
-      'ssm',
-      'get-parameter',
-      '--name',
-      `/alameda/${environment}/voyage-api-key`,
-      '--with-decryption',
-      '--query',
-      'Parameter.Value',
-      '--region',
-      REGION,
-      '--output',
-      'text',
-    ]);
-    return stdout.trim();
-  },
+  connect: connectWithDataApi,
+  readVoyageKey: readVoyageKeyWithAwsCli,
   createEmbedder: (apiKey) => createVoyageClient(apiKey),
   log: (line) => console.log(line),
   logError: (line) => console.error(line),

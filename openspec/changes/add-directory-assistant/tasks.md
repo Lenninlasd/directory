@@ -77,14 +77,14 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 3. The run, one end-to-end path at a time
 
-- [ ] 3.1 **Question → hybrid search → businesses and products.** Add `runAssistant` with the retrieval only, and a local server to run it (directory-assistant spec, "Assistant route", "Retrieval before the answer", "Retrieved cards when the assistant cannot answer", "Assistant failures"; design D-10, D-19, D-33).
+- [x] 3.1 **Question → hybrid search → businesses and products.** Add `runAssistant` with the retrieval only, and a local server to run it (directory-assistant spec, "Assistant route", "Retrieval before the answer", "Retrieved cards when the assistant cannot answer", "Assistant failures"; design D-10, D-19, D-33, D-34).
   - Path: `POST /assistant` → `parseAssistantRequest` → `embed` → `searchBusinesses` and `searchProducts` → up to 6 businesses, each with its best product → `buildCards` → one final event. With no model yet, every run ends as one whose model failed: `fallback` with the first 5 cards, or `error` when nothing was retrieved.
-  - Before starting: the owner confirms the order of the 6 businesses (design, "Open Questions"), and `dev` has the migrations up to `014`, `/alameda/dev/voyage-api-key`, and its embeddings.
-  - Files, all in `backend/`: `src/assistant/assistantRequest.ts` (the body schema), `src/assistant/assistantService.ts` (`runAssistant`), `src/assistant/assistantDependencies.ts` (its real dependencies, shared with the Lambda), and `scripts/assistantLocal.ts`.
+  - Before trying it: `dev` has the migrations up to `014`, `/alameda/dev/voyage-api-key`, and its embeddings.
+  - Files, all in `backend/`: `src/assistant/assistantRequest.ts` (the body schema), `src/assistant/retrieval.ts` (the two searches and their merge), `src/assistant/assistantService.ts` (`runAssistant`), `src/assistant/assistantDependencies.ts` (its real dependencies, shared with the Lambda), and `scripts/assistantLocal.ts`.
   - Tests first:
     - `backend/test/assistant/assistantRequest.test.ts`: every invalid body of the scenario "An invalid body" is refused, and a valid question comes out trimmed;
-    - `backend/test/assistant/assistantService.test.ts`: the question is embedded once with `input_type` `query`; the retrieval keeps up to 6 businesses, each with its best product, including a business found only through a product; the final event is `fallback` with the first 5 cards, or `error` with nothing retrieved; a failure of the embedder or of the database ends with `error`;
-    - `backend/test/scripts/assistantLocal.test.ts`: it answers only `POST /assistant`, with `400` and `{ "error": "invalid_request" }` for an invalid body and no dependency called; a valid body gets one JSON event per line; each traced dependency prints its step and returns its result unchanged; any argument prints the usage and starts nothing.
+    - `backend/test/assistant/retrieval.test.ts`: the question is embedded once with `input_type` `query`; up to 6 businesses, each with its best product, including a business found only through a product; the order of D-34, ties included;
+    - `backend/test/assistant/assistantService.test.ts`: the final event is `fallback` with the first 5 cards, or `error` with nothing retrieved; a failure of the embedder or of the database ends with `error`.
   - Verify: the tests pass, and `assistantService.ts` imports nothing from Lambda, Express, or the SDK except types.
   - Try it: `node backend/scripts/assistantLocal.ts`, then in another terminal:
 
@@ -93,7 +93,7 @@ These tasks start only after the owner approves the whole change in chat and the
       -d '{"messages":[{"role":"user","content":"pizza hawaiana"}],"trigger":"enter"}'
     ```
 
-    `curl` prints one `fallback` line with the businesses and their products. The server's terminal prints the embedding, the businesses found, the products found, and the rows read for the cards, in that order. It costs one embedding, and Claude is not called.
+    `curl` prints one `fallback` line with the businesses and their products. It costs one embedding, and Claude is not called.
   - Not yet: Claude, the references, the log line.
 
 - [ ] 3.2 **Claude answers from what was retrieved.** Add `assistantPrompt.ts`, `modelRequest.ts`, and one streamed call to `runAssistant` (directory-assistant spec, "References", "Assistant answer", "Assistant stream", "Grounded citations"; design D-11 to D-15).
@@ -103,7 +103,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - `backend/test/assistant/assistantService.test.ts`, with a fake `streamModel` that plays scripted rounds: a run emits `text` events without references and ends with one `answer` event with its cards; a citation of an unknown reference is dropped, and only 5 cards are sent; a model error, or any stop other than `end_turn`, ends with `fallback`; the call's timeout comes from `modelCallTimeout`.
   - Record Claude Sonnet 5.5 next to Claude Haiku 5.5 under "Anthropic API" in `docs/dependencies.md`.
   - Verify: the tests pass.
-  - Try it: the command of 3.1. `curl` prints `text` lines as they arrive and then `answer` with the cards. The server's terminal prints the message sent to Claude, with its `B1` and `P1`, and Claude's text with its citations, to compare with what `curl` received. It costs about US$0.01.
+  - Try it: the command of 3.1. `curl` prints `text` lines as they arrive and then `answer` with the cards. It costs about US$0.01.
   - Not yet: tools, so "¿qué está abierto ahora?" has no exact answer.
 
 - [ ] 3.3 **Claude asks for more data.** Send the three tools and add the loop (directory-assistant spec, "Assistant tools", "Assistant stream", "Run limits"; design D-11, D-12, D-16).
@@ -113,16 +113,15 @@ These tasks start only after the owner approves the whole change in chat and the
     - `assistantService.test.ts`: a tool round emits the `status` activity of the table, appends the assistant content unchanged, and sends all tool results in one user message, with `is_error` for an invalid input; a fifth round and a seventh call run nothing and end with `fallback`; a business that only a tool returned can be cited.
   - The round and call limits come with the loop, so a run on a person's machine can never loop without end.
   - Verify: the tests pass.
-  - Try it: the command of 3.1 with "¿qué comida rápida está abierta ahora?". `curl` prints a `status` line before the text, and the server's terminal prints each tool with its input and its result. It costs about US$0.02. Then "pizza hawaiana" again, which should still need no tool.
+  - Try it: the command of 3.1 with "¿qué comida rápida está abierta ahora?". `curl` prints a `status` line before the text. It costs about US$0.02. Then "pizza hawaiana" again, which should still need no tool.
   - Not yet: the token and time budgets, and the log line.
 
 - [ ] 3.4 **What happens when something goes wrong.** Add the budgets, the closed stream, and the log line (directory-assistant spec, "Run limits", "Retrieved cards when the assistant cannot answer", "Assistant failures", "Assistant privacy", "Assistant log line"; design D-16, D-20, D-21, D-33).
   - Path: any step of 3.1 to 3.3 fails or reaches a limit → `fallback` with the retrieved cards, or `error` → one log line.
   - Tests first:
-    - `assistantService.test.ts`: the input-token budget and the time budget each end with `fallback` and the first 5 retrieved cards, or with `error` when nothing was retrieved; `refusal`, `max_tokens`, a model error, and an Anthropic spending-limit error end with `fallback`, and no second model is called; a database failure after the retrieval ends with `fallback`; after `isClosed()` turns true, no further model call starts; exactly one log line per run, with the fields of design D-20, and no question, answer, tool input or result, or provider message in it;
-    - `assistantLocal.test.ts`: `--fail embed` and `--fail model` make that dependency throw, and any other value prints the usage; a closed connection makes `isClosed()` true and aborts the model call.
+    - `assistantService.test.ts`: the input-token budget and the time budget each end with `fallback` and the first 5 retrieved cards, or with `error` when nothing was retrieved; `refusal`, `max_tokens`, a model error, and an Anthropic spending-limit error end with `fallback`, and no second model is called; a database failure after the retrieval ends with `fallback`; after `isClosed()` turns true, no further model call starts; exactly one log line per run, with the fields of design D-20, and no question, answer, tool input or result, or provider message in it.
   - Verify: the tests pass.
-  - Try it: start the server with `--fail model`, and the command of 3.1 gives the retrieved cards; with `--fail embed`, the error. Both cost nothing in Claude. Then, without `--fail`, press Ctrl+C in `curl` in the middle of an answer. Each run ends with its log line in the server's terminal, with counts only.
+  - Try it: disconnect the machine from the internet and ask, which gives the `error` event. Then, connected again, press Ctrl+C in `curl` in the middle of an answer. Each run ends with its log line in the server's terminal, with counts only.
 
 - [ ] 3.5 **The same run inside the Lambda.** Add the streaming handler `src/handlers/assistant.ts` and the `awslambda` declaration (directory-assistant spec, "Assistant route", "Assistant stream"; infrastructure spec, "Cross-origin access"; design D-9, D-21).
   - Path: API Gateway event → `parseAssistantRequest` → `runAssistant`, both unchanged → the response stream.
