@@ -13,11 +13,11 @@ import { readStackSettingsWithAwsCli } from './migrate.ts';
 
 const PORT = 3001;
 
-const dependencies = createAssistantDependencies({
+const connections = {
   execute: connectWithDataApi(await readStackSettingsWithAwsCli('alameda-dev')),
   voyageApiKey: await readApiKeyWithAwsCli('dev', 'voyage-api-key'),
   anthropicApiKey: await readApiKeyWithAwsCli('dev', 'anthropic-api-key'),
-});
+};
 
 const app = express();
 
@@ -27,10 +27,11 @@ app.post('/assistant', express.text({ type: () => true }), async (request, respo
     response.status(400).json({ error: 'invalid_request' });
     return;
   }
+  const visitorLeft = new AbortController();
+  response.on('close', () => visitorLeft.abort());
+  const dependencies = createAssistantDependencies(connections, visitorLeft.signal);
   response.type('application/x-ndjson');
-  await runAssistant(question, { ...dependencies, isClosed: () => response.destroyed }, (event) =>
-    response.write(`${JSON.stringify(event)}\n`),
-  );
+  await runAssistant(question, dependencies, (event) => response.write(`${JSON.stringify(event)}\n`));
   response.end();
 });
 

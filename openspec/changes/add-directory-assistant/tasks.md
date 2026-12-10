@@ -123,7 +123,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Verify: the tests pass.
   - Try it: disconnect the machine from the internet and ask, which gives the `error` event. Then, connected again, press Ctrl+C in `curl` in the middle of an answer. Each run ends with its log line in the server's terminal, with counts only.
 
-- [ ] 3.5 **The same run inside the Lambda.** Add the streaming handler `src/handlers/assistant.ts` and the `awslambda` declaration (directory-assistant spec, "Assistant route", "Assistant stream"; infrastructure spec, "Cross-origin access"; design D-9, D-21).
+- [x] 3.5 **The same run inside the Lambda.** Add the streaming handler `src/handlers/assistant.ts` and the `awslambda` declaration (directory-assistant spec, "Assistant route", "Assistant stream"; infrastructure spec, "Cross-origin access"; design D-9, D-21).
   - Path: API Gateway event → `parseAssistantRequest` → `runAssistant`, both unchanged → the response stream.
   - Tests first, in `backend/test/handlers/assistant.test.ts`, with a fake response stream and `HttpResponseStream.from`:
     - an invalid body, including a base64 body, gets `400` with `{ "error": "invalid_request" }`, and no embedder or model is called;

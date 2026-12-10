@@ -432,6 +432,15 @@ describe('runAssistant: the log line', () => {
     expect(logOf(dependencies)).toMatchObject({ outcome: 'fallback', reason: 'visitor_left' });
   });
 
+  it('says that the visitor left, when that is what ended the call', async () => {
+    const dependencies = setUpFailing({ businesses: ['a'] }, new Error('aborted'));
+    dependencies.isClosed.mockReturnValueOnce(false).mockReturnValue(true);
+
+    await run(dependencies);
+
+    expect(logOf(dependencies)).toMatchObject({ reason: 'visitor_left' });
+  });
+
   it('names the error, with its HTTP status, such as the spending limit (scenario of that name)', async () => {
     const error = Object.assign(new Error('"pizza hawaiana" was refused'), { name: 'BadRequestError', status: 400 });
     const dependencies = setUpFailing({ businesses: ['a'] }, error);

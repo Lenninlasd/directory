@@ -174,7 +174,7 @@ export async function runAssistant(
   } catch (error) {
     // A limit stopped the run, or Voyage AI, the database, or the model failed. With nothing retrieved yet, this is
     // the error.
-    reason = reasonOf(error);
+    reason = dependencies.isClosed() ? 'visitor_left' : reasonOf(error);
     finalEvent = await cannotAnswer(retrieved, dependencies.findCardRows).catch(() => ERROR_EVENT);
   }
   dependencies.log({

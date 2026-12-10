@@ -11,25 +11,24 @@ export interface AssistantConnections {
   anthropicApiKey: string;
 }
 
-function createStreamModel(apiKey: string): StreamModel {
+function createStreamModel(apiKey: string, visitorLeft: AbortSignal): StreamModel {
   const client = new Anthropic({ apiKey });
   return (request, { timeout, onText }) =>
     // The SDK's own `timeout` ends when the answer starts, so a signal limits the whole call.
     client.messages
-      .stream(request, { signal: AbortSignal.timeout(timeout) })
+      .stream(request, { signal: AbortSignal.any([visitorLeft, AbortSignal.timeout(timeout)]) })
       .on('text', onText)
       .finalMessage();
 }
 
 /**
- * The real dependencies of a run, the same ones in the Lambda and in the local server (design D-10 and D-33). Only
- * each request knows whether its visitor left.
+ * The real dependencies of a run, the same ones in the Lambda and in the local server (design D-10 and D-33). The
+ * signal aborts when the visitor leaves.
  */
-export function createAssistantDependencies({
-  execute,
-  voyageApiKey,
-  anthropicApiKey,
-}: AssistantConnections): Omit<AssistantDependencies, 'isClosed'> {
+export function createAssistantDependencies(
+  { execute, voyageApiKey, anthropicApiKey }: AssistantConnections,
+  visitorLeft: AbortSignal,
+): AssistantDependencies {
   return {
     embed: createVoyageClient(voyageApiKey),
     searchBusinesses: (input) => searchBusinesses(execute, input),
@@ -37,8 +36,9 @@ export function createAssistantDependencies({
     listBusinesses: (category) => listBusinesses(execute, category),
     findBusiness: (id) => findBusiness(execute, id),
     findCardRows: (ids) => findCardRows(execute, ids),
-    streamModel: createStreamModel(anthropicApiKey),
+    streamModel: createStreamModel(anthropicApiKey, visitorLeft),
     now: () => new Date(),
+    isClosed: () => visitorLeft.aborted,
     log: (line) => console.log(JSON.stringify(line)),
   };
 }

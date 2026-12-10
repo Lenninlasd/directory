@@ -2,12 +2,8 @@ import { GetParameterCommand } from '@aws-sdk/client-ssm';
 import { describe, expect, it, vi } from 'vitest';
 import type { CatalogRouteDependencies, EditingDependencies } from '../../src/app.ts';
 import type { BusinessRow } from '../../src/domain/business.ts';
-import {
-  createAnthropicClient,
-  createHandler,
-  readSecureParameter,
-  type ParameterClient,
-} from '../../src/handlers/lambda.ts';
+import { createAnthropicClient, createHandler } from '../../src/handlers/lambda.ts';
+import { readSecureParameter, type ParameterClient } from '../../src/handlers/secureParameter.ts';
 
 /** Editing dependencies that are never reached by the GET /businesses tests. */
 function fakeEditing(overrides: Partial<EditingDependencies> = {}): EditingDependencies {
