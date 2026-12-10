@@ -57,7 +57,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - `backend/test/assistant/citationFilter.test.ts`: "Pizza Nostra [B2] vende pizza hawaiana [P5]." comes out as "Pizza Nostra vende pizza hawaiana." whether the markers arrive whole or split in any place across deltas; a `[` that is not a marker is released within 6 characters; citations are collected in order, without repeats; a product citation counts for its business.
   - Verify: the tests pass.
 
-- [ ] 2.3 Add `zod` to the backend, and the three tools in `assistantTools.ts`, with their repository functions (directory-assistant spec, "Assistant tools", "Tool search_businesses", "Tool search_products", "Tool get_business"; design D-12, D-17).
+- [x] 2.3 Add `zod` to the backend, and the three tools in `assistantTools.ts`, with their repository functions (directory-assistant spec, "Assistant tools", "Tool search_businesses", "Tool search_products", "Tool get_business"; design D-12, D-17).
   - Run `pnpm --filter backend add zod@^4.6.7` and record `zod` in `docs/dependencies.md` (owner decision of 2026-12-06).
   - Tests first:
     - `backend/test/assistant/assistantTools.test.ts`: each tool's JSON Schema has `additionalProperties: false`, the required fields only, and no `minLength`, `maxLength`, `minimum`, or `maximum`; the tools are always listed in the same order; an input with an extra field, a wrong type, an empty or 101-character `query`, or an unknown `order` gives an error result and runs nothing;

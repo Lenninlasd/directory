@@ -61,8 +61,24 @@ merged AS (
   FROM meaning FULL OUTER JOIN words ON words.id = meaning.id
 )`;
 
-// An empty category filters nothing. `opening_hours` and `closed_on` are read as text, as `businessRepository.ts`
-// does, and validated by the caller.
+/** Keeps the rows of `business` of one category, as "Category filter" compares them. An empty one filters nothing. */
+export const CATEGORY_CONDITION =
+  "(:category = '' OR lower(unaccent(btrim(business.category))) = lower(unaccent(btrim(:category))))";
+
+/**
+ * The columns of `business` that `toBusinessMatch` reads. `opening_hours` and `closed_on` are read as text, as
+ * `businessRepository.ts` does, and validated by the caller.
+ */
+export const BUSINESS_MATCH_COLUMNS = `
+  business.id::text AS id,
+  business.name AS name,
+  business.category AS category,
+  business.location_summary AS location_summary,
+  business.has_physical_store AS has_physical_store,
+  business.description AS description,
+  business.opening_hours::text AS opening_hours,
+  business.closed_on::text AS closed_on`;
+
 const SEARCH_BUSINESSES_SQL = `
 WITH ${QUESTION_CTE},
 searchable AS (
@@ -73,18 +89,10 @@ searchable AS (
     ${searchableDocument('business', BUSINESS_TEXT_FIELDS)} AS document
   FROM businesses AS business
   WHERE business.is_active = true
-    AND (:category = '' OR lower(unaccent(btrim(business.category))) = lower(unaccent(btrim(:category))))
+    AND ${CATEGORY_CONDITION}
 ),
 ${RANKING_CTES}
-SELECT
-  business.id::text AS id,
-  business.name AS name,
-  business.category AS category,
-  business.location_summary AS location_summary,
-  business.has_physical_store AS has_physical_store,
-  business.description AS description,
-  business.opening_hours::text AS opening_hours,
-  business.closed_on::text AS closed_on
+SELECT ${BUSINESS_MATCH_COLUMNS}
 FROM merged
 JOIN businesses AS business ON business.id = merged.id
 ORDER BY merged.score DESC, business.id
@@ -184,7 +192,7 @@ function searchParameters({ text, embedding }: SearchInput): Record<string, stri
   };
 }
 
-function toBusinessMatch(record: Record<string, unknown>): BusinessMatch {
+export function toBusinessMatch(record: Record<string, unknown>): BusinessMatch {
   return {
     id: readString(record, 'id'),
     name: readString(record, 'name'),

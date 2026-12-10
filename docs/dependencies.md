@@ -25,6 +25,7 @@ Version ranges live in each `package.json` and exact versions in `pnpm-lock.yaml
 | `@fission-ai/openspec` | root (dev), exact version `1.16.1` | The OpenSpec CLI: validates specs and changes, and merges a finished change into the current specs (adopt-openspec, design D-1). Sends anonymous usage statistics unless turned off; see AGENTS.md. | 2026-11-10, owner in chat |
 | `@anthropic-ai/sdk` | backend | The official SDK for the Claude API, which interprets opening hours requests (edit-opening-hours-with-natural-language, design D-17) | 2026-11-11, owner in chat |
 | `@aws-sdk/client-ssm` | backend | Reads the admin key and the Anthropic API key from SSM Parameter Store. Kept on the same version as `@aws-sdk/client-rds-data`, so both share their internal packages (edit-opening-hours-with-natural-language, design D-17) | 2026-11-11, owner in chat |
+| `zod` | backend | Defines each tool of the directory assistant once: the JSON Schema sent to Claude, the validation of its input, and its TypeScript type (add-directory-assistant, design D-12). Version 4.6.7 was already in the lockfile through development tools | 2026-12-06, owner in chat |
 
 ## Tools and services outside the lockfile
 
