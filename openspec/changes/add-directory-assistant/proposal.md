@@ -9,6 +9,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - **Two sections under the search field.**
   - **"Coincidencias"**: the local filter, as today, updated on every key in the browser with no request, now highlighting the matched text.
   - **"Asistente"**: the assistant's answer, 2 to 4 sentences with up to 5 cards of the businesses it cites, its text appearing as it is written. It starts when the visitor stops typing for 750 ms with 3 characters or more, or at once when they press Enter or the search key of a phone keyboard. Until a run starts, the section shows "Buscar con el asistente ↵". The assistant does not receive the selected category, so it can find a pizza while "Barbería" is still selected.
+- **Example questions in the search field.** Until the visitor first focuses the field, its placeholder types example questions one after another, so visitors discover that they can ask. They are help text only: they start no run and cost nothing.
 - **One smart search, one route.** The pause and Enter call the same frontend function and the same public route, which retrieves first and then runs the agent ("How a search works"). No list of results by meaning exists without the assistant: "Relacionados por significado" and its route, from the previous version of this proposal, are removed.
 - **Retrieval before the agent (RAG).** Before the first call to Claude, the route embeds the question and runs the hybrid search once, for the businesses and published products related to it above a minimum similarity tuned with the eval. Claude receives them with the question, answers from them when they are enough, and calls its tools when they are not.
 - **One question at a time.** Each run answers one independent question. There are no follow-up questions in this change.
@@ -259,6 +260,10 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 - **A pause of 750 ms before the assistant starts,** over 450 ms, so that fewer runs start on half-typed text and the bill is lower. It adds 300 ms before the first word, which already takes about 2 to 3 seconds, and "Buscar con el asistente ↵" stays in view longer between words. Enter still starts a run at once. The logs' runs by trigger show whether it saves enough.
 - **Sold-out products are left to `add-product-availability`,** over waiting for it to be archived before writing this change's specs. A delta can only modify what is already in `openspec/specs/`, and a requirement that applies only "if another change is archived first" cannot be tested. In this change, every published product is available, as on the store page today, and "Product availability" is a deliberate exclusion of `directory-assistant`.
 
+2026-12-10:
+
+- **Example questions typed in the search field's placeholder,** one after another, as if someone were typing, over the fixed "Buscar negocios o categorías". They stop at the first focus, so visitors can stop the movement (WCAG 2.1, success criterion 2.2.2), and reduced motion keeps the fixed text. Discarded: questions the visitor can tap, which would each start a paid run.
+
 ## Open questions
 
 The owner decided the behavior on 2026-12-07. These numbers are proposed here and fixed in `design.md` once the eval has measured latency and tokens in `dev`:
@@ -348,7 +353,7 @@ The owner also reviews the amount of the monthly spending limit, now that every 
   Publishing, promotion, and import do not change.
 - **Docs:** `infra/README.md` gains the Voyage AI key in "Secret parameters", the spending limits in "One-time manual setup", and the command that recomputes embeddings, run after each import or promotion.
 - **Frontend:**
-  - `SearchInput` (Enter), and `Directory` ("Coincidencias" and "Asistente").
+  - `SearchInput` (Enter, and the example questions), and `Directory` ("Coincidencias" and "Asistente").
   - The highlight function, and the key of equivalent questions.
   - A hook with the 750 ms timer, Enter, and a TanStack Query query that reads the stream, with no retries or refetches.
   - The answer, its status line, its cards, the retrieved cards and their notice, skeletons, and the invitation row.

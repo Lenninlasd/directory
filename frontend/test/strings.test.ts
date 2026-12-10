@@ -33,6 +33,15 @@ describe('strings', () => {
     });
   });
 
+  it('has the exact example questions of the search field, in order (directory spec, "Interface text")', () => {
+    expect(strings.searchExamples).toEqual([
+      '¿Quién vende pizza hawaiana?',
+      '¿Qué barbería está abierta ahora?',
+      '¿Dónde hay comida rápida?',
+      '¿Quién corta la barba más barato?',
+    ]);
+  });
+
   it('has the exact texts of the opening hours and website rows (directory spec, "Interface text")', () => {
     expect(strings).toMatchObject({
       openingHoursLabel: 'Horario',

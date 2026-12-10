@@ -21,7 +21,15 @@ export const strings = {
   whatsappButtonLabel: (businessName: string): string => `Contactar a ${businessName} por WhatsApp`,
 
   directoryTitle: 'Negocios en Alameda del Río',
+  /** Shown instead of the example questions while the system asks for reduced motion. */
   searchPlaceholder: 'Buscar negocios o categorías',
+  /** Questions for the assistant, typed one after another in the search field's placeholder. */
+  searchExamples: [
+    '¿Quién vende pizza hawaiana?',
+    '¿Qué barbería está abierta ahora?',
+    '¿Dónde hay comida rápida?',
+    '¿Quién corta la barba más barato?',
+  ],
   searchLabel: 'Buscar negocios',
   clearSearchLabel: 'Borrar búsqueda',
   categoryFilterLabel: 'Categorías',

@@ -47,7 +47,7 @@ The screen SHALL have a header that stays visible while scrolling, with the titl
 - **AND** the content below the header is the main landmark
 
 ### Requirement: Search
-The system SHALL let the user filter businesses by typing in a search field. It SHALL match the typed text against the business name and category, ignoring letter case, accents, and leading and trailing spaces, SHALL filter the list already loaded in the browser, and SHALL highlight the matched text. A pause or Enter SHALL ask the assistant, as defined by "Assistant runs" of the directory-assistant spec.
+The system SHALL let the user filter businesses by typing in a search field. It SHALL match the typed text against the business name and category, ignoring letter case, accents, and leading and trailing spaces, SHALL filter the list already loaded in the browser, and SHALL highlight the matched text. Until the field first gets focus, its placeholder SHALL show example questions for the assistant, one after another, as if someone were typing them. A pause or Enter SHALL ask the assistant, as defined by "Assistant runs" of the directory-assistant spec.
 
 #### Scenario: Match by name (003 AC-2.1, 003 AC-2.2)
 - **WHEN** the user types "cafe"
@@ -97,6 +97,22 @@ The system SHALL let the user filter businesses by typing in a search field. It 
 - **WHEN** the search field has text
 - **THEN** a button with the accessible name "Borrar búsqueda" is shown, and activating it empties the field
 - **AND** the field has the accessible name "Buscar negocios"
+
+#### Scenario: Example questions
+- **WHEN** the directory loads and the user has not focused the search field yet
+- **THEN** its placeholder types the first example question of "Interface text" one character at a time, keeps it complete for 3 seconds, types the next one, and starts again after the last
+
+#### Scenario: Example questions start nothing
+- **WHEN** an example question is shown
+- **THEN** the search field is still empty: the list is not filtered, and the assistant is not asked
+
+#### Scenario: Example questions stop
+- **WHEN** the search field gets focus for the first time
+- **THEN** the placeholder shows the current example question, complete, and stops changing until the page is loaded again
+
+#### Scenario: Example questions with reduced motion
+- **WHEN** the system setting for reduced motion is on as the directory loads
+- **THEN** the placeholder is the fixed text of "Interface text", and nothing is typed
 
 ### Requirement: Category filter
 The system SHALL display one filter option per category among the loaded businesses, preceded by the option "Todos". Selecting an option SHALL show only the businesses of that category in the full list. Only one option is selected at a time. The selected category SHALL NOT be sent to the assistant.
@@ -196,7 +212,8 @@ All interface text SHALL be in Spanish, with the exact wording of the table in t
 | Loading | "Cargando…" |
 | Load error and its button | "No pudimos cargar los negocios. Inténtalo de nuevo." / "Reintentar" |
 | No businesses at all | "Aún no hay negocios disponibles" |
-| Search field placeholder | "Buscar negocios o categorías" |
+| Search field example questions, in order | "¿Quién vende pizza hawaiana?" / "¿Qué barbería está abierta ahora?" / "¿Dónde hay comida rápida?" / "¿Quién corta la barba más barato?" |
+| Search field placeholder, with reduced motion | "Buscar negocios o categorías" |
 | Search field accessible name | "Buscar negocios" |
 | Search clear button accessible name | "Borrar búsqueda" |
 | Category filter accessible name | "Categorías" |

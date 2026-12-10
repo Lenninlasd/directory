@@ -172,6 +172,13 @@ These tasks start only after the owner approves the whole change in chat and the
   - Verify: the tests pass, and every existing test passes.
   - Try it: with `node backend/scripts/assistantLocal.ts` running and `DEV_ASSISTANT_URL=http://localhost:3001` in `frontend/.env.development.local`, run `pnpm --filter frontend dev` and search in the browser. Each pause costs one run.
 
+- [x] 4.6 Type example questions in the search field's placeholder (directory spec, "Search", "Interface text"; design D-35). Added on 2026-12-10. It depends on no other task of the group, so it may be done first, but the questions only get an answer after task 4.5.
+  - Tests first:
+    - `frontend/test/features/businesses/typedExample.test.ts`: one more character per step; a complete question lasts 3 seconds and a partial one 60 ms; the next question follows, and the first one after the last;
+    - `frontend/test/features/businesses/SearchInput.test.tsx`, with fake timers: the questions are typed in order and start again; `onChange` is never called; focus shows the current question complete, and it stays after blur; reduced motion shows the fixed text; no timer is left after unmounting;
+    - `frontend/test/strings.test.ts`: the example questions.
+  - Verify: the tests pass, and every existing test passes.
+
 ## 5. Infrastructure
 
 - [ ] 5.1 Add `AssistantApi`, `AssistantFunction`, `AssistantRole`, `AssistantLogGroup`, the Lambda permission, and the output `AssistantUrl` to `infra/template.yaml`, and `build-AssistantFunction` to `backend/Makefile` (infrastructure spec, "Backend deployment", "Cross-origin access", "Least privilege and secrets", "Deliberate exclusions"; design D-22 to D-25).
