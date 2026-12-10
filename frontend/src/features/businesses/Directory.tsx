@@ -3,6 +3,7 @@ import type { Business } from '../../api/businesses.ts';
 import { DIRECTORY_TIME_ZONE } from '../../clock.ts';
 import { strings } from '../../strings.ts';
 import { useClock } from '../../useClock.ts';
+import { isLongEnough } from '../assistant/assistantKey.ts';
 import { isAdminMode } from './adminMode.ts';
 import { BusinessDetailDialog } from './BusinessDetailDialog.tsx';
 import { BusinessResults } from './BusinessResults.tsx';
@@ -65,7 +66,7 @@ export function Directory({ isHidden = false }: DirectoryProps) {
     [businesses, searchText, categoryKey],
   );
   const categoryLabel = categoryOptions.find((option) => option.key === categoryKey)?.label ?? null;
-  const isAssistantShown = searchText.trim().length >= 3;
+  const isAssistantShown = isLongEnough(searchText);
   const hasBusinesses = !isPending && !isError && businesses.length > 0;
 
   // Read from the query data, so a reload that removes the business closes the dialog (AC-8.7).

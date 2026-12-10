@@ -144,7 +144,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Add `--color-highlight` to the `@theme` block, checked for AA contrast against the tile.
   - Verify: the tests pass, and every existing directory test passes.
 
-- [ ] 4.2 Add `streamAssistant` in `frontend/src/api/assistant.ts` (directory-assistant spec, "Assistant stream"; design D-27, D-33).
+- [x] 4.2 Add `streamAssistant` in `frontend/src/api/assistant.ts` (directory-assistant spec, "Assistant stream"; design D-27, D-33).
   - Tests first, in `frontend/test/api/assistant.test.ts`, with a mocked `fetch` and a `ReadableStream`: the POST URL and body; events split across chunks in any place are yielded whole; a non-`200` answer, a `429`, a line that is not an event, a stream with no final event, and a final `error` each throw; the abort signal is passed to `fetch`.
   - In `frontend/vite.config.ts`, proxy `/assistant` to `DEV_ASSISTANT_URL`, as `/businesses` is proxied to `DEV_API_URL`.
   - Verify: the tests pass.
