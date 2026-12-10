@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Execute } from '../db/dataApi.ts';
-import { findCardRows } from '../repositories/assistantRepository.ts';
+import { findBusiness, findCardRows, listBusinesses } from '../repositories/assistantRepository.ts';
 import { searchBusinesses, searchProducts } from '../repositories/hybridSearchRepository.ts';
 import { createVoyageClient } from '../search/voyageClient.ts';
 import type { AssistantDependencies, StreamModel } from './assistantService.ts';
@@ -31,6 +31,8 @@ export function createAssistantDependencies({
     embed: createVoyageClient(voyageApiKey),
     searchBusinesses: (input) => searchBusinesses(execute, input),
     searchProducts: (input) => searchProducts(execute, input),
+    listBusinesses: (category) => listBusinesses(execute, category),
+    findBusiness: (id) => findBusiness(execute, id),
     findCardRows: (ids) => findCardRows(execute, ids),
     streamModel: createStreamModel(anthropicApiKey),
     now: () => new Date(),

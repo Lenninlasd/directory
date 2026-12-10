@@ -5,8 +5,9 @@ import type { BusinessRow } from '../../src/domain/business.ts';
 import type { BusinessMatch, ProductMatch } from '../../src/repositories/hybridSearchRepository.ts';
 import { EmbeddingFailed } from '../../src/search/voyageClient.ts';
 
-// directory-assistant spec, "Assistant stream", "Grounded citations", "Retrieved cards when the assistant cannot
-// answer", and "Assistant failures"; add-directory-assistant design D-10 and D-11. No test calls a model. Every business and product here is invented.
+// directory-assistant spec, "Assistant stream", "Assistant tools", "Grounded citations", "Run limits", "Retrieved
+// cards when the assistant cannot answer", and "Assistant failures"; add-directory-assistant design D-10, D-11, and
+// D-16. No test calls a model. Every business and product here is invented.
 
 const ERROR: AssistantEvent = { type: 'error', error: 'assistant_unavailable' };
 
@@ -62,6 +63,27 @@ function modelWriting(deltas: string[], stopReason: Anthropic.StopReason = 'end_
   });
 }
 
+type Call = [name: string, input: unknown];
+
+/** What a round that calls these tools returns, with the thinking that must go back unchanged. */
+function callContent(calls: Call[]) {
+  return [
+    { type: 'thinking', thinking: '', signature: 'signature' },
+    ...calls.map(([name, input], index) => ({ type: 'tool_use', id: `call-${index + 1}`, name, input })),
+  ];
+}
+
+/** A model that calls these tools, one list for each round, and then writes this text. */
+function modelCalling(rounds: Call[][], text = 'Listo.') {
+  const model = modelWriting([text]);
+  for (const calls of rounds) {
+    model.mockImplementationOnce(
+      async () => ({ stop_reason: 'tool_use', content: callContent(calls) }) as Anthropic.Message,
+    );
+  }
+  return model;
+}
+
 function setUp({ businesses = [], products = [] }: Found = {}, streamModel = modelWriting([])) {
   return {
     embed: vi.fn<AssistantDependencies['embed']>(async () => [[0.1, 0.2]]),
@@ -69,6 +91,8 @@ function setUp({ businesses = [], products = [] }: Found = {}, streamModel = mod
     searchProducts: vi.fn<AssistantDependencies['searchProducts']>(async () =>
       products.map(([id, businessId]) => product(id, businessId)),
     ),
+    listBusinesses: vi.fn<AssistantDependencies['listBusinesses']>(async () => []),
+    findBusiness: vi.fn<AssistantDependencies['findBusiness']>(async (id) => ({ ...match(id), hasCatalog: false })),
     findCardRows: vi.fn<AssistantDependencies['findCardRows']>(async (ids) => ids.map(row)),
     streamModel,
     now: vi.fn<AssistantDependencies['now']>(() => new Date('2026-12-07T17:30:00Z')),
@@ -188,6 +212,86 @@ describe('runAssistant: the answer', () => {
   });
 });
 
+describe('runAssistant: the tools', () => {
+  const READ: Call = ['get_business', { business: 'B1' }];
+
+  it('run when the model calls them, and it answers with their results', async () => {
+    const model = modelCalling([[READ]], 'Negocio a [B1] está cerrado.');
+    const events = await run(setUp({ businesses: ['a'] }, model));
+
+    expect(events.slice(0, 2)).toEqual([
+      { type: 'status', activity: 'reading_business' },
+      { type: 'text', text: 'Negocio a está cerrado.' },
+    ]);
+    expect(cardsOf(events, 'answer')).toEqual(['a']);
+  });
+
+  it('add what the model wrote, unchanged, and all their results in one message', async () => {
+    const calls: Call[] = [READ, ['get_business', { business: '' }], ['get_business', { name: 'a' }]];
+    const model = modelCalling([calls]);
+
+    await run(setUp({ businesses: ['a'] }, model));
+
+    const [first, second] = model.mock.calls.map(([request]) => request.messages);
+    expect(first).toHaveLength(1);
+    expect(second).toEqual([
+      first?.[0],
+      { role: 'assistant', content: callContent(calls) },
+      {
+        role: 'user',
+        content: [
+          { type: 'tool_result', tool_use_id: 'call-1', content: expect.stringContaining('Negocio a'), is_error: false },
+          { type: 'tool_result', tool_use_id: 'call-2', content: expect.any(String), is_error: true },
+          { type: 'tool_result', tool_use_id: 'call-3', content: expect.any(String), is_error: true },
+        ],
+      },
+    ]);
+  });
+
+  it.each([
+    ['search_businesses', { query: 'pizza', openNow: true }, 'checking_hours'],
+    ['search_businesses', { query: 'pizza', openNow: false }, 'searching'],
+    ['search_businesses', {}, 'searching'],
+    ['search_products', { query: 'pizza' }, 'searching'],
+    ['get_business', { business: 'B1' }, 'reading_business'],
+  ])('show what %s does with %j (scenario "Activities")', async (name, input, activity) => {
+    const events = await run(setUp({ businesses: ['a'] }, modelCalling([[[name, input]]])));
+
+    expect(events.filter(({ type }) => type === 'status')).toEqual([{ type: 'status', activity }]);
+  });
+
+  it('can find a business to cite that the retrieval did not', async () => {
+    const dependencies = setUp({}, modelCalling([[['search_businesses', {}]]], 'Negocio z [B1].'));
+    dependencies.listBusinesses.mockResolvedValue([{ ...match('z'), createdAt: new Date('2026-10-01T12:00:00Z') }]);
+
+    expect(cardsOf(await run(dependencies), 'answer')).toEqual(['z']);
+  });
+
+  it('run for up to 4 rounds, and a fifth runs nothing (scenario "A fifth round")', async () => {
+    const dependencies = setUp({ businesses: ['a'] }, modelCalling([[READ], [READ], [READ], [READ], [READ]]));
+
+    expect(cardsOf(await run(dependencies), 'fallback')).toEqual(['a']);
+    expect(dependencies.findBusiness).toHaveBeenCalledTimes(4);
+    expect(dependencies.streamModel).toHaveBeenCalledTimes(5);
+  });
+
+  it('run up to 6 times, and a round that passes it runs nothing (scenario "A seventh call")', async () => {
+    const model = modelCalling([[READ, READ, READ, READ, READ], [READ, READ, READ]]);
+    const dependencies = setUp({ businesses: ['a'] }, model);
+
+    expect(cardsOf(await run(dependencies), 'fallback')).toEqual(['a']);
+    expect(dependencies.findBusiness).toHaveBeenCalledTimes(5);
+  });
+
+  it('end the run with the retrieved cards when the database fails', async () => {
+    const dependencies = setUp({ businesses: ['a'] }, modelCalling([[READ]]));
+    dependencies.findBusiness.mockRejectedValue(new Error('database failure'));
+
+    expect(cardsOf(await run(dependencies), 'fallback')).toEqual(['a']);
+    expect(dependencies.streamModel).toHaveBeenCalledOnce();
+  });
+});
+
 describe('runAssistant: the retrieved cards', () => {
   it('are the final event when the model fails, each with the product that matched', async () => {
     const events = await run(setUpFailing({ businesses: ['a', 'b'], products: [['p', 'b'], ['q', 'c']] }));
@@ -196,7 +300,7 @@ describe('runAssistant: the retrieved cards', () => {
     expect(cardsOf(events, 'fallback')).toEqual(['b:p', 'a', 'c:q']);
   });
 
-  it.each(['refusal', 'max_tokens', 'tool_use', 'pause_turn', 'model_context_window_exceeded'] as const)(
+  it.each(['refusal', 'max_tokens', 'pause_turn', 'model_context_window_exceeded'] as const)(
     'are the final event when the model stops with "%s", whatever it cited',
     async (stopReason) => {
       const model = modelWriting(['Negocio b [B2] vende'], stopReason);

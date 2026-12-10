@@ -106,7 +106,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Try it: the command of 3.1. `curl` prints `text` lines as they arrive and then `answer` with the cards. It costs about US$0.01.
   - Not yet: tools, so "¿qué está abierto ahora?" has no exact answer.
 
-- [ ] 3.3 **Claude asks for more data.** Send the three tools and add the loop (directory-assistant spec, "Assistant tools", "Assistant stream", "Run limits"; design D-11, D-12, D-16).
+- [x] 3.3 **Claude asks for more data.** Send the three tools and add the loop (directory-assistant spec, "Assistant tools", "Assistant stream", "Run limits"; design D-11, D-12, D-16).
   - Path: Claude ends with `tool_use` → a `status` event → `runTool` for each call, together → every `tool_result` in one message → Claude again, up to 4 rounds and 6 calls.
   - Tests first:
     - `modelRequest.test.ts`: the strict tools, in fixed order;

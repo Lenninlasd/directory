@@ -1,6 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { normalizeDescription } from '../domain/description.ts';
 import { SYSTEM_PROMPT } from './assistantPrompt.ts';
+import { ASSISTANT_TOOLS } from './assistantTools.ts';
 import type { References } from './references.ts';
 import type { RetrievedBusiness } from './retrieval.ts';
 
@@ -18,7 +19,8 @@ export function buildModelRequest(messages: Anthropic.MessageParam[]): Anthropic
     model: MODEL,
     max_tokens: MAX_TOKENS,
     output_config: { effort: 'low' },
-    // This one caches the instructions, and the one below, the whole conversation.
+    tools: [...ASSISTANT_TOOLS],
+    // This one caches the tools and the instructions, and the one below, the whole conversation.
     system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
     cache_control: { type: 'ephemeral' },
     messages,

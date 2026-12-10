@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ASSISTANT_TOOLS } from '../../src/assistant/assistantTools.ts';
 import { buildModelRequest, buildQuestionMessage } from '../../src/assistant/modelRequest.ts';
 import { createReferences } from '../../src/assistant/references.ts';
 import type { RetrievedBusiness } from '../../src/assistant/retrieval.ts';
@@ -59,6 +60,10 @@ describe('buildModelRequest', () => {
     expect(request).not.toHaveProperty('thinking');
     expect(request).not.toHaveProperty('tool_choice');
     expect(request).not.toHaveProperty('fallbacks');
+  });
+
+  it('sends the three tools, in their fixed order', () => {
+    expect(buildModelRequest(messages).tools).toEqual(ASSISTANT_TOOLS);
   });
 
   it('caches the system prompt, and the conversation', () => {
