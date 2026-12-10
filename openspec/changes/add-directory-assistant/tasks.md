@@ -10,6 +10,9 @@ These tasks start only after the owner approves the whole change in chat and the
 - Tests that depend on the time fix it with `vi.useFakeTimers()` and `vi.setSystemTime()` at an instant in UTC, such as `2026-12-07T17:30:00Z` (Monday 12:30 in Colombia).
 - No committed file holds a real business, product, question, or key. The eval's directory is invented.
 - A new package or service is recorded in `docs/dependencies.md` in the task that first uses it.
+- A task with "Try it" also ends with the owner running it. The agent's report explains the path function by function, in the order they run.
+
+**How the tasks are ordered** (owner decision of 2026-12-10): groups 1 and 2 built the pieces. Each task of group 3 adds one step to the same run, which the owner can follow from the question to the answer before the next task starts. "Not yet" says what a task leaves out. The frontend comes before the infrastructure, so it is first seen in a browser against the local server. Nothing is deployed before task 6.3, so no visitor meets an incomplete run.
 
 ## 1. Semantic search
 
@@ -72,47 +75,68 @@ These tasks start only after the owner approves the whole change in chat and the
     - `backend/test/assistant/cards.test.ts` and `backend/test/repositories/assistantRepository.test.ts`: up to 5 cards in citation order; each has exactly the fields of "Card fields", mapped with the rules of "Business list API" (a WhatsApp number with separators, invalid hours as `[]`); a cited product is attached to its business's card; a business no longer active gets no card; `findCardRows` sends one named parameter per id.
   - Verify: the tests pass.
 
-## 3. The run and its route
+## 3. The run, one end-to-end path at a time
 
-- [ ] 3.1 Add `assistantPrompt.ts` and the request builder (directory-assistant spec, "Retrieval before the answer", "Assistant answer"; design D-12, D-13, D-15).
-  - Tests first, in `backend/test/assistant/assistantRequest.test.ts`: `model` `claude-sonnet-5-5`, `max_tokens` 4000, no `thinking`, `output_config.effort` `low`, no `tool_choice`, strict tools in fixed order; `cache_control` on the system block and at the top level; the system prompt is the same text for any question or time and holds no date; the user message has `<question>` and then `<directory_data>` with references and the fields of "What the context holds", and no id, hours, or status.
+- [ ] 3.1 **Question → hybrid search → businesses and products.** Add `runAssistant` with the retrieval only, and a local server to run it (directory-assistant spec, "Assistant route", "Retrieval before the answer", "Retrieved cards when the assistant cannot answer", "Assistant failures"; design D-10, D-19, D-33).
+  - Path: `POST /assistant` → `parseAssistantRequest` → `embed` → `searchBusinesses` and `searchProducts` → up to 6 businesses, each with its best product → `buildCards` → one final event. With no model yet, every run ends as one whose model failed: `fallback` with the first 5 cards, or `error` when nothing was retrieved.
+  - Before starting: the owner confirms the order of the 6 businesses (design, "Open Questions"), and `dev` has the migrations up to `014`, `/alameda/dev/voyage-api-key`, and its embeddings.
+  - Files, all in `backend/`: `src/assistant/assistantRequest.ts` (the body schema), `src/assistant/assistantService.ts` (`runAssistant`), `src/assistant/assistantDependencies.ts` (its real dependencies, shared with the Lambda), and `scripts/assistantLocal.ts`.
+  - Tests first:
+    - `backend/test/assistant/assistantRequest.test.ts`: every invalid body of the scenario "An invalid body" is refused, and a valid question comes out trimmed;
+    - `backend/test/assistant/assistantService.test.ts`: the question is embedded once with `input_type` `query`; the retrieval keeps up to 6 businesses, each with its best product, including a business found only through a product; the final event is `fallback` with the first 5 cards, or `error` with nothing retrieved; a failure of the embedder or of the database ends with `error`;
+    - `backend/test/scripts/assistantLocal.test.ts`: it answers only `POST /assistant`, with `400` and `{ "error": "invalid_request" }` for an invalid body and no dependency called; a valid body gets one JSON event per line; each traced dependency prints its step and returns its result unchanged; any argument prints the usage and starts nothing.
+  - Verify: the tests pass, and `assistantService.ts` imports nothing from Lambda, Express, or the SDK except types.
+  - Try it: `node backend/scripts/assistantLocal.ts`, then in another terminal:
+
+    ```bash
+    curl -N localhost:3001/assistant -H 'Content-Type: application/json' \
+      -d '{"messages":[{"role":"user","content":"pizza hawaiana"}],"trigger":"enter"}'
+    ```
+
+    `curl` prints one `fallback` line with the businesses and their products. The server's terminal prints the embedding, the businesses found, the products found, and the rows read for the cards, in that order. It costs one embedding, and Claude is not called.
+  - Not yet: Claude, the references, the log line.
+
+- [ ] 3.2 **Claude answers from what was retrieved.** Add `assistantPrompt.ts`, `modelRequest.ts`, and one streamed call to `runAssistant` (directory-assistant spec, "References", "Assistant answer", "Assistant stream", "Grounded citations"; design D-11 to D-15).
+  - Path: the retrieval of 3.1 → `createReferences` names the rows `B1`, `P1` → `modelRequest` → `streamModel` → `createCitationFilter` → `text` events → `buildCards` with the cited businesses → `answer`.
+  - Tests first:
+    - `backend/test/assistant/modelRequest.test.ts`: `model` `claude-sonnet-5-5`, `max_tokens` 4000, no `thinking`, `output_config.effort` `low`, no `tool_choice`; `cache_control` on the system block and at the top level; the system prompt is the same text for any question or time and holds no date; the user message has `<question>` and then `<directory_data>` with references and the fields of "What the context holds", and no id, hours, or status;
+    - `backend/test/assistant/assistantService.test.ts`, with a fake `streamModel` that plays scripted rounds: a run emits `text` events without references and ends with one `answer` event with its cards; a citation of an unknown reference is dropped, and only 5 cards are sent; a model error, or any stop other than `end_turn`, ends with `fallback`; the call's timeout comes from `modelCallTimeout`.
   - Record Claude Sonnet 5.5 next to Claude Haiku 5.5 under "Anthropic API" in `docs/dependencies.md`.
   - Verify: the tests pass.
+  - Try it: the command of 3.1. `curl` prints `text` lines as they arrive and then `answer` with the cards. The server's terminal prints the message sent to Claude, with its `B1` and `P1`, and Claude's text with its citations, to compare with what `curl` received. It costs about US$0.01.
+  - Not yet: tools, so "¿qué está abierto ahora?" has no exact answer.
 
-- [ ] 3.2 Add `runAssistant` in `assistantService.ts` (directory-assistant spec, "Retrieval before the answer", "Assistant stream", "Run limits", "Retrieved cards when the assistant cannot answer", "Assistant failures", "Assistant privacy", "Assistant log line"; design D-10, D-11, D-16, D-20, D-21).
-  - Tests first, in `backend/test/assistant/assistantService.test.ts`, with a fake `streamModel` that plays scripted rounds:
-    - the question is embedded once with `input_type` `query`, and the retrieval keeps up to 6 businesses, each with its best product, including a business found only through a product;
-    - a run with no tool emits `text` events without references and ends with one `answer` event with its cards;
-    - a tool round emits the `status` activity of the table, appends the assistant content unchanged, and sends all tool results in one user message, with `is_error` for an invalid input;
-    - a fifth round, a seventh call, the input-token budget, and the time budget each end with `fallback` and the first 5 retrieved cards; with nothing retrieved, with `error`;
-    - `refusal`, `max_tokens`, a model error, and an Anthropic spending-limit error end with `fallback`, and no second model is called;
-    - an embedder failure ends with `error` and calls no model; a database failure after the retrieval ends with `fallback`;
-    - after `isClosed()` turns true, no further model call starts;
-    - a citation of an unknown reference is dropped, and only 5 cards are sent;
-    - exactly one log line per run, with the fields of design D-20, and no question, answer, tool input or result, or provider message in it.
-  - Verify: the tests pass, and `assistantService.ts` imports nothing from Lambda, Express, or the SDK except types.
+- [ ] 3.3 **Claude asks for more data.** Send the three tools and add the loop (directory-assistant spec, "Assistant tools", "Assistant stream", "Run limits"; design D-11, D-12, D-16).
+  - Path: Claude ends with `tool_use` → a `status` event → `runTool` for each call, together → every `tool_result` in one message → Claude again, up to 4 rounds and 6 calls.
+  - Tests first:
+    - `modelRequest.test.ts`: the strict tools, in fixed order;
+    - `assistantService.test.ts`: a tool round emits the `status` activity of the table, appends the assistant content unchanged, and sends all tool results in one user message, with `is_error` for an invalid input; a fifth round and a seventh call run nothing and end with `fallback`; a business that only a tool returned can be cited.
+  - The round and call limits come with the loop, so a run on a person's machine can never loop without end.
+  - Verify: the tests pass.
+  - Try it: the command of 3.1 with "¿qué comida rápida está abierta ahora?". `curl` prints a `status` line before the text, and the server's terminal prints each tool with its input and its result. It costs about US$0.02. Then "pizza hawaiana" again, which should still need no tool.
+  - Not yet: the token and time budgets, and the log line.
 
-- [ ] 3.3 Add the streaming handler `src/handlers/assistant.ts`, its body schema, and the `awslambda` declaration (directory-assistant spec, "Assistant route", "Assistant stream"; infrastructure spec, "Cross-origin access"; design D-9, D-21).
+- [ ] 3.4 **What happens when something goes wrong.** Add the budgets, the closed stream, and the log line (directory-assistant spec, "Run limits", "Retrieved cards when the assistant cannot answer", "Assistant failures", "Assistant privacy", "Assistant log line"; design D-16, D-20, D-21, D-33).
+  - Path: any step of 3.1 to 3.3 fails or reaches a limit → `fallback` with the retrieved cards, or `error` → one log line.
+  - Tests first:
+    - `assistantService.test.ts`: the input-token budget and the time budget each end with `fallback` and the first 5 retrieved cards, or with `error` when nothing was retrieved; `refusal`, `max_tokens`, a model error, and an Anthropic spending-limit error end with `fallback`, and no second model is called; a database failure after the retrieval ends with `fallback`; after `isClosed()` turns true, no further model call starts; exactly one log line per run, with the fields of design D-20, and no question, answer, tool input or result, or provider message in it;
+    - `assistantLocal.test.ts`: `--fail embed` and `--fail model` make that dependency throw, and any other value prints the usage; a closed connection makes `isClosed()` true and aborts the model call.
+  - Verify: the tests pass.
+  - Try it: start the server with `--fail model`, and the command of 3.1 gives the retrieved cards; with `--fail embed`, the error. Both cost nothing in Claude. Then, without `--fail`, press Ctrl+C in `curl` in the middle of an answer. Each run ends with its log line in the server's terminal, with counts only.
+
+- [ ] 3.5 **The same run inside the Lambda.** Add the streaming handler `src/handlers/assistant.ts` and the `awslambda` declaration (directory-assistant spec, "Assistant route", "Assistant stream"; infrastructure spec, "Cross-origin access"; design D-9, D-21).
+  - Path: API Gateway event → `parseAssistantRequest` → `runAssistant`, both unchanged → the response stream.
   - Tests first, in `backend/test/handlers/assistant.test.ts`, with a fake response stream and `HttpResponseStream.from`:
-    - every invalid body of the scenario "An invalid body", including a base64 body, gets `400` with `{ "error": "invalid_request" }`, and no embedder or model is called;
+    - an invalid body, including a base64 body, gets `400` with `{ "error": "invalid_request" }`, and no embedder or model is called;
     - a valid body gets `200` metadata with `Content-Type: application/x-ndjson`, `Cache-Control: no-store`, and the frontend origin in `Access-Control-Allow-Origin`, then one JSON event per line and nothing after the final event;
     - a `close` on the stream makes `isClosed()` true and aborts the current model call;
     - nothing written to the logs holds the body.
   - Verify: the tests pass, and `pnpm exec esbuild src/handlers/assistant.ts --bundle --platform=node --target=node24 --format=cjs` builds.
+  - Nothing new to try on a person's machine: the runtime provides `awslambda`, so the handler first runs in `dev` (task 6.3).
 
-## 4. Infrastructure
+## 4. Frontend
 
-- [ ] 4.1 Add `AssistantApi`, `AssistantFunction`, `AssistantRole`, `AssistantLogGroup`, the Lambda permission, and the output `AssistantUrl` to `infra/template.yaml`, and `build-AssistantFunction` to `backend/Makefile` (infrastructure spec, "Backend deployment", "Cross-origin access", "Least privilege and secrets", "Deliberate exclusions"; design D-22 to D-25).
-  - Before writing it, check the account's Lambda concurrency quota (`aws lambda get-account-settings`): the reserved concurrency must leave at least 100 unreserved. If it cannot, stop and report, with the quota request the owner would file.
-  - Check the OpenAPI integration fields (`responseTransferMode`, `timeoutInMillis`, the `response-streaming-invocations` URI), the gateway responses, and `MethodSettings` against the API Gateway and SAM documentation of that day, and note what changed since the design's "Versions checked".
-  - Verify: `sam validate --lint` passes; the HTTP API and `ApiRole` are unchanged; `AssistantRole` names only the Anthropic and Voyage AI parameters; the route table of the infrastructure spec matches both APIs.
-
-- [ ] 4.2 Pass `VITE_ASSISTANT_URL` in `infra/deploy.sh`, and document in `infra/README.md` the spending limits, the quota request, and the embeddings command in the deployment order (infrastructure spec, "Infrastructure as code", "Frontend hosting"; design D-26).
-  - Verify: `bash -n infra/deploy.sh` passes; the README lists, under one-time manual setup, the Anthropic monthly spending limit with its amount, Voyage AI's limit if it has one, and the Voyage AI key; the deployment section runs the embeddings command after migrations when businesses or catalogs changed.
-
-## 5. Frontend
-
-- [ ] 5.1 Highlight the matches, add Enter and the search key to `SearchInput`, title the list "Coincidencias" while searching, and add the short empty state (directory spec, "Search", "Full list", "Interface text"; design D-29, D-31).
+- [ ] 4.1 Highlight the matches, add Enter and the search key to `SearchInput`, title the list "Coincidencias" while searching, and add the short empty state (directory spec, "Search", "Full list", "Interface text"; design D-29, D-31).
   - Tests first:
     - `frontend/test/features/businesses/highlight.test.ts`: "cafe" in "Café del Río" marks "Café"; "pena" in "Peña" marks "Peña"; case, accents, and surrounding spaces ignored; no match gives one plain segment;
     - `frontend/test/features/businesses/SearchInput.test.tsx`: `enterkeyhint="search"`; Enter calls `onEnter` once; other keys do not;
@@ -121,15 +145,16 @@ These tasks start only after the owner approves the whole change in chat and the
   - Add `--color-highlight` to the `@theme` block, checked for AA contrast against the tile.
   - Verify: the tests pass, and every existing directory test passes.
 
-- [ ] 5.2 Add `streamAssistant` in `frontend/src/api/assistant.ts` (directory-assistant spec, "Assistant stream"; design D-27).
+- [ ] 4.2 Add `streamAssistant` in `frontend/src/api/assistant.ts` (directory-assistant spec, "Assistant stream"; design D-27, D-33).
   - Tests first, in `frontend/test/api/assistant.test.ts`, with a mocked `fetch` and a `ReadableStream`: the POST URL and body; events split across chunks in any place are yielded whole; a non-`200` answer, a `429`, a line that is not an event, a stream with no final event, and a final `error` each throw; the abort signal is passed to `fetch`.
+  - In `frontend/vite.config.ts`, proxy `/assistant` to `DEV_ASSISTANT_URL`, as `/businesses` is proxied to `DEV_API_URL`.
   - Verify: the tests pass.
 
-- [ ] 5.3 Add `assistantKey.ts` and `assistantRun.ts` in `features/assistant/` (directory-assistant spec, "Assistant runs", "Assistant section"; design D-29).
+- [ ] 4.3 Add `assistantKey.ts` and `assistantRun.ts` in `features/assistant/` (directory-assistant spec, "Assistant runs", "Assistant section"; design D-29).
   - Tests first: `assistantKey` turns "¿Pizza  Hawaiana?" and " pizza hawaiana " into "pizza hawaiana", and counts characters after trimming; `applyEvent` sets the activity on `status`, appends `text`, keeps the text and cards on `answer`, and drops the text on `fallback`.
   - Verify: the tests pass.
 
-- [ ] 5.4 Add `useAssistant` (directory-assistant spec, "Assistant runs"; design D-28).
+- [ ] 4.4 Add `useAssistant` (directory-assistant spec, "Assistant runs"; design D-28).
   - Tests first, in `frontend/test/features/assistant/useAssistant.test.tsx`, with fake timers and a mocked `streamAssistant`:
     - 750 ms after the last change with 3 characters or more, one run with `trigger` `"pause"`; under 3 characters, none;
     - Enter starts a run at once with `"enter"`, and no second run follows 750 ms later;
@@ -140,12 +165,23 @@ These tasks start only after the owner approves the whole change in chat and the
     - the request never holds a category.
   - Verify: the tests pass.
 
-- [ ] 5.5 Add `AssistantSection` and `AssistantCard`, mount them in `Directory`, and add the texts of "Assistant text" to `strings.ts` (directory-assistant spec, "Assistant section", "Assistant cards", "Assistant accessibility", "Assistant text"; directory spec, "Screen layout", "Category filter"; design D-30).
+- [ ] 4.5 Add `AssistantSection` and `AssistantCard`, mount them in `Directory`, and add the texts of "Assistant text" to `strings.ts` (directory-assistant spec, "Assistant section", "Assistant cards", "Assistant accessibility", "Assistant text"; directory spec, "Screen layout", "Category filter"; design D-30).
   - Tests first:
     - `frontend/test/features/assistant/AssistantSection.test.tsx`: every row of the states table, with the status line of each activity; typing again removes the answer at once; clearing the field removes the section; the live region gets the text, notice, or error once, at the final event, and nothing before; the skeleton's animation is `motion-safe:` only;
     - `frontend/test/features/assistant/AssistantCard.test.tsx`: the name as a third-level heading, the category and location line, "{producto} · {precio}" with the price formats of "Store page prices" and a variant, no product line without a product, the open status at a fixed clock changing within one minute, the WhatsApp button, and the tile's accessible names; activating it opens the store page or the dialog as a tile does, admin mode included;
     - `frontend/test/features/businesses/Directory.test.tsx`: the section follows the list; selecting a category neither starts nor cancels a run; after visiting a card's store page and coming back, the text and answer are still shown.
   - Verify: the tests pass, and every existing test passes.
+  - Try it: with `node backend/scripts/assistantLocal.ts` running and `DEV_ASSISTANT_URL=http://localhost:3001` in `frontend/.env.development.local`, run `pnpm --filter frontend dev` and search in the browser. Each pause costs one run.
+
+## 5. Infrastructure
+
+- [ ] 5.1 Add `AssistantApi`, `AssistantFunction`, `AssistantRole`, `AssistantLogGroup`, the Lambda permission, and the output `AssistantUrl` to `infra/template.yaml`, and `build-AssistantFunction` to `backend/Makefile` (infrastructure spec, "Backend deployment", "Cross-origin access", "Least privilege and secrets", "Deliberate exclusions"; design D-22 to D-25).
+  - Before writing it, check the account's Lambda concurrency quota (`aws lambda get-account-settings`): the reserved concurrency must leave at least 100 unreserved. If it cannot, stop and report, with the quota request the owner would file.
+  - Check the OpenAPI integration fields (`responseTransferMode`, `timeoutInMillis`, the `response-streaming-invocations` URI), the gateway responses, and `MethodSettings` against the API Gateway and SAM documentation of that day, and note what changed since the design's "Versions checked".
+  - Verify: `sam validate --lint` passes; the HTTP API and `ApiRole` are unchanged; `AssistantRole` names only the Anthropic and Voyage AI parameters; the route table of the infrastructure spec matches both APIs.
+
+- [ ] 5.2 Pass `VITE_ASSISTANT_URL` in `infra/deploy.sh`, and document in `infra/README.md` the spending limits, the quota request, and the embeddings command in the deployment order (infrastructure spec, "Infrastructure as code", "Frontend hosting"; design D-26).
+  - Verify: `bash -n infra/deploy.sh` passes; the README lists, under one-time manual setup, the Anthropic monthly spending limit with its amount, Voyage AI's limit if it has one, and the Voyage AI key; the deployment section runs the embeddings command after migrations when businesses or catalogs changed.
 
 ## 6. The eval and the check in `dev`
 
