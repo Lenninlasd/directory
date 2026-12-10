@@ -116,7 +116,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Try it: the command of 3.1 with "¿qué comida rápida está abierta ahora?". `curl` prints a `status` line before the text. It costs about US$0.02. Then "pizza hawaiana" again, which should still need no tool.
   - Not yet: the token and time budgets, and the log line.
 
-- [ ] 3.4 **What happens when something goes wrong.** Add the budgets, the closed stream, and the log line (directory-assistant spec, "Run limits", "Retrieved cards when the assistant cannot answer", "Assistant failures", "Assistant privacy", "Assistant log line"; design D-16, D-20, D-21, D-33).
+- [x] 3.4 **What happens when something goes wrong.** Add the budgets, the closed stream, and the log line (directory-assistant spec, "Run limits", "Retrieved cards when the assistant cannot answer", "Assistant failures", "Assistant privacy", "Assistant log line"; design D-16, D-20, D-21, D-33).
   - Path: any step of 3.1 to 3.3 fails or reaches a limit → `fallback` with the retrieved cards, or `error` → one log line.
   - Tests first:
     - `assistantService.test.ts`: the input-token budget and the time budget each end with `fallback` and the first 5 retrieved cards, or with `error` when nothing was retrieved; `refusal`, `max_tokens`, a model error, and an Anthropic spending-limit error end with `fallback`, and no second model is called; a database failure after the retrieval ends with `fallback`; after `isClosed()` turns true, no further model call starts; exactly one log line per run, with the fields of design D-20, and no question, answer, tool input or result, or provider message in it.

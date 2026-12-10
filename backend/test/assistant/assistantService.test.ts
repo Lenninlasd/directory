@@ -1,13 +1,14 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it, vi } from 'vitest';
+import { ASSISTANT_PROMPT_VERSION } from '../../src/assistant/assistantPrompt.ts';
 import { runAssistant, type AssistantDependencies, type AssistantEvent } from '../../src/assistant/assistantService.ts';
 import type { BusinessRow } from '../../src/domain/business.ts';
 import type { BusinessMatch, ProductMatch } from '../../src/repositories/hybridSearchRepository.ts';
 import { EmbeddingFailed } from '../../src/search/voyageClient.ts';
 
 // directory-assistant spec, "Assistant stream", "Assistant tools", "Grounded citations", "Run limits", "Retrieved
-// cards when the assistant cannot answer", and "Assistant failures"; add-directory-assistant design D-10, D-11, and
-// D-16. No test calls a model. Every business and product here is invented.
+// cards when the assistant cannot answer", "Assistant failures", and "Assistant log line"; add-directory-assistant
+// design D-10, D-11, D-16, and D-20. No test calls a model. Every business and product here is invented.
 
 const ERROR: AssistantEvent = { type: 'error', error: 'assistant_unavailable' };
 
@@ -55,11 +56,19 @@ interface Found {
   products?: [id: string, businessId: string][];
 }
 
+/** What each call to the model uses: 1,000 input tokens in all. */
+const USAGE = {
+  input_tokens: 10,
+  output_tokens: 40,
+  cache_read_input_tokens: 900,
+  cache_creation_input_tokens: 90,
+} as Anthropic.Usage;
+
 /** A model that writes these parts of text, and then stops for this reason. */
 function modelWriting(deltas: string[], stopReason: Anthropic.StopReason = 'end_turn') {
   return vi.fn<AssistantDependencies['streamModel']>(async (_request, { onText }) => {
     deltas.forEach(onText);
-    return { stop_reason: stopReason } as Anthropic.Message;
+    return { stop_reason: stopReason, usage: USAGE } as Anthropic.Message;
   });
 }
 
@@ -74,11 +83,11 @@ function callContent(calls: Call[]) {
 }
 
 /** A model that calls these tools, one list for each round, and then writes this text. */
-function modelCalling(rounds: Call[][], text = 'Listo.') {
+function modelCalling(rounds: Call[][], text = 'Listo.', usage = USAGE) {
   const model = modelWriting([text]);
   for (const calls of rounds) {
     model.mockImplementationOnce(
-      async () => ({ stop_reason: 'tool_use', content: callContent(calls) }) as Anthropic.Message,
+      async () => ({ stop_reason: 'tool_use', content: callContent(calls), usage }) as Anthropic.Message,
     );
   }
   return model;
@@ -96,15 +105,17 @@ function setUp({ businesses = [], products = [] }: Found = {}, streamModel = mod
     findCardRows: vi.fn<AssistantDependencies['findCardRows']>(async (ids) => ids.map(row)),
     streamModel,
     now: vi.fn<AssistantDependencies['now']>(() => new Date('2026-12-07T17:30:00Z')),
+    isClosed: vi.fn<AssistantDependencies['isClosed']>(() => false),
+    log: vi.fn<AssistantDependencies['log']>(),
   };
 }
 
 /** The same, with a model that fails. */
-function setUpFailing(found: Found = {}) {
+function setUpFailing(found: Found = {}, error = new Error('model failure')) {
   return setUp(
     found,
     vi.fn<AssistantDependencies['streamModel']>(async () => {
-      throw new Error('model failure');
+      throw error;
     }),
   );
 }
@@ -212,9 +223,9 @@ describe('runAssistant: the answer', () => {
   });
 });
 
-describe('runAssistant: the tools', () => {
-  const READ: Call = ['get_business', { business: 'B1' }];
+const READ: Call = ['get_business', { business: 'B1' }];
 
+describe('runAssistant: the tools', () => {
   it('run when the model calls them, and it answers with their results', async () => {
     const model = modelCalling([[READ]], 'Negocio a [B1] está cerrado.');
     const events = await run(setUp({ businesses: ['a'] }, model));
@@ -289,6 +300,180 @@ describe('runAssistant: the tools', () => {
 
     expect(cardsOf(await run(dependencies), 'fallback')).toEqual(['a']);
     expect(dependencies.streamModel).toHaveBeenCalledOnce();
+  });
+});
+
+describe('runAssistant: the budgets', () => {
+  /** A model whose first call uses the whole input-token budget, and asks for a tool. */
+  const expensiveModel = () => modelCalling([[READ]], 'Listo.', { ...USAGE, cache_read_input_tokens: 30_000 });
+
+  it('end a run that reached its input tokens, and no more tools run', async () => {
+    const dependencies = setUp({ businesses: ['a', 'b', 'c', 'd', 'e', 'f'] }, expensiveModel());
+
+    expect(cardsOf(await run(dependencies), 'fallback')).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(dependencies.findBusiness).not.toHaveBeenCalled();
+    expect(dependencies.streamModel).toHaveBeenCalledOnce();
+  });
+
+  it('end it with the error when nothing was retrieved', async () => {
+    expect((await run(setUp({}, expensiveModel()))).at(-1)).toEqual(ERROR);
+  });
+
+  it('add up the tokens of all its calls', async () => {
+    const third = { ...USAGE, cache_read_input_tokens: 10_000 };
+    const dependencies = setUp({ businesses: ['a'] }, modelCalling([[READ], [READ], [READ]], 'Listo.', third));
+
+    expect(cardsOf(await run(dependencies), 'fallback')).toEqual(['a']);
+    expect(dependencies.findBusiness).toHaveBeenCalledTimes(2);
+  });
+
+  it('do not throw away a complete answer', async () => {
+    const model = modelWriting([]);
+    model.mockImplementation(
+      async () => ({ stop_reason: 'end_turn', usage: { ...USAGE, input_tokens: 30_000 } }) as Anthropic.Message,
+    );
+
+    expect(cardsOf(await run(setUp({ businesses: ['a'] }, model)), 'answer')).toEqual([]);
+  });
+
+  it('end a run that has no time left for another call', async () => {
+    const dependencies = setUp({ businesses: ['a'] }, modelCalling([[READ]]));
+    dependencies.now.mockImplementation(
+      () => new Date(dependencies.streamModel.mock.calls.length === 0 ? '2026-12-07T17:30:00Z' : '2026-12-07T17:30:21Z'),
+    );
+
+    expect(cardsOf(await run(dependencies), 'fallback')).toEqual(['a']);
+    expect(dependencies.streamModel).toHaveBeenCalledOnce();
+  });
+
+  it('call the model no more once the visitor left (scenario "The visitor left")', async () => {
+    const dependencies = setUp({ businesses: ['a'] }, modelCalling([[READ]]));
+    dependencies.isClosed.mockReturnValueOnce(false).mockReturnValue(true);
+
+    await run(dependencies);
+
+    expect(dependencies.streamModel).toHaveBeenCalledOnce();
+  });
+});
+
+/** The only line that the run logged. */
+function logOf({ log }: ReturnType<typeof setUp>) {
+  expect(log).toHaveBeenCalledOnce();
+  return log.mock.calls[0]![0];
+}
+
+describe('runAssistant: the log line', () => {
+  it('counts what the run did (scenario "A run with one tool")', async () => {
+    const dependencies = setUp({ businesses: ['a', 'b'] }, modelCalling([[READ]]));
+    dependencies.now
+      .mockReturnValueOnce(new Date('2026-12-07T17:30:00.000Z'))
+      .mockReturnValue(new Date('2026-12-07T17:30:02.500Z'));
+
+    await runAssistant({ question: 'pizza hawaiana', trigger: 'pause' }, dependencies, () => {});
+
+    expect(logOf(dependencies)).toEqual({
+      event: 'assistant_run',
+      promptVersion: ASSISTANT_PROMPT_VERSION,
+      trigger: 'pause',
+      retrieved: 2,
+      toolCalls: { get_business: 1 },
+      rounds: 1,
+      inputTokens: 20,
+      outputTokens: 80,
+      cacheReadTokens: 1800,
+      cacheWriteTokens: 180,
+      durationMs: 2500,
+      outcome: 'answer',
+      reason: null,
+    });
+  });
+
+  it('counts the calls of each tool', async () => {
+    const dependencies = setUp(
+      { businesses: ['a'] },
+      modelCalling([[READ, READ], [READ, ['search_products', { query: 'pizza' }]]]),
+    );
+
+    await run(dependencies);
+
+    expect(logOf(dependencies)).toMatchObject({ rounds: 2, toolCalls: { get_business: 3, search_products: 1 } });
+  });
+
+  it.each([
+    ['refusal', modelWriting(['Hola'], 'refusal')],
+    ['max_tokens', modelWriting(['Hola'], 'max_tokens')],
+    ['tool_limit', modelCalling([[READ, READ, READ, READ, READ, READ, READ]])],
+    ['input_token_budget', modelCalling([[READ]], '', { ...USAGE, input_tokens: 30_000 })],
+  ])('says that "%s" stopped the run', async (reason, model) => {
+    const dependencies = setUp({ businesses: ['a'] }, model);
+
+    await run(dependencies);
+
+    expect(logOf(dependencies)).toMatchObject({ outcome: 'fallback', reason });
+  });
+
+  it('says that the time ran out', async () => {
+    const dependencies = setUp({ businesses: ['a'] });
+    dependencies.now
+      .mockReturnValueOnce(new Date('2026-12-07T17:30:00Z'))
+      .mockReturnValue(new Date('2026-12-07T17:30:21Z'));
+
+    await run(dependencies);
+
+    expect(logOf(dependencies)).toMatchObject({ outcome: 'fallback', reason: 'time_budget' });
+  });
+
+  it('says that the visitor left', async () => {
+    const dependencies = setUp({ businesses: ['a'] });
+    dependencies.isClosed.mockReturnValue(true);
+
+    await run(dependencies);
+
+    expect(logOf(dependencies)).toMatchObject({ outcome: 'fallback', reason: 'visitor_left' });
+  });
+
+  it('names the error, with its HTTP status, such as the spending limit (scenario of that name)', async () => {
+    const error = Object.assign(new Error('"pizza hawaiana" was refused'), { name: 'BadRequestError', status: 400 });
+    const dependencies = setUpFailing({ businesses: ['a'] }, error);
+
+    expect(cardsOf(await run(dependencies), 'fallback')).toEqual(['a']);
+    expect(logOf(dependencies)).toMatchObject({ outcome: 'fallback', reason: 'BadRequestError 400' });
+    expect(dependencies.streamModel).toHaveBeenCalledOnce();
+  });
+
+  it('says why there was nothing to show', async () => {
+    const dependencies = setUp();
+    dependencies.embed.mockRejectedValue(new EmbeddingFailed('HTTP 429', 429));
+
+    await run(dependencies);
+
+    expect(logOf(dependencies)).toMatchObject({ retrieved: 0, outcome: 'error', reason: 'EmbeddingFailed 429' });
+  });
+
+  it('names an error that has no HTTP status', async () => {
+    const dependencies = setUp();
+    dependencies.searchProducts.mockRejectedValue(
+      Object.assign(new Error('database is paused'), { name: 'DatabaseResumingException' }),
+    );
+
+    await run(dependencies);
+
+    expect(logOf(dependencies)).toMatchObject({ outcome: 'error', reason: 'DatabaseResumingException' });
+  });
+
+  it('holds no text (scenario "No text in the logs")', async () => {
+    const answered = setUp(
+      { businesses: ['a'], products: [['p', 'a']] },
+      modelCalling([[['search_products', { query: 'buscado' }]]], 'Respuesta [B1].'),
+    );
+    const failed = setUpFailing({ businesses: ['a'] }, new Error('provider said: pizza hawaiana'));
+
+    await run(answered);
+    await run(failed);
+
+    for (const dependencies of [answered, failed]) {
+      expect(JSON.stringify(logOf(dependencies))).not.toMatch(/hawaiana|buscado|Respuesta|Negocio|provider/i);
+    }
   });
 });
 

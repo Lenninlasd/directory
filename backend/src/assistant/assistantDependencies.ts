@@ -21,12 +21,15 @@ function createStreamModel(apiKey: string): StreamModel {
       .finalMessage();
 }
 
-/** The real dependencies of a run, the same ones in the Lambda and in the local server (design D-10 and D-33). */
+/**
+ * The real dependencies of a run, the same ones in the Lambda and in the local server (design D-10 and D-33). Only
+ * each request knows whether its visitor left.
+ */
 export function createAssistantDependencies({
   execute,
   voyageApiKey,
   anthropicApiKey,
-}: AssistantConnections): AssistantDependencies {
+}: AssistantConnections): Omit<AssistantDependencies, 'isClosed'> {
   return {
     embed: createVoyageClient(voyageApiKey),
     searchBusinesses: (input) => searchBusinesses(execute, input),
@@ -36,5 +39,6 @@ export function createAssistantDependencies({
     findCardRows: (ids) => findCardRows(execute, ids),
     streamModel: createStreamModel(anthropicApiKey),
     now: () => new Date(),
+    log: (line) => console.log(JSON.stringify(line)),
   };
 }

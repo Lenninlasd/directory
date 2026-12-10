@@ -1,4 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk';
+import { ASSISTANT_PROMPT_VERSION } from './assistantPrompt.ts';
 import type { AssistantRequest } from './assistantRequest.ts';
 import { runTool, type ToolDependencies } from './assistantTools.ts';
 import { buildCards, type Card, type FindCardRows } from './cards.ts';
@@ -6,12 +7,22 @@ import { createCitationFilter } from './citationFilter.ts';
 import { buildModelRequest, buildQuestionMessage } from './modelRequest.ts';
 import { createReferences, type References } from './references.ts';
 import { retrieve, type RetrievedBusiness } from './retrieval.ts';
-import { canRunRound, modelCallTimeout } from './runLimits.ts';
+import { canRunRound, inputTokensOf, isOverInputTokenBudget, modelCallTimeout } from './runLimits.ts';
+import { countTokens, createRunCounts, reasonOf, RunStopped, type RunCounts, type RunLog } from './runLog.ts';
 
 /**
  * A run of the assistant, from the question to its final event (directory-assistant spec, "Assistant stream";
- * add-directory-assistant design D-10, D-11, and D-16).
+ * add-directory-assistant design D-10, D-11, D-16, and D-20).
  */
+
+/** The last line of the stream. */
+type FinalEvent =
+  /** The run answered, with the cards of the businesses it cites. */
+  | { type: 'answer'; cards: Card[] }
+  /** The assistant could not answer, with the cards of what was retrieved. */
+  | { type: 'fallback'; cards: Card[] }
+  /** The run failed and there is nothing to show. */
+  | { type: 'error'; error: 'assistant_unavailable' };
 
 /** One line of the stream. */
 export type AssistantEvent =
@@ -19,12 +30,7 @@ export type AssistantEvent =
   | { type: 'status'; activity: 'searching' | 'checking_hours' | 'reading_business' }
   /** The next part of the answer's text. */
   | { type: 'text'; text: string }
-  /** Final: the run answered, with the cards of the businesses it cites. */
-  | { type: 'answer'; cards: Card[] }
-  /** Final: the assistant could not answer, with the cards of what was retrieved. */
-  | { type: 'fallback'; cards: Card[] }
-  /** Final: the run failed and there is nothing to show. */
-  | { type: 'error'; error: 'assistant_unavailable' };
+  | FinalEvent;
 
 export type EmitEvent = (event: AssistantEvent) => void;
 
@@ -38,9 +44,12 @@ export type StreamModel = (
 export interface AssistantDependencies extends ToolDependencies {
   findCardRows: FindCardRows;
   streamModel: StreamModel;
+  /** Whether the visitor left, so nobody reads the stream any more. */
+  isClosed(): boolean;
+  log(line: RunLog): void;
 }
 
-const ERROR_EVENT: AssistantEvent = { type: 'error', error: 'assistant_unavailable' };
+const ERROR_EVENT: FinalEvent = { type: 'error', error: 'assistant_unavailable' };
 
 /** What the visitor is told while a tool runs. */
 function statusEvent({ name, input }: Anthropic.ToolUseBlock): AssistantEvent {
@@ -77,9 +86,10 @@ async function answer(
   question: string,
   retrieved: readonly RetrievedBusiness[],
   startedAt: number,
+  counts: RunCounts,
   dependencies: AssistantDependencies,
   emit: EmitEvent,
-): Promise<AssistantEvent> {
+): Promise<FinalEvent> {
   const references = createReferences();
   const citationFilter = createCitationFilter(references);
   const emitText = (text: string) => {
@@ -88,32 +98,46 @@ async function answer(
     }
   };
 
-  const callModel = (messages: Anthropic.MessageParam[]) => {
+  let inputTokens = 0;
+  const callModel = async (messages: Anthropic.MessageParam[]) => {
+    if (dependencies.isClosed()) {
+      throw new RunStopped('visitor_left');
+    }
     const timeout = modelCallTimeout(dependencies.now().getTime() - startedAt);
     if (timeout === null) {
-      throw new Error('There is no time left to call the model');
+      throw new RunStopped('time_budget');
     }
-    return dependencies.streamModel(buildModelRequest(messages), {
+    const message = await dependencies.streamModel(buildModelRequest(messages), {
       timeout,
       onText: (delta) => emitText(citationFilter.push(delta)),
     });
+    inputTokens += inputTokensOf(message.usage);
+    countTokens(counts, message.usage);
+    return message;
   };
 
   let messages = [buildQuestionMessage(question, retrieved, references)];
   let message = await callModel(messages);
-  let used = { rounds: 0, toolCalls: 0 };
+  let toolCalls = 0;
   while (message.stop_reason === 'tool_use') {
     const calls = message.content.filter((block) => block.type === 'tool_use');
-    if (!canRunRound(used, calls.length)) {
-      throw new Error('The model called too many tools');
+    if (isOverInputTokenBudget(inputTokens)) {
+      throw new RunStopped('input_token_budget');
     }
-    used = { rounds: used.rounds + 1, toolCalls: used.toolCalls + calls.length };
+    if (!canRunRound({ rounds: counts.rounds, toolCalls }, calls.length)) {
+      throw new RunStopped('tool_limit');
+    }
+    counts.rounds += 1;
+    toolCalls += calls.length;
+    for (const { name } of calls) {
+      counts.toolCalls[name] = (counts.toolCalls[name] ?? 0) + 1;
+    }
     const results = await runTools(calls, references, dependencies, emit);
     messages = [...messages, { role: 'assistant', content: message.content }, results];
     message = await callModel(messages);
   }
   if (message.stop_reason !== 'end_turn') {
-    throw new Error(`The model stopped with ${String(message.stop_reason)}`);
+    throw new RunStopped(String(message.stop_reason));
   }
   emitText(citationFilter.flush());
   return { type: 'answer', cards: await buildCards(citationFilter.citations(), dependencies.findCardRows) };
@@ -123,27 +147,44 @@ async function answer(
 async function cannotAnswer(
   retrieved: readonly RetrievedBusiness[],
   findCardRows: FindCardRows,
-): Promise<AssistantEvent> {
+): Promise<FinalEvent> {
   const targets = retrieved.map(({ business, product }) => ({ businessId: business.id, product }));
   const cards = await buildCards(targets, findCardRows);
   return cards.length === 0 ? ERROR_EVENT : { type: 'fallback', cards };
 }
 
-/** Finds what is related to the question, has the model answer from it, and always ends with one final event. */
+/**
+ * Finds what is related to the question, and has the model answer from it. It always ends with one final event and one
+ * log line.
+ */
 export async function runAssistant(
-  { question }: AssistantRequest,
+  { question, trigger }: AssistantRequest,
   dependencies: AssistantDependencies,
   emit: EmitEvent,
 ): Promise<void> {
   const startedAt = dependencies.now().getTime();
+  const counts = createRunCounts();
   let retrieved: RetrievedBusiness[] = [];
-  let finalEvent: AssistantEvent;
+  let finalEvent: FinalEvent;
+  let reason: string | null = null;
   try {
     retrieved = await retrieve(question, dependencies);
-    finalEvent = await answer(question, retrieved, startedAt, dependencies, emit);
-  } catch {
-    // Voyage AI, the database, or the model failed. With nothing retrieved yet, this is the error.
+    counts.retrieved = retrieved.length;
+    finalEvent = await answer(question, retrieved, startedAt, counts, dependencies, emit);
+  } catch (error) {
+    // A limit stopped the run, or Voyage AI, the database, or the model failed. With nothing retrieved yet, this is
+    // the error.
+    reason = reasonOf(error);
     finalEvent = await cannotAnswer(retrieved, dependencies.findCardRows).catch(() => ERROR_EVENT);
   }
+  dependencies.log({
+    event: 'assistant_run',
+    promptVersion: ASSISTANT_PROMPT_VERSION,
+    trigger,
+    ...counts,
+    durationMs: dependencies.now().getTime() - startedAt,
+    outcome: finalEvent.type,
+    reason,
+  });
   emit(finalEvent);
 }

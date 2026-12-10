@@ -28,7 +28,9 @@ app.post('/assistant', express.text({ type: () => true }), async (request, respo
     return;
   }
   response.type('application/x-ndjson');
-  await runAssistant(question, dependencies, (event) => response.write(`${JSON.stringify(event)}\n`));
+  await runAssistant(question, { ...dependencies, isClosed: () => response.destroyed }, (event) =>
+    response.write(`${JSON.stringify(event)}\n`),
+  );
   response.end();
 });
 
