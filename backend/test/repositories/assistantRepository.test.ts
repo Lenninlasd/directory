@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Execute } from '../../src/db/dataApi.ts';
-import { findBusiness, listBusinesses } from '../../src/repositories/assistantRepository.ts';
+import { findBusiness, findCardRows, listBusinesses } from '../../src/repositories/assistantRepository.ts';
 
-// directory-assistant spec, "Tool search_businesses" and "Tool get_business"; add-directory-assistant design D-17.
+// directory-assistant spec, "Tool search_businesses", "Tool get_business", and "Grounded citations"; add-directory-
+// assistant design D-17 and D-19.
 // Every business here is invented.
 
 interface RecordedCall {
@@ -46,7 +47,7 @@ const match = {
 
 /** The names of the columns a statement returns. */
 function columns(sql: string | undefined): string[] {
-  const selected = (sql ?? '').slice(0, (sql ?? '').indexOf(' FROM businesses AS business'));
+  const selected = (sql ?? '').slice(0, (sql ?? '').indexOf(' FROM businesses'));
   return [...selected.matchAll(/ AS (\w+)(?=,|$)/g)].map((found) => found[1] ?? '').sort();
 }
 
@@ -124,5 +125,83 @@ describe('findBusiness', () => {
     const { execute } = fakeExecute([]);
 
     expect(await findBusiness(execute, ID)).toBeNull();
+  });
+});
+
+describe('findCardRows', () => {
+  const OTHER_ID = '5d2f3b7a-91c4-4e0d-8a6b-7f1e2c3d4b50';
+
+  const cardRecord = {
+    ...record,
+    whatsapp_number: '+57 (300) 123-4567',
+    created_at: '2026-10-01T12:30:45.123Z',
+    website_url: null,
+    maps_url: null,
+    instagram_url: null,
+    has_catalog: true,
+  };
+
+  it('reads the active businesses with one named parameter per id', async () => {
+    const { execute, calls } = fakeExecute();
+
+    await findCardRows(execute, [ID, OTHER_ID]);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.sql).toContain('WHERE is_active = true AND id IN (CAST(:id0 AS uuid), CAST(:id1 AS uuid))');
+    expect(calls[0]?.parameters).toEqual({ id0: ID, id1: OTHER_ID });
+  });
+
+  it('never puts an id into the SQL text', async () => {
+    const { execute, calls } = fakeExecute();
+
+    await findCardRows(execute, [ID]);
+
+    expect(calls[0]?.sql).not.toContain(ID);
+  });
+
+  it('reads the columns of the business list, and no private one', async () => {
+    const { execute, calls } = fakeExecute();
+
+    await findCardRows(execute, [ID]);
+
+    expect(columns(calls[0]?.sql)).toEqual([
+      'category',
+      'closed_on',
+      'created_at',
+      'description',
+      'has_catalog',
+      'has_physical_store',
+      'id',
+      'instagram_url',
+      'location_summary',
+      'maps_url',
+      'name',
+      'opening_hours',
+      'website_url',
+      'whatsapp_number',
+    ]);
+  });
+
+  it('gives the rows as stored, for the rules of the business list to validate', async () => {
+    const { execute } = fakeExecute([cardRecord]);
+
+    expect(await findCardRows(execute, [ID])).toEqual([
+      {
+        ...match,
+        whatsappNumber: '+57 (300) 123-4567',
+        createdAt: new Date('2026-10-01T12:30:45.123Z'),
+        websiteUrl: null,
+        mapsUrl: null,
+        instagramUrl: null,
+        hasCatalog: true,
+      },
+    ]);
+  });
+
+  it('reads nothing without ids, since PostgreSQL refuses an empty IN list', async () => {
+    const { execute, calls } = fakeExecute();
+
+    expect(await findCardRows(execute, [])).toEqual([]);
+    expect(calls).toEqual([]);
   });
 });

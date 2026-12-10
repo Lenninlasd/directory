@@ -1,10 +1,13 @@
 import type { Execute } from '../db/dataApi.ts';
+import type { BusinessRow } from '../domain/business.ts';
+import { BUSINESS_ROW_COLUMNS, toBusinessRow } from './businessRepository.ts';
 import { readBoolean, readString } from './catalogRecords.ts';
 import { BUSINESS_MATCH_COLUMNS, CATEGORY_CONDITION, toBusinessMatch, type BusinessMatch } from './hybridSearchRepository.ts';
 
 /**
- * SQL of the assistant's tools that is not a search (directory-assistant spec, "Assistant tools"; add-directory-
- * assistant design D-17). Read-only, active businesses only, and no private column.
+ * SQL of the assistant that is not a search: its tools and its cards (directory-assistant spec, "Assistant tools" and
+ * "Grounded citations"; add-directory-assistant design D-17 and D-19). Read-only, active businesses only, and no
+ * private column.
  */
 
 // `created_at` is formatted as in `businessRepository.ts`, so both give "Business order" the same dates.
@@ -44,4 +47,25 @@ export async function listBusinesses(execute: Execute, category: string): Promis
 export async function findBusiness(execute: Execute, id: string): Promise<BusinessDetail | null> {
   const [record] = await execute(FIND_BUSINESS_SQL, { id });
   return record === undefined ? null : { ...toBusinessMatch(record), hasCatalog: readBoolean(record, 'has_catalog') };
+}
+
+/**
+ * The active businesses with these ids, in any order, with what "Business list API" needs. There is one parameter per
+ * id, since the Data API takes no list.
+ */
+export async function findCardRows(execute: Execute, ids: readonly string[]): Promise<BusinessRow[]> {
+  if (ids.length === 0) {
+    return [];
+  }
+  const parameters = Object.fromEntries(ids.map((id, index) => [`id${index}`, id]));
+  const idList = Object.keys(parameters).map((name) => `CAST(:${name} AS uuid)`);
+  const records = await execute(
+    `
+SELECT ${BUSINESS_ROW_COLUMNS}
+FROM businesses
+WHERE is_active = true AND id IN (${idList.join(', ')})
+`,
+    parameters,
+  );
+  return records.map(toBusinessRow);
 }

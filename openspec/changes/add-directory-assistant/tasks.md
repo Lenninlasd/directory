@@ -66,7 +66,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - `get_business`: a known reference reads one row and returns its description, hours, and status; an unknown reference reads nothing and returns "not found".
   - Verify: the tests pass.
 
-- [ ] 2.4 Add `runLimits.ts`, `cards.ts`, and `findCardRows` (directory-assistant spec, "Run limits", "Grounded citations", "Assistant failures"; design D-16, D-19).
+- [x] 2.4 Add `runLimits.ts`, `cards.ts`, and `findCardRows` (directory-assistant spec, "Run limits", "Grounded citations", "Assistant failures"; design D-16, D-19).
   - Tests first:
     - `backend/test/assistant/runLimits.test.ts`: a fifth round and a round that would pass 6 calls are refused; the input-token budget adds input, cache-read, and cache-write tokens; a call's timeout is `min(20 s, remaining − 3 s)` and no call starts with less than 5 s left;
     - `backend/test/assistant/cards.test.ts` and `backend/test/repositories/assistantRepository.test.ts`: up to 5 cards in citation order; each has exactly the fields of "Card fields", mapped with the rules of "Business list API" (a WhatsApp number with separators, invalid hours as `[]`); a cited product is attached to its business's card; a business no longer active gets no card; `findCardRows` sends one named parameter per id.

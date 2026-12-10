@@ -11,8 +11,7 @@ export type QueryRecords = (sql: string) => Promise<Record<string, unknown>[]>;
 // `has_catalog` is true when the business has published products. Drafts never reach `products`, so a
 // business with only an open draft reads false (directory spec, "Business list API"; add-store-page design D-1).
 // `closed_on` is read as stored, past dates included, and validated by the service (add-store-open-status design D-2).
-const FIND_ACTIVE_BUSINESSES_SQL = `
-SELECT
+export const BUSINESS_ROW_COLUMNS = `
   id::text AS id,
   name AS name,
   category AS category,
@@ -26,7 +25,10 @@ SELECT
   description AS description,
   instagram_url AS instagram_url,
   EXISTS (SELECT 1 FROM products WHERE products.business_id = businesses.id) AS has_catalog,
-  closed_on::text AS closed_on
+  closed_on::text AS closed_on`;
+
+const FIND_ACTIVE_BUSINESSES_SQL = `
+SELECT ${BUSINESS_ROW_COLUMNS}
 FROM businesses
 WHERE is_active = true
 `;
@@ -59,7 +61,7 @@ function readDate(record: Record<string, unknown>, column: string): Date {
   return date;
 }
 
-function toBusinessRow(record: Record<string, unknown>): BusinessRow {
+export function toBusinessRow(record: Record<string, unknown>): BusinessRow {
   return {
     id: readString(record, 'id'),
     name: readString(record, 'name'),

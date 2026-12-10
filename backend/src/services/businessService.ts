@@ -39,7 +39,8 @@ function normalizeClosedOn(value: string | null): string | null {
   return isRealDate ? value : null;
 }
 
-function toBusiness(row: BusinessRow): Business {
+/** A stored row as the API returns it, with each raw value validated. */
+export function toBusiness(row: BusinessRow): Business {
   return {
     id: row.id,
     name: row.name,
