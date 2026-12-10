@@ -1,20 +1,38 @@
+import Anthropic from '@anthropic-ai/sdk';
 import type { Execute } from '../db/dataApi.ts';
 import { findCardRows } from '../repositories/assistantRepository.ts';
 import { searchBusinesses, searchProducts } from '../repositories/hybridSearchRepository.ts';
 import { createVoyageClient } from '../search/voyageClient.ts';
-import type { AssistantDependencies } from './assistantService.ts';
+import type { AssistantDependencies, StreamModel } from './assistantService.ts';
 
 export interface AssistantConnections {
   execute: Execute;
   voyageApiKey: string;
+  anthropicApiKey: string;
+}
+
+function createStreamModel(apiKey: string): StreamModel {
+  const client = new Anthropic({ apiKey });
+  return (request, { timeout, onText }) =>
+    // The SDK's own `timeout` ends when the answer starts, so a signal limits the whole call.
+    client.messages
+      .stream(request, { signal: AbortSignal.timeout(timeout) })
+      .on('text', onText)
+      .finalMessage();
 }
 
 /** The real dependencies of a run, the same ones in the Lambda and in the local server (design D-10 and D-33). */
-export function createAssistantDependencies({ execute, voyageApiKey }: AssistantConnections): AssistantDependencies {
+export function createAssistantDependencies({
+  execute,
+  voyageApiKey,
+  anthropicApiKey,
+}: AssistantConnections): AssistantDependencies {
   return {
     embed: createVoyageClient(voyageApiKey),
     searchBusinesses: (input) => searchBusinesses(execute, input),
     searchProducts: (input) => searchProducts(execute, input),
     findCardRows: (ids) => findCardRows(execute, ids),
+    streamModel: createStreamModel(anthropicApiKey),
+    now: () => new Date(),
   };
 }

@@ -96,7 +96,7 @@ These tasks start only after the owner approves the whole change in chat and the
     `curl` prints one `fallback` line with the businesses and their products. It costs one embedding, and Claude is not called.
   - Not yet: Claude, the references, the log line.
 
-- [ ] 3.2 **Claude answers from what was retrieved.** Add `assistantPrompt.ts`, `modelRequest.ts`, and one streamed call to `runAssistant` (directory-assistant spec, "References", "Assistant answer", "Assistant stream", "Grounded citations"; design D-11 to D-15).
+- [x] 3.2 **Claude answers from what was retrieved.** Add `assistantPrompt.ts`, `modelRequest.ts`, and one streamed call to `runAssistant` (directory-assistant spec, "References", "Assistant answer", "Assistant stream", "Grounded citations"; design D-11 to D-15).
   - Path: the retrieval of 3.1 → `createReferences` names the rows `B1`, `P1` → `modelRequest` → `streamModel` → `createCitationFilter` → `text` events → `buildCards` with the cited businesses → `answer`.
   - Tests first:
     - `backend/test/assistant/modelRequest.test.ts`: `model` `claude-sonnet-5-5`, `max_tokens` 4000, no `thinking`, `output_config.effort` `low`, no `tool_choice`; `cache_control` on the system block and at the top level; the system prompt is the same text for any question or time and holds no date; the user message has `<question>` and then `<directory_data>` with references and the fields of "What the context holds", and no id, hours, or status;

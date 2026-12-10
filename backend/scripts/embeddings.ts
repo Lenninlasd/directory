@@ -128,13 +128,16 @@ export function connectWithDataApi(settings: StackSettings): Execute {
   ).execute;
 }
 
-/** Reads the Voyage AI key of one environment with the developer's credentials. Also used by assistantLocal.ts. */
-export async function readVoyageKeyWithAwsCli(environment: string): Promise<string> {
+/** Reads an API key of one environment with the developer's credentials. Also used by assistantLocal.ts. */
+export async function readApiKeyWithAwsCli(
+  environment: string,
+  name: 'voyage-api-key' | 'anthropic-api-key',
+): Promise<string> {
   const { stdout } = await promisify(execFile)('aws', [
     'ssm',
     'get-parameter',
     '--name',
-    `/alameda/${environment}/voyage-api-key`,
+    `/alameda/${environment}/${name}`,
     '--with-decryption',
     '--query',
     'Parameter.Value',
@@ -149,7 +152,7 @@ export async function readVoyageKeyWithAwsCli(environment: string): Promise<stri
 const dependencies: EmbeddingsDependencies = {
   readStackSettings: readStackSettingsWithAwsCli,
   connect: connectWithDataApi,
-  readVoyageKey: readVoyageKeyWithAwsCli,
+  readVoyageKey: (environment) => readApiKeyWithAwsCli(environment, 'voyage-api-key'),
   createEmbedder: (apiKey) => createVoyageClient(apiKey),
   log: (line) => console.log(line),
   logError: (line) => console.error(line),

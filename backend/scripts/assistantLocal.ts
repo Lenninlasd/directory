@@ -2,7 +2,7 @@ import express from 'express';
 import { createAssistantDependencies } from '../src/assistant/assistantDependencies.ts';
 import { parseAssistantRequest } from '../src/assistant/assistantRequest.ts';
 import { runAssistant } from '../src/assistant/assistantService.ts';
-import { connectWithDataApi, readVoyageKeyWithAwsCli } from './embeddings.ts';
+import { connectWithDataApi, readApiKeyWithAwsCli } from './embeddings.ts';
 import { readStackSettingsWithAwsCli } from './migrate.ts';
 
 /**
@@ -15,7 +15,8 @@ const PORT = 3001;
 
 const dependencies = createAssistantDependencies({
   execute: connectWithDataApi(await readStackSettingsWithAwsCli('alameda-dev')),
-  voyageApiKey: await readVoyageKeyWithAwsCli('dev'),
+  voyageApiKey: await readApiKeyWithAwsCli('dev', 'voyage-api-key'),
+  anthropicApiKey: await readApiKeyWithAwsCli('dev', 'anthropic-api-key'),
 });
 
 const app = express();
