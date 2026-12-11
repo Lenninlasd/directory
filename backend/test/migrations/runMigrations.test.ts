@@ -361,6 +361,50 @@ describe('migration files in backend/migrations', () => {
     // A nullable column with no default, so the deployed backend keeps working (infrastructure spec, "Database migrations").
     expect(statement).not.toMatch(/\bDEFAULT\b/i);
   });
+
+  /** A migration file without its comment lines, whitespace collapsed. */
+  function statementOf(file: string): string {
+    return readFileSync(join(directory, file), 'utf8')
+      .split('\n')
+      .filter((line) => !line.startsWith('--'))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // add-directory-assistant, design D-1: the semantic search's four migrations follow the open status's.
+  it('011 to 014 are applied in order after 010_add_business_closed_on.sql (add-directory-assistant design D-1)', async () => {
+    const migrations = files.map((name) => ({ name, sql: readFileSync(join(directory, name), 'utf8') }));
+    const throughClosedOn = files.filter((name) => name <= '010_add_business_closed_on.sql');
+    const { database } = fakeDatabase({ alreadyApplied: throughClosedOn });
+
+    const applied = await runMigrations(database, migrations);
+
+    expect(applied.slice(0, 4)).toEqual([
+      '011_create_vector_extension.sql',
+      '012_create_unaccent_extension.sql',
+      '013_add_business_embedding.sql',
+      '014_add_product_embedding.sql',
+    ]);
+  });
+
+  it('011_create_vector_extension.sql only creates pgvector (add-directory-assistant design D-1)', () => {
+    expect(statementOf('011_create_vector_extension.sql')).toBe('CREATE EXTENSION IF NOT EXISTS vector;');
+  });
+
+  it('012_create_unaccent_extension.sql only creates unaccent (add-directory-assistant design D-1)', () => {
+    expect(statementOf('012_create_unaccent_extension.sql')).toBe('CREATE EXTENSION IF NOT EXISTS unaccent;');
+  });
+
+  // semantic-search spec, "Stored embeddings": an embedding and its model in the row, both empty until computed.
+  it.each([
+    ['013_add_business_embedding.sql', 'businesses'],
+    ['014_add_product_embedding.sql', 'products'],
+  ])('%s adds the two nullable embedding columns to %s (add-directory-assistant design D-1)', (file, table) => {
+    expect(statementOf(file)).toBe(
+      `ALTER TABLE ${table} ADD COLUMN embedding vector(1024) NULL, ADD COLUMN embedding_model TEXT NULL;`,
+    );
+  });
 });
 
 describe('dev seed in backend/seeds', () => {

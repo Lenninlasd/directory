@@ -5,7 +5,8 @@
  * components can only use these colors. Text contrast (WCAG 2.1 AA, at least 4.5:1):
  *   ink on canvas 16.0, ink-muted on canvas 7.0, ink-muted on surface 7.6,
  *   brand on surface 5.5, surface on brand 5.5, surface on whatsapp 5.0,
- *   danger on surface 6.5, danger on canvas 5.9.
+ *   danger on surface 6.5, danger on canvas 5.9,
+ *   ink on highlight 15.0, ink-muted on highlight 6.5.
  *
  * Category colors (spec 003 NFR-6, plan 003 section 5) carry no text. Cover and filter icons
  * are decorative and always sit next to the category name as text (AC-4.4). The only text on a
@@ -23,6 +24,8 @@
   /* The brand's own white from the official WhatsApp glyph file. Never change it (plan 003 D-10). */
   --color-whatsapp-glyph: #ffffff;
   --color-danger: #b91c1c;
+  /* Behind the letters of a tile that match the search (directory spec, "Search", "Highlight"). */
+  --color-highlight: #fff085; /* yellow-200 */
 
   /*
    * Category tokens, ordered as plan 003 section 5: -from and -to make the cover gradient,

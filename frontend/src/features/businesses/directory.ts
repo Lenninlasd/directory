@@ -15,9 +15,14 @@ const supportedNameByKey = new Map<string, string>(
 
 const spanishCollator = new Intl.Collator('es');
 
+/** Removes diacritics and lowercases, so "Café" and "cafe" match. Keeps the spaces, for a text read letter by letter. */
+export function foldLetters(text: string): string {
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+}
+
 /** Removes diacritics, lowercases, and trims, so "  Café " and "cafe" match (AC-2.2, AC-4.2, D-8). */
 export function normalizeForMatching(text: string): string {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+  return foldLetters(text).trim();
 }
 
 /**
@@ -57,6 +62,25 @@ export function filterBusinesses(businesses: readonly Business[], filter: Direct
     }
     return term === '' || normalizeForMatching(business.name).includes(term) || categoryKey.includes(term);
   });
+}
+
+/**
+ * The results of a search: the businesses that match, and then the ones the assistant cites that are not among them, in
+ * the order cited (directory spec, "Full list"; add-directory-assistant design D-36).
+ */
+export function addCited(
+  matches: readonly Business[],
+  businesses: readonly Business[],
+  cited: readonly Pick<Business, 'id'>[],
+): Business[] {
+  const matchIds = new Set(matches.map(({ id }) => id));
+  const added = cited.flatMap(({ id }) => businesses.filter((business) => business.id === id && !matchIds.has(id)));
+  return [...matches, ...added];
+}
+
+/** The keys of the categories that have at least one of these businesses (directory spec, "Category filter"). */
+export function categoryKeysOf(businesses: readonly Business[]): Set<string> {
+  return new Set(businesses.map(({ category }) => normalizeForMatching(category)));
 }
 
 /** Businesses with a physical store, only while browsing all with a blank search (AC-6.1, AC-6.2). */

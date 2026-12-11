@@ -33,6 +33,34 @@ describe('strings', () => {
     });
   });
 
+  it('has the exact example questions of the search field, in order (directory spec, "Interface text")', () => {
+    expect(strings.searchExamples).toEqual([
+      '¿Quién vende pizza hawaiana?',
+      '¿Qué barbería está abierta ahora?',
+      '¿Dónde hay comida rápida?',
+      '¿Quién corta la barba más barato?',
+    ]);
+  });
+
+  it('has the exact title of the full list while searching (directory spec, "Interface text")', () => {
+    expect(strings.resultsTitle).toBe('Resultados');
+  });
+
+  it('has the exact texts of the assistant (directory-assistant spec, "Assistant text")', () => {
+    expect(strings).toMatchObject({
+      assistantLabel: 'Asistente',
+      assistantInvitation: 'Buscar con el asistente ↵',
+      assistantActivities: {
+        searching: 'Buscando en el directorio…',
+        checking_hours: 'Revisando horarios…',
+        reading_business: 'Revisando los datos del negocio…',
+      },
+      assistantFallback: 'El asistente no está disponible en este momento. Estos negocios pueden servirte:',
+      assistantError: 'No pudimos consultar al asistente. Presiona Enter o Buscar para intentarlo de nuevo.',
+    });
+    expect(strings.assistantProduct('Pizza hawaiana', 'Gratis')).toBe('Pizza hawaiana · Gratis');
+  });
+
   it('has the exact texts of the opening hours and website rows (directory spec, "Interface text")', () => {
     expect(strings).toMatchObject({
       openingHoursLabel: 'Horario',

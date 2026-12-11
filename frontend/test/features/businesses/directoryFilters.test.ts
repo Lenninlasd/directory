@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Business } from '../../../src/api/businesses.ts';
 import {
+  addCited,
+  categoryKeysOf,
   featuredBusinesses,
   filterBusinesses,
   listCategoryOptions,
@@ -183,5 +185,44 @@ describe('opensStorePage', () => {
   it('is false in admin mode, so every tile opens the detail dialog', () => {
     expect(opensStorePage(business({ id: 'a', hasCatalog: true }), true)).toBe(false);
     expect(opensStorePage(business({ id: 'a', hasCatalog: false }), true)).toBe(false);
+  });
+});
+
+// directory spec, "Full list", scenarios "The assistant adds businesses" to "A cited business that is not loaded".
+describe('addCited', () => {
+  const [first, second, third, fourth] = ['1', '2', '3', '4'].map((id) => business({ id })) as [
+    Business,
+    Business,
+    Business,
+    Business,
+  ];
+  const loaded = [first, second, third, fourth];
+
+  it('adds the cited businesses after the matches, in the order cited', () => {
+    expect(addCited([third], loaded, [{ id: '4' }, { id: '1' }])).toEqual([third, fourth, first]);
+  });
+
+  it('keeps the place of a match that is also cited, and shows it once', () => {
+    expect(addCited([first, third], loaded, [{ id: '3' }, { id: '2' }])).toEqual([first, third, second]);
+  });
+
+  it('skips a cited business that is not loaded', () => {
+    expect(addCited([first], loaded, [{ id: 'new' }])).toEqual([first]);
+  });
+
+  it('gives the matches when nothing is cited', () => {
+    expect(addCited([second, fourth], loaded, [])).toEqual([second, fourth]);
+  });
+});
+
+describe('categoryKeysOf', () => {
+  it('has one key per category, ignoring case, accents, and spaces', () => {
+    expect(categoryKeysOf(withCategories(['Cafetería', ' cafeteria ', 'Óptica']))).toEqual(
+      new Set(['cafeteria', 'optica']),
+    );
+  });
+
+  it('is empty without businesses', () => {
+    expect(categoryKeysOf([])).toEqual(new Set());
   });
 });

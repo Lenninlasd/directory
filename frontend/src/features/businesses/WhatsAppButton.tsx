@@ -20,7 +20,7 @@ export function WhatsAppIconLink({ businessName, whatsappNumber }: WhatsAppIconL
       target="_blank"
       rel="noopener noreferrer"
       aria-label={strings.whatsappButtonLabel(businessName)}
-      className="relative z-20 grid size-11 place-items-center rounded-full bg-whatsapp shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface motion-safe:transition-transform motion-safe:hover:scale-110"
+      className="relative z-20 grid size-11 shrink-0 place-items-center rounded-full bg-whatsapp shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface motion-safe:transition-transform motion-safe:hover:scale-110"
     >
       <WhatsAppGlyph className="size-5" />
     </a>

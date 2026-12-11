@@ -1,26 +1,28 @@
-import { Link } from '@tanstack/react-router';
+import type { AssistantProduct } from '../../api/assistant.ts';
 import type { Business } from '../../api/businesses.ts';
-import { fromDirectoryState, isPlainClick, STORE_ROUTE_PATH } from '../../navigation.ts';
 import { strings } from '../../strings.ts';
 import { OpenStatusBadge } from '../store/OpenStatusBadge.tsx';
 import type { OpenStatus } from '../store/openStatus.ts';
+import { productTitle } from '../store/order.ts';
+import { priceText } from '../store/price.ts';
 import { CategoryCover } from './CategoryCover.tsx';
-import { opensStorePage } from './directory.ts';
+import { highlightSegments } from './highlight.ts';
+import { OpenBusinessControl } from './OpenBusinessControl.tsx';
 import { StoreTypeBadge } from './StoreTypeBadge.tsx';
 import { WhatsAppIconLink } from './WhatsAppButton.tsx';
 
 interface BusinessTileProps {
   business: Business;
+  /** Highlighted in the name and the category (directory spec, "Search", scenario "Highlight"). */
+  searchText?: string;
   /** In admin mode every tile opens the detail dialog (directory spec, "Business tile", scenario "Admin mode"). */
   adminMode?: boolean;
-  /**
-   * Called with the control that was activated: the "Ver detalles" button, so focus can return to it when the dialog
-   * closes (plan D-5), or the link to the store page, before the router follows it, so the way back can focus it
-   * (add-store-page design D-5).
-   */
+  /** Called with the control that was activated (OpenBusinessControl). */
   onOpen: (trigger: HTMLElement) => void;
   /** The status now, from the directory's clock, shown on every tile (directory spec, "Business tile", "Open status"). */
   openStatus?: OpenStatus;
+  /** The product the assistant cites for this business (directory spec, "Business tile", scenario "Cited product"). */
+  citedProduct?: AssistantProduct | null;
 }
 
 const NO_STATUS: OpenStatus = { kind: 'none' };
@@ -32,38 +34,32 @@ const NO_STATUS: OpenStatus = { kind: 'none' };
 const coverPillClassName =
   'absolute top-2 right-2 inline-flex items-center gap-1.5 rounded-full bg-surface px-2 py-1 text-xs font-medium text-ink shadow-sm';
 
-const stretchedControlClassName =
-  'absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink';
+function HighlightedText({ text, searchText }: { text: string; searchText: string }) {
+  return highlightSegments(text, searchText).map((segment, index) =>
+    segment.isMatch ? (
+      <mark key={index} className="bg-highlight text-inherit">
+        {segment.text}
+      </mark>
+    ) : (
+      segment.text
+    ),
+  );
+}
 
 // Spec 003 FR-5, plan D-9: a stretched control covers the tile, and the WhatsApp link is stacked above it, since a
-// link cannot sit inside a button or another link. The control is a router link to the store page for a business
-// with a catalog, and otherwise the button that opens the dialog (add-store-page design D-6). Shows only the
-// attributes of AC-5.1 and AC-5.2 (AC-5.8), the "Catálogo" label, and the open status.
-export function BusinessTile({ business, adminMode = false, onOpen, openStatus = NO_STATUS }: BusinessTileProps) {
+// link cannot sit inside a button or another link. Shows only the attributes of AC-5.1 and AC-5.2 (AC-5.8), the "Catálogo" label, the open status,
+// and the product the assistant cites.
+export function BusinessTile({
+  business,
+  searchText = '',
+  adminMode = false,
+  onOpen,
+  openStatus = NO_STATUS,
+  citedProduct = null,
+}: BusinessTileProps) {
   return (
     <article className="group relative min-w-0">
-      {opensStorePage(business, adminMode) ? (
-        // A real link: a plain click navigates in the app, and a click with Ctrl or Cmd opens a new tab.
-        <Link
-          to={STORE_ROUTE_PATH}
-          params={{ businessId: business.id }}
-          state={fromDirectoryState()}
-          onClick={(event) => {
-            if (isPlainClick(event)) {
-              onOpen(event.currentTarget);
-            }
-          }}
-          aria-label={strings.viewCatalogLabel(business.name)}
-          className={stretchedControlClassName}
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={(event) => onOpen(event.currentTarget)}
-          aria-label={strings.viewDetailsLabel(business.name)}
-          className={stretchedControlClassName}
-        />
-      )}
+      <OpenBusinessControl business={business} adminMode={adminMode} onOpen={onOpen} />
       <CategoryCover category={business.category} className="aspect-video rounded-xl">
         <StoreTypeBadge
           hasPhysicalStore={business.hasPhysicalStore}
@@ -96,12 +92,21 @@ export function BusinessTile({ business, adminMode = false, onOpen, openStatus =
         )}
       </CategoryCover>
       <div className="mt-2 min-w-0">
-        <h3 className="truncate font-semibold text-ink">{business.name}</h3>
+        <h3 className="truncate font-semibold text-ink">
+          <HighlightedText text={business.name} searchText={searchText} />
+        </h3>
         <p className="truncate text-sm text-ink-muted">
-          <span>{business.category}</span>
+          <span>
+            <HighlightedText text={business.category} searchText={searchText} />
+          </span>
           <span aria-hidden="true"> · </span>
           <span>{business.locationSummary}</span>
         </p>
+        {citedProduct !== null && (
+          <p className="text-sm font-medium break-words text-ink">
+            {strings.assistantProduct(productTitle(citedProduct), priceText(citedProduct, citedProduct.currency))}
+          </p>
+        )}
       </div>
     </article>
   );

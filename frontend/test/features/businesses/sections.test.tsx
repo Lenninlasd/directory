@@ -90,4 +90,13 @@ describe('BusinessResults', () => {
     expect(screen.getByText('Prueba con otra búsqueda o categoría.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
   });
+
+  // directory spec, "Full list", scenario "Nothing matches while the assistant is shown".
+  it('shows nothing for an empty list while the assistant is shown', () => {
+    const { container } = render(
+      <BusinessResults clock={CLOCK} businesses={[]} categoryLabel={null} isAssistantShown onOpen={() => {}} />,
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
 });

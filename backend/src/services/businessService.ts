@@ -10,8 +10,10 @@ export type FindActiveBusinessRows = () => Promise<BusinessRow[]>;
 
 const spanishCollator = new Intl.Collator('es');
 
+type OrderedBusiness = Pick<BusinessRow, 'id' | 'name' | 'createdAt'>;
+
 /** Newest first, then name with Spanish rules, then id (spec 001 FR-5, plan 001 section 4). */
-function compareRows(left: BusinessRow, right: BusinessRow): number {
+export function compareBusinessOrder(left: OrderedBusiness, right: OrderedBusiness): number {
   const byCreation = right.createdAt.getTime() - left.createdAt.getTime();
   if (byCreation !== 0) {
     return byCreation;
@@ -37,7 +39,8 @@ function normalizeClosedOn(value: string | null): string | null {
   return isRealDate ? value : null;
 }
 
-function toBusiness(row: BusinessRow): Business {
+/** A stored row as the API returns it, with each raw value validated. */
+export function toBusiness(row: BusinessRow): Business {
   return {
     id: row.id,
     name: row.name,
@@ -57,5 +60,5 @@ function toBusiness(row: BusinessRow): Business {
 
 export async function listActiveBusinesses(findRows: FindActiveBusinessRows): Promise<Business[]> {
   const rows = await findRows();
-  return [...rows].sort(compareRows).map(toBusiness);
+  return [...rows].sort(compareBusinessOrder).map(toBusiness);
 }

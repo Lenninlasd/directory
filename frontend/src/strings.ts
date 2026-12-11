@@ -21,7 +21,15 @@ export const strings = {
   whatsappButtonLabel: (businessName: string): string => `Contactar a ${businessName} por WhatsApp`,
 
   directoryTitle: 'Negocios en Alameda del Río',
+  /** Shown instead of the example questions while the system asks for reduced motion. */
   searchPlaceholder: 'Buscar negocios o categorías',
+  /** Questions for the assistant, typed one after another in the search field's placeholder. */
+  searchExamples: [
+    '¿Quién vende pizza hawaiana?',
+    '¿Qué barbería está abierta ahora?',
+    '¿Dónde hay comida rápida?',
+    '¿Quién corta la barba más barato?',
+  ],
   searchLabel: 'Buscar negocios',
   clearSearchLabel: 'Borrar búsqueda',
   categoryFilterLabel: 'Categorías',
@@ -32,11 +40,30 @@ export const strings = {
   resultCount: (count: number): string => `${count} ${count === 1 ? 'negocio' : 'negocios'}`,
   noResultsTitle: 'No encontramos negocios',
   noResultsHint: 'Prueba con otra búsqueda o categoría.',
+  /** Title of the full list while searching. */
+  resultsTitle: 'Resultados',
   viewDetailsLabel: (businessName: string): string => `Ver detalles de ${businessName}`,
   closeDialogLabel: 'Cerrar',
   locationLabel: 'Ubicación',
   dialogWhatsappButtonText: 'Escribir por WhatsApp',
   noWhatsapp: 'Este negocio no tiene WhatsApp registrado',
+
+  // Directory-assistant spec, "Assistant text".
+  /** Accessible name of the section, which shows no title. */
+  assistantLabel: 'Asistente',
+  /** Before a run starts. */
+  assistantInvitation: 'Buscar con el asistente ↵',
+  /** What the assistant is doing while no text has arrived. */
+  assistantActivities: {
+    searching: 'Buscando en el directorio…',
+    checking_hours: 'Revisando horarios…',
+    reading_business: 'Revisando los datos del negocio…',
+  },
+  /** Above the results, with the retrieved businesses in them. */
+  assistantFallback: 'El asistente no está disponible en este momento. Estos negocios pueden servirte:',
+  assistantError: 'No pudimos consultar al asistente. Presiona Enter o Buscar para intentarlo de nuevo.',
+  /** The cited product on a tile. `price` comes from the price format of "Store page prices". */
+  assistantProduct: (product: string, price: string): string => `${product} · ${price}`,
 
   // Directory spec, "Interface text" and "Opening hours display" (add-business-hours-and-website).
   openingHoursLabel: 'Horario',

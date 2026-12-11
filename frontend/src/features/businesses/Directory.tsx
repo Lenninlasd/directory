@@ -1,14 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { AssistantCardData } from '../../api/assistant.ts';
 import type { Business } from '../../api/businesses.ts';
 import { DIRECTORY_TIME_ZONE } from '../../clock.ts';
 import { strings } from '../../strings.ts';
 import { useClock } from '../../useClock.ts';
+import { isLongEnough } from '../assistant/assistantKey.ts';
+import { AssistantSection } from '../assistant/AssistantSection.tsx';
+import { useAssistant } from '../assistant/useAssistant.ts';
 import { isAdminMode } from './adminMode.ts';
 import { BusinessDetailDialog } from './BusinessDetailDialog.tsx';
 import { BusinessResults } from './BusinessResults.tsx';
 import { CategoryFilter } from './CategoryFilter.tsx';
 import { DirectoryHeader } from './DirectoryHeader.tsx';
 import {
+  addCited,
+  categoryKeysOf,
   featuredBusinesses,
   filterBusinesses,
   listCategoryOptions,
@@ -20,6 +26,7 @@ import { SearchInput } from './SearchInput.tsx';
 import { useBusinesses } from './useBusinesses.ts';
 
 const NO_BUSINESSES: readonly Business[] = [];
+const NO_CARDS: readonly AssistantCardData[] = [];
 
 interface DirectoryProps {
   /**
@@ -41,6 +48,7 @@ interface StoreOpener {
 export function Directory({ isHidden = false }: DirectoryProps) {
   const { data, isPending, isError, refetch } = useBusinesses();
   const [searchText, setSearchText] = useState('');
+  const assistant = useAssistant(searchText);
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null);
   const [openBusinessId, setOpenBusinessId] = useState<string | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -56,15 +64,24 @@ export function Directory({ isHidden = false }: DirectoryProps) {
   const categoryOptions = useMemo(() => listCategoryOptions(businesses), [businesses]);
   // Derived at render time, so a reload that drops the category selects "Todos" (AC-3.10, plan D-3).
   const categoryKey = resolveSelectedCategory(categoryOptions, selectedCategoryKey);
-  const results = useMemo(
-    () => filterBusinesses(businesses, { searchText, categoryKey }),
-    [businesses, searchText, categoryKey],
+  // The assistant's answer, and so what it adds to the results, lasts as long as the text it answers (design D-36).
+  const cards = assistant.run?.final?.cards ?? NO_CARDS;
+  const allResults = useMemo(
+    () => addCited(filterBusinesses(businesses, { searchText, categoryKey: null }), businesses, cards),
+    [businesses, searchText, cards],
   );
+  const results = useMemo(
+    () => filterBusinesses(allResults, { searchText: '', categoryKey }),
+    [allResults, categoryKey],
+  );
+  const enabledCategoryKeys = useMemo(() => categoryKeysOf(allResults), [allResults]);
+  const citedProducts = useMemo(() => new Map(cards.map(({ id, product }) => [id, product])), [cards]);
   const featured = useMemo(
     () => featuredBusinesses(businesses, { searchText, categoryKey }),
     [businesses, searchText, categoryKey],
   );
   const categoryLabel = categoryOptions.find((option) => option.key === categoryKey)?.label ?? null;
+  const isAssistantShown = isLongEnough(searchText);
   const hasBusinesses = !isPending && !isError && businesses.length > 0;
 
   // Read from the query data, so a reload that removes the business closes the dialog (AC-8.7).
@@ -94,6 +111,13 @@ export function Directory({ isHidden = false }: DirectoryProps) {
     opener?.link.focus({ preventScroll: true });
   }, [isHidden]);
 
+  const handleSearchChange = (text: string) => {
+    setSearchText(text);
+    // A search starts over every category, so an answer never disables the selected one (design D-36).
+    setSelectedCategoryKey(null);
+    assistant.onTextChange(text);
+  };
+
   const handleOpen = (business: Business, trigger: HTMLElement) => {
     if (opensStorePage(business, adminMode)) {
       // The tile's link navigates by itself; this keeps what the way back restores. It is kept after the way back, so
@@ -115,7 +139,13 @@ export function Directory({ isHidden = false }: DirectoryProps) {
   // `hidden` also takes the directory out of the accessibility tree and the tab order (design D-4).
   return (
     <div hidden={isHidden}>
-      <DirectoryHeader search={hasBusinesses ? <SearchInput value={searchText} onChange={setSearchText} /> : null} />
+      <DirectoryHeader
+        search={
+          hasBusinesses ? (
+            <SearchInput value={searchText} onChange={handleSearchChange} onEnter={assistant.onEnter} />
+          ) : null
+        }
+      />
       <main className="mx-auto max-w-5xl pb-10">
         {isPending ? (
           <div className="p-4">
@@ -143,13 +173,22 @@ export function Directory({ isHidden = false }: DirectoryProps) {
           </div>
         ) : (
           <>
-            <CategoryFilter options={categoryOptions} selectedKey={categoryKey} onSelect={setSelectedCategoryKey} />
+            <CategoryFilter
+              options={categoryOptions}
+              selectedKey={categoryKey}
+              enabledKeys={enabledCategoryKeys}
+              onSelect={setSelectedCategoryKey}
+            />
             {results.length > 0 && (
               <FeaturedSection businesses={featured} adminMode={adminMode} clock={clock} onOpen={handleOpen} />
             )}
+            {isAssistantShown && <AssistantSection run={assistant.run} isError={assistant.isError} />}
             <BusinessResults
               businesses={results}
               categoryLabel={categoryLabel}
+              searchText={searchText}
+              isAssistantShown={isAssistantShown}
+              citedProducts={citedProducts}
               adminMode={adminMode}
               clock={clock}
               onOpen={handleOpen}

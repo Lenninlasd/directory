@@ -8,6 +8,7 @@ import { createQueryClient } from '../../../src/queryClient.ts';
 // Spec 003 FR-8, through the Directory that owns the dialog. Uses the test/setup.ts stand-ins for
 // showModal() and close() (plan R-1); Escape and the focus trap are native and checked by hand.
 vi.mock('../../../src/api/businesses.ts', () => ({ fetchBusinesses: vi.fn() }));
+vi.mock('../../../src/api/assistant.ts', () => ({ streamAssistant: vi.fn() }));
 
 const fetchBusinessesMock = vi.mocked(fetchBusinesses);
 
@@ -650,7 +651,7 @@ describe('BusinessDetailDialog: admin mode', () => {
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar negocios' }), { target: { value: 'tutorías' } });
 
-    const results = screen.getByRole('region', { name: 'Todos los negocios' });
+    const results = screen.getByRole('region', { name: 'Resultados' });
     expect(within(results).getByText('1 negocio')).toBeInTheDocument();
   });
 });
