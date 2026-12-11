@@ -292,8 +292,10 @@ Started on 2026-12-11, after `infra/deploy.sh dev` (commit `4e04be3`).
 | A question, invoked directly | The metadata, the 8 null bytes, then one event per line, written as the model streams; 3.4 seconds in all, 0.6 seconds of cold start |
 | The log line | Counts only. No log of the last hour holds the question's text |
 | An invalid body | **Failed:** `502` instead of `400`. The runtime sends the status and headers on the first `write`, and the handler used `end(chunk)`, so API Gateway got no metadata. Fixed in task 3.5's handler and test, to deploy again |
+| The browser's cache | In the same tab, the same question asked again within 2 minutes shows the answer at once, and the log has no second run. A new tab or a reload asks again, since the cache lives in the page |
+| A closed connection | `curl` cut at 1.5 seconds: the run went on for 6 seconds, with 2 rounds, and ended with `outcome: answer`. Lambda does not report the close through the REST API, as its documentation says: "streamed responses are not interrupted or stopped when the invoking client connection is broken". As D-21 planned, the run ends within its time budget. Closing a tab after a 1.8-second answer gave the same result |
 
-Still to check, by hand, in a browser and on phones: the streamed answer and the tiles, the activity lines, Enter, the phone's search key and the pause, the browser's cache, closing the tab mid-run, and VoiceOver and TalkBack.
+Still to check, by hand, in a browser and on phones: the streamed answer and the tiles, the activity lines, Enter, the phone's search key and the pause, and VoiceOver and TalkBack.
 
 ## Risks / Trade-offs
 
