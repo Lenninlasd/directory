@@ -291,11 +291,14 @@ Started on 2026-12-11, after `infra/deploy.sh dev` (commit `4e04be3`).
 | Throttling | 20 requests at once: 13 got `429` with the origin header |
 | A question, invoked directly | The metadata, the 8 null bytes, then one event per line, written as the model streams; 3.4 seconds in all, 0.6 seconds of cold start |
 | The log line | Counts only. No log of the last hour holds the question's text |
-| An invalid body | **Failed:** `502` instead of `400`. The runtime sends the status and headers on the first `write`, and the handler used `end(chunk)`, so API Gateway got no metadata. Fixed in task 3.5's handler and test, to deploy again |
+| An invalid body | **Failed:** `502` instead of `400`. The runtime sends the status and headers on the first `write`, and the handler used `end(chunk)`, so API Gateway got no metadata. Fixed in task 3.5's handler and test (commit `1ca65c4`). Deployed again: an old-shape body, a body that is not JSON, and a 1-character question each get `400` with `{"error":"invalid_request"}` and the origin header, and a valid question still streams with `200` |
 | The browser's cache | In the same tab, the same question asked again within 2 minutes shows the answer at once, and the log has no second run. A new tab or a reload asks again, since the cache lives in the page |
 | A closed connection | `curl` cut at 1.5 seconds: the run went on for 6 seconds, with 2 rounds, and ended with `outcome: answer`. Lambda does not report the close through the REST API, as its documentation says: "streamed responses are not interrupted or stopped when the invoking client connection is broken". As D-21 planned, the run ends within its time budget. Closing a tab after a 1.8-second answer gave the same result |
+| iPhone, Safari | A question about the cheapest beard trim: the text appeared bit by bit, and the answer made sense. The phone's search key gave one run, logged with `trigger: enter`, two `search_products` calls, and `outcome: answer` in 3.3 seconds |
+| Android, Chrome | The same as on the iPhone, as the owner reported |
+| VoiceOver and TalkBack | They read the answer once, the tiles' names, and the disabled categories as disabled, as the owner reported |
 
-Still to check, by hand, in a browser and on phones: the streamed answer and the tiles, the activity lines, Enter, the phone's search key and the pause, and VoiceOver and TalkBack.
+Finished on 2026-12-11. Every check passed, and the one problem found, the invalid body, was fixed in task 3.5.
 
 ## Risks / Trade-offs
 

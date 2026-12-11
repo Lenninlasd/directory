@@ -217,7 +217,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - A failing case is fixed in the prompt with a new `ASSISTANT_PROMPT_VERSION` and the eval run again, never by changing the case.
   - Verify: `cache_read_input_tokens` is above zero on second rounds; the results are in `design.md`.
 
-- [ ] 6.3 Deploy to `dev` with `infra/deploy.sh dev`, run the embeddings command, and check by hand on an iPhone with Safari, on Android with Chrome, and on desktop.
+- [x] 6.3 Deploy to `dev` with `infra/deploy.sh dev`, run the embeddings command, and check by hand on an iPhone with Safari, on Android with Chrome, and on desktop.
   - The answer streams word by word above the tiles, and the businesses it cites join them after it; "Buscar con el asistente ↵", the skeleton, and the status lines appear as the table says.
   - Enter, the phone's search key, and the 750 ms pause each start one run; the same question again within 2 minutes sends no request (browser network panel).
   - The preflight and the stream work from the frontend origin and fail from another; requests beyond the burst get `429` and the error text.
