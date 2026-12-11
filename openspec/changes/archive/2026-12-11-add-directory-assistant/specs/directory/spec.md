@@ -112,7 +112,7 @@ The screen SHALL have a header that stays visible while scrolling, with the titl
 - **AND** the content below the header is the main landmark
 
 ### Requirement: Search
-The system SHALL let the user filter businesses by typing in a search field. It SHALL match the typed text against the business name and category, ignoring letter case, accents, and leading and trailing spaces, SHALL filter the list already loaded in the browser, and SHALL highlight the matched text. Until the field first gets focus, its placeholder SHALL show example questions for the assistant, one after another, as if someone were typing them. A pause or Enter SHALL ask the assistant, as defined by "Assistant runs" of the directory-assistant spec.
+The system SHALL let the user filter businesses by typing in a search field. It SHALL match the typed text against the business name and category, ignoring letter case, accents, and leading and trailing spaces, SHALL filter the list already loaded in the browser, and SHALL highlight the matched text. Until the field first gets focus, its placeholder SHALL show example questions for the assistant. A pause or Enter SHALL ask the assistant (directory-assistant spec, "Assistant runs").
 
 #### Scenario: Match by name (003 AC-2.1, 003 AC-2.2)
 - **WHEN** the user types "cafe"
