@@ -106,7 +106,7 @@ describe.each([
     expect(meaning).toMatch(/row_number\(\) OVER \(ORDER BY compared\.distance, compared\.id\)/);
     expect(meaning).toMatch(/LIMIT 50$/);
     expect(parameters.model).toBe('voyage-4');
-    expect(parameters.minSimilarity).toBe('0.5');
+    expect(parameters.minSimilarity).toBe('0.4');
   });
 
   // Scenario "A new product before the command runs": nothing but the word ranking reads a row with no embedding.

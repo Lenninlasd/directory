@@ -8,6 +8,6 @@ export const EMBEDDING_DIMENSIONS = 1024;
 
 /**
  * The lowest cosine similarity at which a row counts as related by meaning (semantic-search spec,
- * "Minimum similarity"). A starting value, replaced by the one the retrieval cases measure (task 6.2).
+ * "Minimum similarity"). Measured with the retrieval cases (add-directory-assistant design, "Retrieval cases").
  */
-export const MIN_SIMILARITY = 0.5;
+export const MIN_SIMILARITY = 0.4;

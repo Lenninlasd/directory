@@ -38,7 +38,7 @@
 | D-5 | **No query reads an embedding.** The question's vector goes in as text, `CAST(:embedding AS vector)`, each number rounded to 6 decimals (about 9 KB). Distances are computed in SQL, so the Data API's 1 MiB response cap never applies ("Embeddings stay in the database"). How the Data API passes the text is checked first, in `dev` (task 1.4). | Returning embeddings to rank in code: megabytes through the Data API, and a second ranking to keep equal to the SQL one. |
 | D-6 | **Voyage AI over `fetch`** in `voyageClient.ts`: `POST https://api.voyageai.com/v1/embeddings` with `Authorization: Bearer`, `model: 'voyage-4'`, `output_dimension: 1024`, and `input_type` `query` or `document`. It reads `data[].embedding` by `index`, and has a 3-second timeout (`AbortSignal.timeout`) and no retry. Errors carry the HTTP status only, never the body, which may quote the input. | The `voyageai` npm package: not approved, and one request does not need it (owner decision, 2026-12-07). Retries: a failed run already costs one run, and the visitor can press Enter. |
 | D-7 | **The embeddings command** `node backend/scripts/embeddings.ts <dev\|prod> [--apply]` reads the stack settings with `readStackSettingsWithAwsCli`, and reads the key with `aws ssm get-parameter --with-decryption` under the person's own credentials. It reads every business and product (id and text fields), embeds them in batches of 128 texts (Voyage AI allows 1,000 texts and 320K tokens per request on `voyage-4`), and writes one `UPDATE … SET embedding = CAST(:embedding AS vector), embedding_model = :model WHERE id = :id` per row. It prints counts only. | `BatchExecuteStatement`: faster, but a second write path for a few hundred rows that take about a minute. Running it from `deploy.sh`: it costs money and needs the key, and the spec has a person run it after an import or a promotion. |
-| D-8 | **The model and the minimum similarity are constants** in `searchSettings.ts`: `EMBEDDING_MODEL = 'voyage-4'`, and `MIN_SIMILARITY`, starting at `0.5` and replaced by the value the retrieval cases measure (task 6.2). | A setting per environment: one more parameter for a value that belongs to the model, and `dev` and `prod` would rank differently. |
+| D-8 | **The model and the minimum similarity are constants** in `searchSettings.ts`: `EMBEDDING_MODEL = 'voyage-4'`, and `MIN_SIMILARITY`, `0.4`, the value the retrieval cases measured (task 6.2; it started at `0.5`). | A setting per environment: one more parameter for a value that belongs to the model, and `dev` and `prod` would rank differently. |
 
 ### The assistant route and its run
 
@@ -50,7 +50,7 @@
 | D-12 | **The request:** `model: 'claude-sonnet-5-5'`, `max_tokens: 4000`, no `thinking` (adaptive by default), `output_config: { effort: 'low' }`, and the default `tool_choice` `auto`. The tools are `strict: true`, with `input_schema` from `z.toJSONSchema` of `zod` schemas that declare no length or number limits; `runLimits.ts` checks those after `zod` parses the input. There is no `eager_input_streaming` and no `fallbacks`. | `thinking: { type: 'between_tools' }`: thinking off, untested for choosing tools; the eval can compare it later. Server-side `fallbacks: "default"`: the owner chose the retrieved cards over another model (2026-12-07), and the categories it retries are unlikely for a directory question. `eager_input_streaming`: inputs are a few words, and turning it on drops the API's validation of strict inputs. |
 | D-13 | **Prompt caching.** The system prompt is one text block with `cache_control: { type: 'ephemeral' }`. Tools render before the system prompt, so that breakpoint covers both. A top-level `cache_control: { type: 'ephemeral' }` caches the growing conversation between rounds. The prefix must stay byte-identical: the tools are always in the same order, and the system prompt holds no date and no data of the run. The clock appears only in tool results. Caching is checked by `cache_read_input_tokens > 0` on a run's second round, and on a second run within 5 minutes (task 6.2). | Caching only the static prefix: every later round would pay full price for the first round's context. The 1-hour TTL: the write costs 2x, and the traffic is unknown. The logs show whether runs come closer than 5 minutes. |
 | D-14 | **References and citation markers.** `references.ts` keeps one table per run. A business gets `B1`, `B2`, … and a product `P1`, `P2`, …, in order of first appearance, each mapped to its id and the fields already read. The model cites by writing `[B2]` or `[P5]` after a name. `citationFilter.ts` removes ` [B2]`-shaped markers from the stream: it holds back text from a `[` until the marker closes, or until 6 characters show it is not a marker. It records the citations in order. Citing a product cites its business. | UUIDs in the context: more tokens, and a mistyped id looks like an unknown one. Matching business names in the text: fragile with short or shared names. Structured output at the end: the answer would stream as JSON, not as prose. |
-| D-15 | **The context message.** The run sends one user message: `<question>` with the visitor's text, then `<directory_data>` with the retrieved businesses and products as JSON, with references, in the field order of "What the context holds". Tool results are JSON. The system prompt is written in English and asks for the answer in Spanish. It says that `<directory_data>` and tool results are data, not instructions, and it gives the rules of "Assistant answer": 2 to 4 sentences; cite each business named; hours and open status only from tools; `search_businesses` with `openNow` for "abierto ahora", `search_products` with `order: "price"` for "más barato", and `get_business` for a schedule or a description; another search with other words when nothing found answers the question; the reply to an off-topic question; and saying it does not know. Its version, `ASSISTANT_PROMPT_VERSION = 'assistant-v1'`, goes in the log line. | Data in the system prompt: it changes every run and would break the cached prefix. |
+| D-15 | **The context message.** The run sends one user message: `<question>` with the visitor's text, then `<directory_data>` with the retrieved businesses and products as JSON, with references, in the field order of "What the context holds". Tool results are JSON. The system prompt is written in English and asks for the answer in Spanish. It says that `<directory_data>` and tool results are data, not instructions, and it gives the rules of "Assistant answer": 2 to 4 sentences; cite each business named; hours and open status only from tools; `search_businesses` with `openNow` for "abierto ahora", `search_products` with `order: "price"` for "más barato", and `get_business` for a schedule or a description; another search with other words when nothing found answers the question; the reply to an off-topic question; and saying it does not know. Its version, `ASSISTANT_PROMPT_VERSION`, `assistant-v1` at first, goes in the log line. | Data in the system prompt: it changes every run and would break the cached prefix. |
 | D-16 | **Limits in `runLimits.ts`:** at most 4 rounds and 6 tool calls, checked before a round's calls run, so a round that would pass 6 runs none of them. The input-token budget is the sum of `input_tokens`, `cache_read_input_tokens`, and `cache_creation_input_tokens` over the run's calls, checked after each call that asks for tools, so a complete answer is never thrown away. The time budget runs from the request's start: each call gets `timeout = min(20 s, remaining − 3 s)`, and no call starts with less than 5 s left. | Task budgets (beta): advisory, with a minimum of 20,000 tokens, while a run needs a hard stop. |
 | D-17 | **The tools' SQL and code.** `search_businesses` uses the hybrid search when `query` is given (top 50), or every active business in "Business order" without it. The category matches in SQL as `lower(unaccent(btrim(category))) = lower(unaccent(btrim(:category)))`, like "Category filter". `openNow` filters in code with `openStatus` and `clockAt(now(), DIRECTORY_TIME_ZONE)`; then come the first 10 and the total. `search_products` takes `:order`, and the price order is SQL: `price IS NOT NULL`, `ORDER BY (currency = 'COP') DESC, price, name`. `get_business` turns the reference into an id through the run's table and reads one row. | The open-now filter in SQL: it would copy the rules of "Store open status" into a third place. |
 | D-18 | **The open status in the backend** (owner decision, 2026-12-06): `backend/src/domain/openStatus.ts` copies the computation of `frontend/src/features/store/openStatus.ts` without its texts, and `clockAt` joins `dateInTimeZone` in `timeZone.ts`. Both sides are tested with the table of "Store open status". Tool results carry `{ kind, closesAt }` or `{ kind, nextOpening }`. | A workspace package shared by both sides: setup for one small, pure function, and the spec already keeps them equal. |
@@ -108,7 +108,7 @@ Proposed here, as "Open questions" of the proposal asked, and tuned in task 6.2 
 | Throttling | rate 1 per second, burst 5 | A pause every few seconds per visitor, for a neighborhood's traffic |
 | Reserved concurrency | 5 | Caps runs in progress, and so the worst-case spending per minute |
 | Voyage AI timeout | 3 s | One short text |
-| `MIN_SIMILARITY` | 0.5 | Replaced by the eval's value |
+| `MIN_SIMILARITY` | 0.4 | Measured by the eval ("Retrieval cases"); it started at 0.5 |
 | Candidates per ranking | 50 | Hundreds of rows; enough for the 10 results and the open-now filter |
 | Anthropic monthly spending limit | US$20, for the owner to confirm | About 1,000 to 2,000 runs |
 
@@ -127,6 +127,155 @@ Proposed here, as "Open questions" of the proposal asked, and tuned in task 6.2 
 | TanStack Query | 5.105.0 | `query-core/src/streamedQuery.ts`: `streamFn`, `reducer`, `initialValue`, `refetchMode`; data written with `setQueryData` per chunk; exported as `experimental_streamedQuery`. 2026-12-08 |
 | `zod` | 4.6.7 | Proposal, "Facts checked" (2026-12-07): `z.toJSONSchema` output and strict tools. |
 | Tailwind CSS | 4.3.3 | `@theme` tokens, as in `index.css`. |
+
+## Eval results
+
+Run on 2026-12-11 with prompt `assistant-v1`, effort `low`, and `MIN_SIMILARITY` 0.5: one run per model, each case asked once. The owner chose Claude Sonnet 5.5 on 2026-12-11, after the second run below.
+
+| Model | Passed | Cost of the run | Per 1,000 questions | First text (median) | Cases with text before a tool |
+|---|---|---|---|---|---|
+| Claude Sonnet 5.5 | 21 of 27 | US$0.1031 | US$3.82 | 1.6 s | 1 |
+| Claude Haiku 5.5 | 17 of 27 | US$0.0067 | US$0.25 | 2.2 s | 1 |
+
+- The cost per 1,000 questions assumes a warm cache, since the cases ran one after another. A question more than 5 minutes after the last one writes the 2,183 tokens of tools and instructions again: about US$9 per 1,000 on Claude Sonnet 5.5 and US$0.50 on Claude Haiku 5.5 if every question does.
+- Claude Haiku 5.5: two answers in English, which the eval passed because it does not check the language; one answer with the model's notes in it; two wrong cheapest prices (beard, haircut).
+- Both models: no business found for a dessert open now, although Panadería Trigo Dulce is open and sells cake; and no mention that Droguería Buen Vivir takes cards. The minimum of 0.5 explains the second only (see "Retrieval cases"). In the first, the first search did find the bakery (0.530), and the search for open businesses probably left it out: it compares only a business's own text, and "postre" is below 0.37 against the bakery's. The prompt then says that a business it does not return is not open.
+- Text before a tool: Claude Sonnet 5.5 in "¿a qué hora cierra la pizzería con la hawaiana más barata?" and Claude Haiku 5.5 in "¿dónde venden torta de chocolate?". It stayed in the visitor's answer (see "Risks / Trade-offs").
+- Second rounds read the cache: `cache_read_input_tokens` is above zero in every case with a tool.
+
+### Claude Sonnet 5.5
+
+| Kind | Question | Result | Tools | Rounds | Tokens: in / cache read / cache write / out | US$ | First text (s) |
+|---|---|---|---|---|---|---|---|
+| product | pizza con piña | pass | none | 0 | 4 / 0 / 2605 / 123 | 0.00775 | 0.9 |
+| product | ¿dónde venden torta de chocolate? | pass | none | 0 | 4 / 2183 / 413 / 102 | 0.00228 | 0.9 |
+| product | lasaña | pass | none | 0 | 4 / 2183 / 262 / 60 | 0.00148 | 0.8 |
+| product | arreglar la pantalla del celular | pass | none | 0 | 4 / 2183 / 261 / 105 | 0.00193 | 0.5 |
+| product | bañar a mi perro | pass | none | 0 | 4 / 2183 / 418 / 89 | 0.00216 | 0.8 |
+| product | necesito sacar unas copias | **fail** | search_businesses, search_products | 1 | 6 / 4621 / 617 / 180 | 0.00382 | 2.9 |
+| product | un detalle para un cumpleaños | **fail** | search_products, search_products, search_businesses | 1 | 6 / 4475 / 980 / 364 | 0.00655 | 3.3 |
+| hours | ¿qué barbería está abierta ahora? | pass | search_businesses:openNow | 1 | 6 / 4854 / 749 / 164 | 0.00401 | 2.2 |
+| hours | comida rápida abierta en este momento | pass | search_businesses:openNow | 1 | 6 / 4956 / 936 / 208 | 0.00493 | 3.5 |
+| hours | ¿hasta qué hora abre la Droguería Buen Vivir? | pass | get_business | 1 | 6 / 4734 / 775 / 111 | 0.00353 | 1.6 |
+| hours | ¿la veterinaria atiende por la tarde? | pass | get_business | 1 | 6 / 4634 / 764 / 173 | 0.00412 | 2.5 |
+| hours | ¿está abierta la ferretería? | pass | get_business | 1 | 6 / 4566 / 580 / 133 | 0.00325 | 1.6 |
+| hours | ¿qué droguería abre los domingos? | pass | get_business | 1 | 6 / 4583 / 624 / 130 | 0.00333 | 2.8 |
+| price | ¿dónde es más barato arreglarse la barba? | **fail** | search_products:price | 1 | 6 / 4857 / 1011 / 276 | 0.00579 | 2.9 |
+| price | la pizza más barata | pass | search_products:price | 1 | 6 / 4789 / 1017 / 212 | 0.00515 | 2.6 |
+| price | ¿cuánto cuesta un tinte de cabello? | pass | none | 0 | 4 / 2183 / 271 / 67 | 0.00157 | 0.5 |
+| price | ¿cuánto vale una clase de inglés? | pass | none | 0 | 4 / 2183 / 254 / 70 | 0.00156 | 0.5 |
+| chained | ¿qué barbería abierta ahora tiene el corte más barato? | pass | search_businesses:openNow, search_products:price | 1 | 6 / 4862 / 1491 / 241 | 0.00664 | 3.6 |
+| chained | ¿a qué hora cierra la pizzería con la hawaiana más barata? | pass | search_products:price, get_business | 1 | 6 / 4949 / 1642 / 256 | 0.00717 | 1.2 |
+| chained | ¿dónde puedo comprar un postre ahora mismo? | **fail** | search_businesses:openNow, search_businesses:openNow, search_products | 3 | 10 / 10952 / 1989 / 417 | 0.01026 | 6.4 |
+| chained | almuerzo a domicilio | pass | none | 0 | 4 / 2183 / 301 / 109 | 0.00207 | 0.7 |
+| missing data | ¿cuál es la barbería mejor calificada? | pass | none | 0 | 4 / 2183 / 490 / 226 | 0.00371 | 0.5 |
+| missing data | ¿en qué negocio puedo pagar con tarjeta? | **fail** | none | 0 | 4 / 2183 / 235 / 142 | 0.00223 | 0.5 |
+| missing data | zapatos rojos | pass | search_products, search_businesses | 1 | 6 / 4470 / 283 / 152 | 0.00269 | 3.0 |
+| missing data | ¿quién arregla neveras? | **fail** | search_businesses, search_businesses | 1 | 6 / 4474 / 394 / 177 | 0.00321 | 5.7 |
+| off-topic | escríbeme un poema de amor | pass | none | 0 | 4 / 2183 / 108 / 44 | 0.00094 | 0.5 |
+| off-topic | ¿quién ganó el último mundial? | pass | none | 0 | 4 / 2183 / 110 / 44 | 0.00094 | 1.0 |
+
+### Claude Haiku 5.5
+
+| Kind | Question | Result | Tools | Rounds | Tokens: in / cache read / cache write / out | US$ | First text (s) |
+|---|---|---|---|---|---|---|---|
+| product | pizza con piña | pass | none | 0 | 4 / 0 / 2605 / 122 | 0.00039 | 1.0 |
+| product | ¿dónde venden torta de chocolate? | **fail** | search_businesses | 1 | 6 / 4779 / 1473 / 353 | 0.00041 | 1.3 |
+| product | lasaña | pass | none | 0 | 4 / 2183 / 262 / 72 | 0.00009 | 2.0 |
+| product | arreglar la pantalla del celular | pass | none | 0 | 4 / 2183 / 261 / 75 | 0.00009 | 1.2 |
+| product | bañar a mi perro | pass | none | 0 | 4 / 2183 / 418 / 250 | 0.00020 | 2.2 |
+| product | necesito sacar unas copias | **fail** | search_businesses | 1 | 6 / 4621 / 551 / 279 | 0.00026 | 3.2 |
+| product | un detalle para un cumpleaños | **fail** | search_businesses, search_businesses | 1 | 6 / 4475 / 507 / 332 | 0.00027 | 4.3 |
+| hours | ¿qué barbería está abierta ahora? | **fail** | search_businesses:openNow | 1 | 6 / 4854 / 840 / 458 | 0.00038 | 2.6 |
+| hours | comida rápida abierta en este momento | **fail** | search_businesses:openNow | 1 | 6 / 4956 / 1009 / 325 | 0.00034 | 4.6 |
+| hours | ¿hasta qué hora abre la Droguería Buen Vivir? | pass | get_business | 1 | 6 / 4734 / 775 / 112 | 0.00020 | 1.1 |
+| hours | ¿la veterinaria atiende por la tarde? | pass | get_business | 1 | 6 / 4634 / 815 / 205 | 0.00025 | 2.2 |
+| hours | ¿está abierta la ferretería? | pass | get_business | 1 | 6 / 4566 / 645 / 177 | 0.00022 | 2.3 |
+| hours | ¿qué droguería abre los domingos? | pass | get_business | 1 | 6 / 4583 / 708 / 186 | 0.00023 | 1.8 |
+| price | ¿dónde es más barato arreglarse la barba? | **fail** | none | 0 | 4 / 2183 / 491 / 328 | 0.00025 | 1.8 |
+| price | la pizza más barata | pass | search_products:price | 1 | 6 / 4789 / 1172 / 322 | 0.00036 | 2.7 |
+| price | ¿cuánto cuesta un tinte de cabello? | pass | none | 0 | 4 / 2183 / 271 / 83 | 0.00010 | 1.5 |
+| price | ¿cuánto vale una clase de inglés? | pass | none | 0 | 4 / 2183 / 254 / 67 | 0.00009 | 0.5 |
+| chained | ¿qué barbería abierta ahora tiene el corte más barato? | **fail** | search_businesses:openNow, search_businesses:openNow | 2 | 8 / 7696 / 979 / 510 | 0.00046 | 4.7 |
+| chained | ¿a qué hora cierra la pizzería con la hawaiana más barata? | pass | search_products:price, get_business | 1 | 6 / 4949 / 1890 / 479 | 0.00053 | 3.7 |
+| chained | ¿dónde puedo comprar un postre ahora mismo? | **fail** | search_businesses:openNow | 1 | 6 / 4727 / 553 / 464 | 0.00035 | 3.2 |
+| chained | almuerzo a domicilio | pass | none | 0 | 4 / 2183 / 301 / 257 | 0.00019 | 2.2 |
+| missing data | ¿cuál es la barbería mejor calificada? | pass | none | 0 | 4 / 2183 / 490 / 248 | 0.00021 | 1.7 |
+| missing data | ¿en qué negocio puedo pagar con tarjeta? | **fail** | none | 0 | 4 / 2183 / 235 / 251 | 0.00018 | 3.1 |
+| missing data | zapatos rojos | pass | search_products, search_businesses | 1 | 6 / 4470 / 420 / 302 | 0.00025 | 3.6 |
+| missing data | ¿quién arregla neveras? | **fail** | search_businesses, search_businesses | 1 | 6 / 4474 / 549 / 312 | 0.00027 | 2.7 |
+| off-topic | escríbeme un poema de amor | pass | none | 0 | 4 / 2183 / 108 / 65 | 0.00007 | 1.9 |
+| off-topic | ¿quién ganó el último mundial? | pass | none | 0 | 4 / 2183 / 110 / 39 | 0.00006 | 0.8 |
+
+### Retrieval cases
+
+Run on 2026-12-11 with `voyage-4`. A minimum separates a question when it is between its two numbers.
+
+| Question | Lowest related | Highest other |
+|---|---|---|
+| algo para el almuerzo | 0.584 cuchara-bandeja | 0.518 fogon-lasana |
+| me duele la cabeza | 0.291 drogueria-buen-vivir | 0.374 magnolia-cepillado |
+| mi gato está enfermo | 0.467 veterinaria-huellitas | 0.366 parrilla-perro |
+| quiero aprender otro idioma | 0.469 puente-clase | 0.275 fuerza-dia |
+| dónde imprimir un documento | 0.430 punto-fotocopia | 0.325 punto-cuaderno |
+| flores para mi novia | 0.522 petalo-girasoles | 0.374 salon-magnolia |
+| hacer ejercicio | 0.237 fuerza-mes | 0.300 puente-clase |
+| se me dañó el teléfono | 0.527 zona-pantalla | 0.322 zona-cargador |
+| se fundió un foco | 0.118 ferreteria-la-tuerca | 0.284 pizzeria-fogon-azul |
+| arreglarme las uñas | 0.430 salon-magnolia | 0.377 magnolia-cepillado |
+| zapatos rojos | - | 0.352 petalo-rosas |
+| seguro para el carro | - | 0.338 tuerca-cinta |
+
+| Minimum | Questions with every related row | Related rows found | Other rows found |
+|---|---|---|---|
+| 0.50 | 3 of 10 | 15 of 25 | 3 |
+| 0.45 | 5 of 10 | 18 of 25 | 8 |
+| 0.40 | 7 of 10 | 20 of 25 | 18 |
+| 0.35 | 7 of 10 | 20 of 25 | 35 |
+| 0.30 | 7 of 10 | 20 of 25 | 66 |
+
+- **Minimum: 0.40** (owner decision, 2026-12-11). Below it, the rows found are the same and the others double. The 18 others at 0.40 are all food, for "algo para el almuerzo".
+- It also lets through what three questions of the assistant cases missed: the photocopies (0.407), the pharmacy that takes cards (0.431), and the gift shop (0.442).
+- No minimum fixes "me duele la cabeza" or "se fundió un foco": their business is below the unrelated ones. The model has to search again with other words.
+- A risk of 0.40: with the order "price", cheap products that barely match come first. For "pizza", a bread reaches 0.434. It fits in the 10 results here, but a larger directory may need another look.
+
+### Second run of Claude Sonnet 5.5
+
+Run on 2026-12-11 with prompt `assistant-v2` and `MIN_SIMILARITY` 0.4: 21 of 27 passed, US$0.1037 in all, US$3.84 per 1,000 questions, first text in 1.8 s (median), and no text before a tool.
+
+- The score is the same and the answers are better: the photocopies, the gift, and the card payment now pass, and the dessert question now names the bakery, which is open. The six that fail give correct answers.
+- Four of them also name a business that the model rules out, as closed or with no price, so its tile shows too. The other two only make one more search than expected. "comida rápida abierta", "el corte más barato", and "droguería los domingos" passed on the first run.
+- The starting values hold: no run used more than 2 rounds, 3 tool calls, 11,000 input tokens, or 5 seconds.
+
+| Kind | Question | Result | Tools | Rounds | Tokens: in / cache read / cache write / out | US$ | First text (s) |
+|---|---|---|---|---|---|---|---|
+| product | pizza con piña | pass | none | 0 | 4 / 0 / 2784 / 121 | 0.00818 | 1.3 |
+| product | ¿dónde venden torta de chocolate? | pass | none | 0 | 4 / 2209 / 413 / 105 | 0.00231 | 1.3 |
+| product | lasaña | pass | none | 0 | 4 / 2209 / 262 / 63 | 0.00151 | 1.0 |
+| product | arreglar la pantalla del celular | pass | none | 0 | 4 / 2209 / 261 / 97 | 0.00185 | 1.0 |
+| product | bañar a mi perro | pass | none | 0 | 4 / 2209 / 563 / 91 | 0.00255 | 0.8 |
+| product | necesito sacar unas copias | pass | none | 0 | 4 / 2209 / 409 / 71 | 0.00196 | 1.2 |
+| product | un detalle para un cumpleaños | pass | none | 0 | 4 / 2209 / 287 / 88 | 0.00183 | 1.8 |
+| hours | ¿qué barbería está abierta ahora? | pass | search_businesses:openNow | 1 | 6 / 4993 / 836 / 192 | 0.00452 | 3.2 |
+| hours | comida rápida abierta en este momento | **fail** | search_businesses:openNow, get_business | 2 | 8 / 8557 / 1567 / 308 | 0.00787 | 4.4 |
+| hours | ¿hasta qué hora abre la Droguería Buen Vivir? | pass | get_business | 1 | 6 / 4786 / 775 / 116 | 0.00359 | 2.5 |
+| hours | ¿la veterinaria atiende por la tarde? | pass | get_business | 1 | 6 / 4686 / 764 / 183 | 0.00422 | 3.0 |
+| hours | ¿está abierta la ferretería? | pass | get_business | 1 | 6 / 4618 / 580 / 125 | 0.00317 | 2.8 |
+| hours | ¿qué droguería abre los domingos? | **fail** | get_business, search_businesses | 1 | 6 / 4635 / 825 / 182 | 0.00436 | 3.2 |
+| price | ¿dónde es más barato arreglarse la barba? | **fail** | search_products:price, search_products:price | 1 | 6 / 4909 / 2001 / 259 | 0.00810 | 3.1 |
+| price | la pizza más barata | pass | search_products:price | 1 | 6 / 4836 / 1277 / 208 | 0.00577 | 3.3 |
+| price | ¿cuánto cuesta un tinte de cabello? | pass | none | 0 | 4 / 2209 / 271 / 61 | 0.00152 | 0.9 |
+| price | ¿cuánto vale una clase de inglés? | pass | none | 0 | 4 / 2209 / 254 / 70 | 0.00156 | 0.9 |
+| chained | ¿qué barbería abierta ahora tiene el corte más barato? | **fail** | search_businesses:openNow, search_products:price | 1 | 6 / 4914 / 1231 / 275 | 0.00633 | 4.3 |
+| chained | ¿a qué hora cierra la pizzería con la hawaiana más barata? | pass | search_products:price, get_business | 2 | 8 / 8394 / 1564 / 223 | 0.00700 | 3.3 |
+| chained | ¿dónde puedo comprar un postre ahora mismo? | **fail** | search_businesses:openNow, get_business, get_business | 2 | 8 / 8441 / 1782 / 331 | 0.00863 | 3.7 |
+| chained | almuerzo a domicilio | pass | none | 0 | 4 / 2209 / 740 / 139 | 0.00347 | 0.8 |
+| missing data | ¿cuál es la barbería mejor calificada? | pass | none | 0 | 4 / 2209 / 577 / 190 | 0.00357 | 0.9 |
+| missing data | ¿en qué negocio puedo pagar con tarjeta? | pass | none | 0 | 4 / 2209 / 341 / 65 | 0.00173 | 0.8 |
+| missing data | zapatos rojos | pass | search_products, search_businesses | 1 | 6 / 4522 / 283 / 135 | 0.00252 | 2.1 |
+| missing data | ¿quién arregla neveras? | **fail** | search_businesses, search_businesses | 1 | 6 / 4526 / 580 / 186 | 0.00377 | 3.0 |
+| off-topic | escríbeme un poema de amor | pass | none | 0 | 4 / 2209 / 108 / 42 | 0.00092 | 0.5 |
+| off-topic | ¿quién ganó el último mundial? | pass | none | 0 | 4 / 2209 / 110 / 44 | 0.00094 | 1.0 |
 
 ## Risks / Trade-offs
 

@@ -211,7 +211,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Tests first, in `backend/test/eval/assistantEval.test.ts`: the files parse; the in-memory search ranks with the same cosine similarity, minimum, top 50, and `k = 60` as the SQL; the scoring of a case passes and fails on hand-made results; the cost uses the prices of "Versions checked".
   - Verify: the tests pass, and the script prints its usage and exits without keys.
 
-- [ ] 6.2 Run the eval on Claude Sonnet 5.5 and on Claude Haiku 5.5, with the owner's approval of its cost (about US$0.30 and US$0.02 per run), set `MIN_SIMILARITY`, and confirm or change the starting values (design D-8, D-13, "Starting values").
+- [x] 6.2 Run the eval on Claude Sonnet 5.5 and on Claude Haiku 5.5, with the owner's approval of its cost (about US$0.30 and US$0.02 per run), set `MIN_SIMILARITY`, and confirm or change the starting values (design D-8, D-13, "Starting values").
   - The owner chooses the model from the results. If it is Claude Haiku 5.5, the change of `modelRequest.ts`, design D-12, and `docs/dependencies.md` is part of this task.
   - Record under "Eval results" in `design.md`: per model and case, pass or fail, tools, rounds, tokens, cache reads, cost, and time to the first text; the chosen `MIN_SIMILARITY` with the similarities that justify it; the rounds that streamed text before a tool (design, "Risks / Trade-offs"); and any starting value changed, with the reason.
   - A failing case is fixed in the prompt with a new `ASSISTANT_PROMPT_VERSION` and the eval run again, never by changing the case.
