@@ -12,7 +12,7 @@ These tasks start only after the owner approves the whole change in chat and the
 - A new package or service is recorded in `docs/dependencies.md` in the task that first uses it.
 - A task with "Try it" also ends with the owner running it. The agent's report explains the path function by function, in the order they run.
 
-**How the tasks are ordered** (owner decision of 2026-12-10): groups 1 and 2 built the pieces. Each task of group 3 adds one step to the same run, which the owner can follow from the question to the answer before the next task starts. "Not yet" says what a task leaves out. The frontend comes before the infrastructure, so it is first seen in a browser against the local server. Nothing is deployed before task 6.3, so no visitor meets an incomplete run.
+**How the tasks are ordered** (owner decision of 2026-12-10): groups 1 and 2 built the pieces. Each task of group 3 adds one step to the same run, which the owner can follow from the question to the answer before the next task starts. "Not yet" says what a task leaves out. The frontend comes before the infrastructure, so it is first seen in a browser against the local server. Task 6.1 is done before group 5 (owner decision of 2026-12-11), so the owner can choose the model before anything is deployed. Nothing is deployed before task 6.3, so no visitor meets an incomplete run.
 
 ## 1. Semantic search
 
@@ -205,13 +205,15 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 6. The eval and the check in `dev`
 
-- [ ] 6.1 Add the invented directory and cases in `backend/eval/assistant/`, and `backend/scripts/evalAssistant.ts` (proposal, "An eval set"; design D-32).
-  - About 22 assistant cases (by product, hours, price, chained, missing data, and off-topic), each with the tools expected in order, the businesses expected to be cited, and the expected outcome; and retrieval cases with the rows expected above and below the minimum.
+- [x] 6.1 Add the invented directory and cases in `backend/eval/assistant/`, and `backend/scripts/evalAssistant.ts` (proposal, "An eval set"; design D-32).
+  - About 22 assistant cases (by product, hours, price, chained, missing data, and off-topic), each with the tools expected in order, the businesses expected to be cited, and the expected outcome; and retrieval cases with the rows expected above the minimum, where every other row is expected below it.
+  - The script takes what to run, `sonnet`, `haiku`, or `retrieval`, so both models answer the same cases. The model is the only difference: `assistantService.ts` and `modelRequest.ts` do not change.
   - Tests first, in `backend/test/eval/assistantEval.test.ts`: the files parse; the in-memory search ranks with the same cosine similarity, minimum, top 50, and `k = 60` as the SQL; the scoring of a case passes and fails on hand-made results; the cost uses the prices of "Versions checked".
   - Verify: the tests pass, and the script prints its usage and exits without keys.
 
-- [ ] 6.2 Run the eval with the owner's approval of its cost (about US$0.30 per run), set `MIN_SIMILARITY`, and confirm or change the starting values (design D-8, D-13, "Starting values").
-  - Record under "Eval results" in `design.md`: per case, pass or fail, tools, rounds, tokens, cache reads, cost, and time to the first text; the chosen `MIN_SIMILARITY` with the similarities that justify it; the rounds that streamed text before a tool (design, "Risks / Trade-offs"); and any starting value changed, with the reason.
+- [ ] 6.2 Run the eval on Claude Sonnet 5.5 and on Claude Haiku 5.5, with the owner's approval of its cost (about US$0.30 and US$0.02 per run), set `MIN_SIMILARITY`, and confirm or change the starting values (design D-8, D-13, "Starting values").
+  - The owner chooses the model from the results. If it is Claude Haiku 5.5, the change of `modelRequest.ts`, design D-12, and `docs/dependencies.md` is part of this task.
+  - Record under "Eval results" in `design.md`: per model and case, pass or fail, tools, rounds, tokens, cache reads, cost, and time to the first text; the chosen `MIN_SIMILARITY` with the similarities that justify it; the rounds that streamed text before a tool (design, "Risks / Trade-offs"); and any starting value changed, with the reason.
   - A failing case is fixed in the prompt with a new `ASSISTANT_PROMPT_VERSION` and the eval run again, never by changing the case.
   - Verify: `cache_read_input_tokens` is above zero on second rounds; the results are in `design.md`.
 

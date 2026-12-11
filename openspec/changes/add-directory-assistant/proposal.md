@@ -271,6 +271,7 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 - **The answer above the results, with no title,** over "Asistente" after "Coincidencias". The owner accepts that a long answer moves the tiles down.
 - **Only the categories with results can be selected while searching,** and the others are disabled.
 - The agent's proposals, accepted with them: typing selects "Todos", so a search starts over every category; the list is titled "Resultados"; and "Ningún negocio coincide por nombre o categoría." is removed, since the answer may name a business right above it.
+- **The eval compares Claude Sonnet 5.5 and Claude Haiku 5.5** before anything is deployed, and the owner then chooses the model. Haiku's tokens cost about 20 times less. Discarded: a Claude Pro subscription for the comparison, as the owner asked, since it does not include the API, and Claude Code would add its own instructions and tools.
 
 ## Open questions
 

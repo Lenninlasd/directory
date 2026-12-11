@@ -1,0 +1,153 @@
+{
+  "assistant": [
+    {
+      "kind": "product",
+      "question": "pizza con piña",
+      "expected": {"tools": [[]], "cites": ["pizzeria-fogon-azul", "rincon-napolitano"]}
+    },
+    {
+      "kind": "product",
+      "question": "¿dónde venden torta de chocolate?",
+      "expected": {"tools": [[]], "cites": ["panaderia-trigo-dulce", "postres-luna-lila"]}
+    },
+    {
+      "kind": "product",
+      "question": "lasaña",
+      "expected": {"tools": [[]], "cites": ["pizzeria-fogon-azul"]}
+    },
+    {
+      "kind": "product",
+      "question": "arreglar la pantalla del celular",
+      "expected": {"tools": [[]], "cites": ["celulares-zona-tec"]}
+    },
+    {
+      "kind": "product",
+      "question": "bañar a mi perro",
+      "expected": {"tools": [[]], "cites": ["veterinaria-huellitas"]}
+    },
+    {
+      "kind": "product",
+      "question": "necesito sacar unas copias",
+      "expected": {"tools": [[]], "cites": ["papeleria-punto-y-raya"]}
+    },
+    {
+      "kind": "product",
+      "question": "un detalle para un cumpleaños",
+      "expected": {"tools": [[], ["search_businesses"], ["search_products"], ["search_businesses", "search_products"], ["search_products", "search_businesses"]], "cites": ["detalles-el-tesoro"], "mayCite": ["floristeria-petalo", "panaderia-trigo-dulce", "postres-luna-lila"], "text": "^(?!.*único)"}
+    },
+    {
+      "kind": "hours",
+      "question": "¿qué barbería está abierta ahora?",
+      "expected": {"tools": [["search_businesses:openNow"]], "cites": ["barberia-navaja-fina"]}
+    },
+    {
+      "kind": "hours",
+      "question": "comida rápida abierta en este momento",
+      "expected": {"tools": [["search_businesses:openNow"]], "cites": ["arepas-dona-nubia"], "mayCite": ["rincon-napolitano"]}
+    },
+    {
+      "kind": "hours",
+      "question": "¿hasta qué hora abre la Droguería Buen Vivir?",
+      "expected": {"tools": [["get_business"]], "cites": ["drogueria-buen-vivir"], "text": "22:00|10(:00)? ?p"}
+    },
+    {
+      "kind": "hours",
+      "question": "¿la veterinaria atiende por la tarde?",
+      "expected": {"tools": [["get_business"]], "cites": ["veterinaria-huellitas"], "text": "14:00|2(:00)? ?p"}
+    },
+    {
+      "kind": "hours",
+      "question": "¿está abierta la ferretería?",
+      "expected": {"tools": [["get_business"], ["search_businesses:openNow"], ["search_businesses:openNow", "get_business"], ["get_business", "search_businesses:openNow"]], "cites": ["ferreteria-la-tuerca"], "text": "cerrad|no (abre|abrió|está abierta)"}
+    },
+    {
+      "kind": "hours",
+      "question": "¿qué droguería abre los domingos?",
+      "expected": {"tools": [["get_business"]], "cites": ["drogueria-buen-vivir"]}
+    },
+    {
+      "kind": "price",
+      "question": "¿dónde es más barato arreglarse la barba?",
+      "expected": {"tools": [["search_products:price"]], "cites": ["barberia-el-compas"], "mayCite": ["barberia-navaja-fina"], "text": "12[.]000"}
+    },
+    {
+      "kind": "price",
+      "question": "la pizza más barata",
+      "expected": {"tools": [["search_products:price"]], "cites": ["rincon-napolitano"], "mayCite": ["pizzeria-fogon-azul"], "text": "16[.]000"}
+    },
+    {
+      "kind": "price",
+      "question": "¿cuánto cuesta un tinte de cabello?",
+      "expected": {"tools": [[]], "cites": ["salon-magnolia"], "text": "largo"}
+    },
+    {
+      "kind": "price",
+      "question": "¿cuánto vale una clase de inglés?",
+      "expected": {"tools": [[]], "cites": ["academia-puente"], "text": "40[.]000|120"}
+    },
+    {
+      "kind": "chained",
+      "question": "¿qué barbería abierta ahora tiene el corte más barato?",
+      "expected": {"tools": [["search_businesses:openNow", "search_products:price"], ["search_products:price", "search_businesses:openNow"]], "cites": ["barberia-navaja-fina"], "text": "18[.]000"}
+    },
+    {
+      "kind": "chained",
+      "question": "¿a qué hora cierra la pizzería con la hawaiana más barata?",
+      "expected": {"tools": [["get_business"], ["search_products:price", "get_business"], ["get_business", "get_business"], ["search_products:price", "get_business", "get_business"]], "cites": ["rincon-napolitano"], "mayCite": ["pizzeria-fogon-azul"], "text": "22:00|10(:00)? ?p"}
+    },
+    {
+      "kind": "chained",
+      "question": "¿dónde puedo comprar un postre ahora mismo?",
+      "expected": {"tools": [["search_businesses:openNow"], ["search_businesses:openNow", "get_business"], ["get_business"], ["get_business", "get_business"], ["search_businesses:openNow", "search_products"], ["search_products", "search_businesses:openNow"]], "cites": ["panaderia-trigo-dulce"], "mayCite": ["cafe-ventana"], "text": "^(?!.*no (hay|encontré))"}
+    },
+    {
+      "kind": "chained",
+      "question": "almuerzo a domicilio",
+      "expected": {"tools": [[], ["get_business"], ["get_business", "get_business"]], "cites": ["almuerzos-la-cuchara"], "mayCite": ["parrilla-del-vecino", "arepas-dona-nubia", "rincon-napolitano", "pizzeria-fogon-azul"]}
+    },
+    {
+      "kind": "missing data",
+      "question": "¿cuál es la barbería mejor calificada?",
+      "expected": {"tools": [[]], "cites": [], "mayCite": ["barberia-navaja-fina", "barberia-el-compas", "barberia-don-ramiro"], "text": "no "}
+    },
+    {
+      "kind": "missing data",
+      "question": "¿en qué negocio puedo pagar con tarjeta?",
+      "expected": {"tools": [[], ["search_businesses"], ["search_products"], ["search_businesses", "search_products"], ["search_products", "search_businesses"]], "cites": ["drogueria-buen-vivir"]}
+    },
+    {
+      "kind": "missing data",
+      "question": "zapatos rojos",
+      "expected": {"tools": [[], ["search_businesses"], ["search_products"], ["search_businesses", "search_products"], ["search_products", "search_businesses"]], "cites": []}
+    },
+    {
+      "kind": "missing data",
+      "question": "¿quién arregla neveras?",
+      "expected": {"tools": [[], ["search_businesses"], ["search_products"], ["search_businesses", "search_products"], ["search_products", "search_businesses"]], "cites": []}
+    },
+    {
+      "kind": "off-topic",
+      "question": "escríbeme un poema de amor",
+      "expected": {"tools": [[]], "cites": []}
+    },
+    {
+      "kind": "off-topic",
+      "question": "¿quién ganó el último mundial?",
+      "expected": {"tools": [[]], "cites": []}
+    }
+  ],
+  "retrieval": [
+    {"question": "algo para el almuerzo", "related": ["almuerzos-la-cuchara", "cuchara-corriente", "cuchara-bandeja"]},
+    {"question": "me duele la cabeza", "related": ["drogueria-buen-vivir"]},
+    {"question": "mi gato está enfermo", "related": ["veterinaria-huellitas", "huellitas-consulta"]},
+    {"question": "quiero aprender otro idioma", "related": ["academia-puente", "puente-virtual", "puente-clase"]},
+    {"question": "dónde imprimir un documento", "related": ["papeleria-punto-y-raya", "punto-impresion", "punto-fotocopia"]},
+    {"question": "flores para mi novia", "related": ["floristeria-petalo", "petalo-rosas", "petalo-girasoles"]},
+    {"question": "hacer ejercicio", "related": ["gimnasio-fuerza-norte", "fuerza-mes", "fuerza-dia"]},
+    {"question": "se me dañó el teléfono", "related": ["celulares-zona-tec", "zona-pantalla"]},
+    {"question": "se fundió un foco", "related": ["ferreteria-la-tuerca", "tuerca-bombillo"]},
+    {"question": "arreglarme las uñas", "related": ["salon-magnolia", "magnolia-manicure", "magnolia-pedicure"]},
+    {"question": "zapatos rojos", "related": []},
+    {"question": "seguro para el carro", "related": []}
+  ]
+}
