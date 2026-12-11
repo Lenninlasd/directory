@@ -195,12 +195,12 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 5. Infrastructure
 
-- [ ] 5.1 Add `AssistantApi`, `AssistantFunction`, `AssistantRole`, `AssistantLogGroup`, the Lambda permission, and the output `AssistantUrl` to `infra/template.yaml`, and `build-AssistantFunction` to `backend/Makefile` (infrastructure spec, "Backend deployment", "Cross-origin access", "Least privilege and secrets", "Deliberate exclusions"; design D-22 to D-25).
-  - Before writing it, check the account's Lambda concurrency quota (`aws lambda get-account-settings`): the reserved concurrency must leave at least 100 unreserved. If it cannot, stop and report, with the quota request the owner would file.
+- [x] 5.1 Add `AssistantApi`, `AssistantFunction`, `AssistantRole`, `AssistantLogGroup`, the Lambda permission, and the output `AssistantUrl` to `infra/template.yaml`, and `build-AssistantFunction` to `backend/Makefile` (infrastructure spec, "Backend deployment", "Cross-origin access", "Least privilege and secrets", "Deliberate exclusions"; design D-22 to D-25).
+  - The account's Lambda concurrency quota was checked first: 10, too low to reserve any. The function has no reserved concurrency (owner decision, 2026-12-11; see "Workflow follow-up").
   - Check the OpenAPI integration fields (`responseTransferMode`, `timeoutInMillis`, the `response-streaming-invocations` URI), the gateway responses, and `MethodSettings` against the API Gateway and SAM documentation of that day, and note what changed since the design's "Versions checked".
   - Verify: `sam validate --lint` passes; the HTTP API and `ApiRole` are unchanged; `AssistantRole` names only the Anthropic and Voyage AI parameters; the route table of the infrastructure spec matches both APIs.
 
-- [ ] 5.2 Pass `VITE_ASSISTANT_URL` in `infra/deploy.sh`, and document in `infra/README.md` the spending limits, the quota request, and the embeddings command in the deployment order (infrastructure spec, "Infrastructure as code", "Frontend hosting"; design D-26).
+- [x] 5.2 Pass `VITE_ASSISTANT_URL` in `infra/deploy.sh`, and document in `infra/README.md` the spending limits and the embeddings command in the deployment order (infrastructure spec, "Infrastructure as code", "Frontend hosting"; design D-26).
   - Verify: `bash -n infra/deploy.sh` passes; the README lists, under one-time manual setup, the Anthropic monthly spending limit with its amount, Voyage AI's limit if it has one, and the Voyage AI key; the deployment section runs the embeddings command after migrations when businesses or catalogs changed.
 
 ## 6. The eval and the check in `dev`
@@ -231,5 +231,6 @@ These tasks start only after the owner approves the whole change in chat and the
 - When the owner says so, archive with `pnpm exec openspec archive add-directory-assistant --yes`, run `pnpm spec:validate`, and commit it as `[add-directory-assistant] Archive change`, the last commit of the pull request.
 - `prod`: store its Voyage AI key, deploy, and run `node backend/scripts/embeddings.ts prod --apply`, in its own change or release, as `finish-mvp-rollout` does for the rest.
 - `add-product-availability`: whichever of the two changes is archived second rewrites its "Backend deployment" and "Catalog storage" blocks on the other's text; that change adds "Agotado" to the retrieval and to `search_products`, and removes "Product availability" from the exclusions of `directory-assistant`.
+- **Reserved concurrency:** once AWS raises the account's Lambda quota (asked for on 2026-12-11; 105 or more is enough), its own change sets `ReservedConcurrentExecutions: 5` on `AssistantFunction`, and removes the row from the exclusions of `infrastructure`. Before `prod`, so many runs at once cannot keep the directory from loading.
 - If a round streams text before a tool (task 6.2), a small change makes a `status` event after text reset the text.
 - An HNSW index, recomputing only changed rows, or per-visitor limits, each as its own change, when the data or the logs call for it.

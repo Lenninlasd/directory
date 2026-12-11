@@ -33,7 +33,7 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - **Limits.** Questions of 3 to 300 characters, at most 4 tool rounds and 6 tool calls per run, an input-token budget per run, and a time budget under the timeouts of API Gateway and the Lambda. A question that is not about the directory gets an answer saying the assistant only searches the directory.
 - **Cost control.** Every pause with 3 characters or more is a paid run, so runs are limited before they start, while they run, and all together ("Cost control").
 - **Privacy.** What the visitor types is sent to Voyage AI and to Anthropic after every pause of 750 ms with 3 characters or more, and on Enter. That includes half-typed text and names that the local filter already found. For now Voyage AI may keep it to train its models, and the `directory` spec says so where it promises to collect no personal data. The server stores nothing: no question, embedding, retrieved result, or answer is cached on the server. The assistant's logs hold only counts: trigger, tools used, rounds, errors, fallbacks, and tokens. They never hold the text of a question, an answer, or a tool's input or result, and they follow the 30-day retention of the Lambda logs. The answer lives only in the page's memory: it survives a visit to a store page, since the directory stays mounted while a store page shows (`router.tsx`), and it is lost on reload. The directory still collects no personal data, and "Analytics and usage tracking" stays excluded.
-- **Rate limiting** on the new route, the first public route that costs money per request: throttling for all visitors together, strict, and a reserved concurrency on the assistant's Lambda that caps the runs in progress at once. One abuser can use up the quota for everyone, while the local filter keeps working. Per-visitor limits are their own change, only if abuse appears.
+- **Rate limiting** on the new route, the first public route that costs money per request: strict throttling for all visitors together. One abuser can use up the quota for everyone, while the local filter keeps working. Per-visitor limits are their own change, only if abuse appears.
 - **A spending ceiling on Anthropic.** The owner sets a monthly spending limit on the Anthropic account, and Voyage AI's own limits if it offers them, and `infra/README.md` records them under "One-time manual setup". When the Anthropic limit is reached, the assistant shows the retrieved cards with its notice until the next month. "Cost budgets and billing alarms" stays an exclusion of `infrastructure`.
 - **An eval set** of about 22 assistant questions (by product, hours, price, chained, missing data, and off-topic), plus cases for the retrieval and its minimum similarity, run against a small invented set of businesses and catalogs and a fixed clock, by a script, never by the tests, like the opening hours eval. Some cases are answerable from the retrieved context alone, and others need a tool: "abiertas ahora" needs `search_businesses` with the open-now filter, "la más barata" needs `search_products` ordered by price, and "horario" needs `get_business`. Each case records whether a tool was called and which ones in order, the number of tool rounds, the tokens, the cache reads, and the cost. A new tool, or a new field of a tool, is its own change, measured with the eval before and after.
 - **Deliberate exclusions.** In `directory`, the row "Search on the server, typo-tolerant search, search by location summary or description" changes: the local filter stays in the browser, and the assistant searches on the server, including descriptions. The note "Products and prices are shown only on the store page" changes too, since a tile can show the product and price the assistant cites. In `infrastructure`, the row "Web Application Firewall, rate limiting, DDoS-specific configuration" changes to allow throttling of the assistant route only.
@@ -89,7 +89,7 @@ Screen readers hear the answer once, when it is complete. A skeleton, a growing 
 
 ### Backend
 
-- **The assistant route,** in an API Gateway REST API with response streaming. Its own handler writes the stream outside the Express app, in its own Lambda with its own timeout and reserved concurrency.
+- **The assistant route,** in an API Gateway REST API with response streaming. Its own handler writes the stream outside the Express app, in its own Lambda with its own timeout.
 - **The search by meaning:** the Voyage AI client over `fetch`, and one hybrid search repository with a single parameterized SQL statement, shared by the retrieval step and by `search_businesses` and `search_products`.
 - **The agent service:** the retrieval step, the loop and its limits, the tools' `zod` schemas, the citation check, the cards, the fallback, and the log line. It imports no Lambda or Express code.
 - **The tools' repositories:** fixed SQL. `get_business` and the open-now filter use the open status function copied into `backend/src/domain/`.
@@ -128,7 +128,7 @@ Every pause with 3 characters or more is a paid run (owner decision of 2026-12-0
   - At most 4 tool rounds and 6 tool calls, an input-token budget, and a time budget.
   - One embedding per distinct text.
   - The stop on a closed stream.
-- **All runs together:** the route's throttling, the Lambda's reserved concurrency, and the monthly spending limit on the Anthropic account. Past that limit the visitor sees the retrieved cards.
+- **All runs together:** the route's throttling, and the monthly spending limit on the Anthropic account. Past that limit the visitor sees the retrieved cards.
 - **No cache on the server.** A cache of questions, embeddings, retrieved results, or answers on the server would store what visitors type, which "Privacy" rules out. A cache in the Lambda's memory is also long-lived state between invocations (AGENTS.md). Equivalent questions are reused only in the browser that asked them.
 - **Fresh data.** The retrieved context holds no hours and no open status. The tools compute them when called, so no reuse serves an open status older than the 2-minute window in the browser.
 - **Estimate, to be measured with the eval.**
@@ -172,7 +172,7 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 
   The previous related list arrived in under a second.
 - **Billing goes on after cancelling.** See "Cancelling is not stopping".
-- **A shared quota.** Throttling and reserved concurrency count all visitors together, and pauses spend them faster than Enter did. A throttled request shows the error message, not the retrieved cards, since it never reaches the Lambda.
+- **A shared quota.** Throttling counts all visitors together, and pauses spend it faster than Enter did. A throttled request shows the error message, not the retrieved cards, since it never reaches the Lambda.
 - **The retrieved context is partial.** Questions about all, the cheapest, or what is open now need a tool, and Claude has to choose it. The system prompt says so, and the eval measures it.
 - **More text leaves the site.** Every pause sends what the visitor typed to Voyage AI and Anthropic.
 - **Text in the context.** Business descriptions and catalogs reach Claude as data. They come from the team's import and reviewed catalogs, and the tools only read.
@@ -244,7 +244,7 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 - One embedding per distinct text within a run.
 - Prompt caching of the system prompt and tools, and of the conversation between rounds.
 - The loop stops before each new call to Claude if the stream to the visitor has closed.
-- A reserved concurrency on the assistant's Lambda, next to the route's throttling.
+- A reserved concurrency on the assistant's Lambda, next to the route's throttling. (Left out on 2026-12-11.)
 - At most 6 tool calls per run, counting parallel calls, and an input-token budget, next to the 4 rounds.
 - The log line adds the trigger, whether the run ended with the retrieved cards, and the cache reads.
 - The assistant route's body is a list of messages that, in this change, accepts exactly one question, plus its trigger, so a conversation can be added later without breaking its contract.
@@ -272,6 +272,9 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 - **Only the categories with results can be selected while searching,** and the others are disabled.
 - The agent's proposals, accepted with them: typing selects "Todos", so a search starts over every category; the list is titled "Resultados"; and "Ningún negocio coincide por nombre o categoría." is removed, since the answer may name a business right above it.
 - **The eval compares Claude Sonnet 5.5 and Claude Haiku 5.5** before anything is deployed, and the owner then chooses the model. Haiku's tokens cost about 20 times less. Discarded: a Claude Pro subscription for the comparison, as the owner asked, since it does not include the API, and Claude Code would add its own instructions and tools.
+- **Claude Sonnet 5.5,** after the comparison.
+- **A spending limit of US$5 a month,** and no captcha: the limit is the most that a bot can spend.
+- **No reserved concurrency for now,** since the account's Lambda quota of 10 does not allow one. Its own change adds it once AWS raises the quota.
 
 ## Open questions
 
@@ -341,7 +344,7 @@ The owner also reviews the amount of the monthly spending limit, now that every 
   - "Deliberate exclusions": search on the server and by description, products with prices on tiles, and a note that the assistant's logs hold only counts.
 - `infrastructure`:
   - "Infrastructure as code": storing the Voyage AI key, and the spending limits set by hand.
-  - "Backend deployment": the assistant route in a REST API with response streaming, its own Lambda with its own timeout and reserved concurrency, and the route's throttling.
+  - "Backend deployment": the assistant route in a REST API with response streaming, its own Lambda with its own timeout, and the route's throttling.
   - "Cross-origin access": the same rule for the REST API.
   - "Least privilege and secrets": the Voyage AI key in SSM, and a role of its own for the assistant's Lambda, which cannot read the admin key.
   - "Frontend hosting": the assistant's URL at build time.
@@ -359,7 +362,7 @@ The owner also reviews the amount of the monthly spending limit, now that every 
   - The three tools defined with `zod` schemas, and their repository.
   - `backend/src/domain/openStatus.ts`, copied from `frontend/src/features/store/openStatus.ts`: only the computation of the status, since the Spanish status lines stay in the frontend. It uses the backend's existing `openingHours.ts` and `timeZone.ts`.
   - Eval scripts with their cases.
-  - `infra/template.yaml`: the REST API with response streaming for the assistant route, its Lambda with its own timeout and reserved concurrency, the route's throttling, and the SSM parameter and its permission. The HTTP API gains no route.
+  - `infra/template.yaml`: the REST API with response streaming for the assistant route, its Lambda with its own timeout, the route's throttling, and the SSM parameter and its permission. The HTTP API gains no route.
 
   Publishing, promotion, and import do not change.
 - **Docs:** `infra/README.md` gains the Voyage AI key in "Secret parameters", the spending limits in "One-time manual setup", and the command that recomputes embeddings, run after each import or promotion.

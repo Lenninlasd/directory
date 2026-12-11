@@ -65,9 +65,9 @@
 |---|---|---|
 | D-22 | **`AssistantApi`, an `AWS::Serverless::Api` with an inline OpenAPI `DefinitionBody`.** `POST /assistant` has `x-amazon-apigateway-integration` with `type: aws_proxy`, `httpMethod: POST`, the `…/2021-11-15/functions/{arn}/response-streaming-invocations` URI, `responseTransferMode: STREAM`, and `timeoutInMillis: 45000`. `OPTIONS /assistant` is a `mock` integration that answers the preflight for the frontend origin, `POST`, and `content-type`. The gateway responses `DEFAULT_4XX` and `DEFAULT_5XX` add `Access-Control-Allow-Origin`, so the browser can read a `429`. An `AWS::Lambda::Permission` lets this API invoke the function. The output `AssistantUrl` is the stage URL. | SAM's `Api` event on the function: it generates a buffered integration with the ordinary invocation URI, and no SAM property for streaming was found. A Lambda function URL: a second public entry point with no throttling (owner decision, 2026-12-07). |
 | D-23 | **`EndpointConfiguration: REGIONAL`.** Streams have an idle timeout of 5 minutes on regional endpoints and 30 seconds on edge-optimized ones, which `AWS::Serverless::Api` uses by default. A run with tool rounds can be quiet for several seconds between events. | Edge-optimized: 30 seconds of silence would close a stream. |
-| D-24 | **Throttling and concurrency.** `MethodSettings` on the stage, for `/*` and `*`, set `ThrottlingRateLimit` and `ThrottlingBurstLimit`. `AssistantFunction` sets `ReservedConcurrentExecutions`. Values are under "Starting values". | WAF rate rules: excluded, a monthly fee, and they can block neighbors who share an IP (owner decision, 2026-12-07). Usage plans with API keys: a key in the browser is public. |
+| D-24 | **Throttling and concurrency.** `MethodSettings` on the stage, for `/*` and `*`, set `ThrottlingRateLimit` and `ThrottlingBurstLimit`. `AssistantFunction` sets no `ReservedConcurrentExecutions`: the account's quota of 10 is too low for one, and its own change adds it later (owner decision, 2026-12-11). Values are under "Starting values". | WAF rate rules: excluded, a monthly fee, and they can block neighbors who share an IP (owner decision, 2026-12-07). Usage plans with API keys: a key in the browser is public. |
 | D-25 | **`AssistantFunction`:** `nodejs24.x`, arm64, 512 MB, `Timeout: 40`, its own log group (30 days), and its own role. The role allows logs, `rds-data:ExecuteStatement`, the database secret, `ssm:GetParameter`, and `kms:Decrypt` through SSM, for the Anthropic and Voyage AI keys only. Its environment holds the Data API settings, both parameter names, `FRONTEND_ORIGIN`, and `NODE_OPTIONS=--enable-source-maps`. `backend/Makefile` gains `build-AssistantFunction` for `src/handlers/assistant.ts`. The new parameter is `/alameda/{env}/voyage-api-key`. | Sharing `ApiRole`: the assistant would be able to read the admin key. 256 MB: the SDK and the stream gain CPU with memory, and cold starts count against the first word. |
-| D-26 | **`deploy.sh`** passes `VITE_ASSISTANT_URL="$(stack_output AssistantUrl)"` to the frontend build next to `VITE_API_BASE_URL`. `infra/README.md` documents the Voyage AI key, the spending limits, the embeddings command after an import or a promotion, and how to raise the account's Lambda concurrency quota if it is too low to reserve. | Deriving the assistant's URL from the API's: two APIs have two unrelated hostnames. |
+| D-26 | **`deploy.sh`** passes `VITE_ASSISTANT_URL="$(stack_output AssistantUrl)"` to the frontend build next to `VITE_API_BASE_URL`. `infra/README.md` documents the Voyage AI key, the spending limits, and the embeddings command after an import or a promotion. | Deriving the assistant's URL from the API's: two APIs have two unrelated hostnames. |
 
 ### Frontend
 
@@ -106,11 +106,10 @@ Proposed here, as "Open questions" of the proposal asked, and tuned in task 6.2 
 | Input-token budget | 30,000 per run | About 4,000 on the first call and about 1,500 more per round, over 5 calls, with margin |
 | `max_tokens` | 4,000 | Low-effort thinking plus 4 sentences; `max_tokens` ends the run with the retrieved cards |
 | Throttling | rate 1 per second, burst 5 | A pause every few seconds per visitor, for a neighborhood's traffic |
-| Reserved concurrency | 5 | Caps runs in progress, and so the worst-case spending per minute |
 | Voyage AI timeout | 3 s | One short text |
 | `MIN_SIMILARITY` | 0.4 | Measured by the eval ("Retrieval cases"); it started at 0.5 |
 | Candidates per ranking | 50 | Hundreds of rows; enough for the 10 results and the open-now filter |
-| Anthropic monthly spending limit | US$20, for the owner to confirm | About 1,000 to 2,000 runs |
+| Anthropic monthly spending limit | US$5 (owner decision, 2026-12-11) | About 550 to 1,300 runs, as measured in "Eval results". With no captcha, it is also the most a bot can spend, so automatic reload of credits stays off |
 
 ## Versions checked
 
@@ -120,6 +119,7 @@ Proposed here, as "Open questions" of the proposal asked, and tuned in task 6.2 
 | Claude Sonnet 5.5 | `claude-sonnet-5-5` | Claude API reference of the `claude-api` skill (cached 2026-11-03): US$2 / US$10 per million tokens, cache reads US$0.10, minimum cacheable prefix 512 tokens; `effort` default `high`; `thinking: disabled` and forced `tool_choice` return `400`; render order tools, system, messages; at most 4 breakpoints. 2026-12-08 |
 | Claude Haiku 5.5 | `claude-haiku-5-5` | Anthropic's pricing page: US$0.10 / US$0.50 per million tokens for prompts up to 100,000 tokens, cache reads US$0.01, 5-minute cache writes US$0.125. On the same page, Claude Sonnet 5.5's 5-minute cache writes are US$2.50. 2026-12-11 |
 | API Gateway REST response streaming | current docs | "Stream the integration response", "Lambda proxy integration with payload response streaming", and "Configure a Lambda proxy integration with payload response streaming": `AWS_PROXY` only; up to 15 minutes; idle timeout 5 minutes regional, 30 seconds edge-optimized; no caching, content encoding, or VTL; metadata, 8 null bytes, then payload; a function that does not follow the format gets a `500`; `InvokeWithResponseStream` through the `2021-11-15/…/response-streaming-invocations` URI. 2026-12-08 |
+| API Gateway, checked again for task 5.1 | current docs | Nothing the design relies on changed. The streaming integration is the same; `lambda:InvokeFunction` also covers `InvokeWithResponseStream`; API Gateway adds `Transfer-Encoding: chunked` when the function sends neither that nor `Content-Length`; the streaming example has a 90-second `timeoutInMillis`, while the general reference still says 29 seconds at most, so the 45 seconds are confirmed only by the first deployment. 2026-12-11 |
 | AWS SAM | current docs | No `AWS::Serverless::Api` property for streaming found, so the integration is in the OpenAPI body. 2026-12-08 |
 | Voyage AI embeddings API | current reference | Endpoint, `input_type`, `output_dimension` (1024 default on `voyage-4`), 1,000 texts and 320K tokens per request, `data[].embedding` and `index`. 2026-12-08 |
 | pgvector | 0.8.2 (Aurora PostgreSQL 17.11) | README at `v0.8.2`: `<=>` is cosine distance, similarity is `1 - distance`, exact search by default, vectors as `'[1,2,3]'` text. 2026-12-08 |
@@ -283,7 +283,7 @@ Run on 2026-12-11 with prompt `assistant-v2` and `MIN_SIMILARITY` 0.4: 21 of 27 
 - **[The answer pushes the tiles down]** → With the answer above the list, its text grows over the tiles the visitor may be about to tap, most of all on a phone. The owner accepted it on 2026-12-11. Mitigation: the section keeps a minimum height from its first state (D-36). If a 4-sentence answer still moves them too much in `dev` (task 6.3), a shorter answer is a change of the prompt.
 - **[The eval's word search is not PostgreSQL's]** → The in-memory word overlap does not stem like the `spanish` configuration. The meaning half, which sets `MIN_SIMILARITY`, is the same math. The SQL is covered by repository tests of its text and by the checks in `dev` (task 6.3).
 - **[Embeddings go stale after publishing]** → A published or promoted catalog has new product rows without embeddings until a person runs the command. They are still found by words. `infra/README.md` puts the command right after the import and promotion steps.
-- **[The account's Lambda concurrency quota]** → A reserved concurrency must leave 100 unreserved. A new account may have a quota of 10, and then the deploy fails. Mitigation: task 5.1 checks the quota first, and `infra/README.md` documents the quota request.
+- **[The assistant can use up the account's Lambda concurrency]** → The quota in `us-east-1` is 10 and both functions share it, so many slow runs at once could keep `GET /businesses` from answering. A reserved concurrency would cap them, but it must leave 100 unreserved, so the deploy would fail. The owner decided on 2026-12-11 to deploy without it and to add it in its own change. The request to raise the quota to 1,000 was sent that day. Mitigation until then: the route's throttling.
 - **[`experimental_streamedQuery` changes]** → It is used only in `useAssistant`, and the lockfile pins 5.105.0. A minor update that changes it is caught by the hook's tests.
 - **[Billing after a closed stream]** → Covered by the time budget and D-21. Measured in `dev`.
 - **[Cost of the tail cache on one-round runs]** → A run with no tool pays the 1.25x write on about 2,000 tokens of context, about US$0.001. Runs with tools read it back at 0.05x. The logs show the mix.
@@ -291,7 +291,7 @@ Run on 2026-12-11 with prompt `assistant-v2` and `MIN_SIMILARITY` 0.4: 21 of 27 
 
 ## Migration Plan
 
-1. Implement on top of `main`. Store the Voyage AI key in SSM for `dev` (`infra/README.md`), check the Lambda concurrency quota, and set the Anthropic spending limit.
+1. Implement on top of `main`. Store the Voyage AI key in SSM for `dev` (`infra/README.md`), and set the Anthropic spending limit.
 2. `infra/deploy.sh dev`: the stack adds the REST API, the function, and its role. Migrations `011` to `014` add the extensions and the nullable columns, safe with the previous backend. The frontend gets `VITE_ASSISTANT_URL`.
 3. Run `node backend/scripts/embeddings.ts dev --apply`, then the checks of tasks 6.2 and 6.3.
 4. `prod` follows the same steps, with its own key and its own embeddings run.
@@ -299,5 +299,4 @@ Run on 2026-12-11 with prompt `assistant-v2` and `MIN_SIMILARITY` 0.4: 21 of 27 
 
 ## Open Questions
 
-- The amount of the Anthropic spending limit (proposed US$20 a month above). It is set in Anthropic's console, so it changes no code or task.
-- Whether Voyage AI offers a spending limit. If it does, the amount goes into `infra/README.md` next to Anthropic's.
+- None. Voyage AI's documentation describes no spending limit (checked on 2026-12-11).

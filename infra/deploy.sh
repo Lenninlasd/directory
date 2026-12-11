@@ -49,7 +49,8 @@ node backend/scripts/migrate.ts "$environment"
 
 echo "==> 3/4 Frontend build"
 api_url="$(stack_output ApiUrl)"
-VITE_API_BASE_URL="$api_url" pnpm --filter frontend build
+assistant_url="$(stack_output AssistantUrl)"
+VITE_API_BASE_URL="$api_url" VITE_ASSISTANT_URL="$assistant_url" pnpm --filter frontend build
 
 # stdin from /dev/null: without a terminal, pnpm skips dependency build scripts instead of asking
 # which to approve. Wrangler needs none of them to upload static files.

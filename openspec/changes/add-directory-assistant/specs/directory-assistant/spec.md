@@ -399,7 +399,7 @@ The assistant SHALL NOT include the features in the table of the first scenario.
 | Searching by location or distance | |
 | Tools that write, and admin actions | |
 | A cache on the server, or stored questions and answers | Equal questions are reused only in the browser that asked them. |
-| Limits per visitor | Throttling and the reserved concurrency count all visitors together. |
+| Limits per visitor | Throttling counts all visitors together. |
 | Voice input, and languages other than Spanish | |
 | A hosted agent service | The run is a loop in the function. |
 

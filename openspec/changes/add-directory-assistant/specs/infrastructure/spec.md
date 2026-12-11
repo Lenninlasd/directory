@@ -56,7 +56,7 @@ The system SHALL deploy the backend as two Lambda functions: the API function be
 
 #### Scenario: The assistant function's limits
 - **WHEN** the assistant function is inspected
-- **THEN** its timeout is longer than a run's time budget, and it has a reserved concurrency that caps the runs in progress at once, while the API function keeps its own timeout
+- **THEN** its timeout is longer than a run's time budget, while the API function keeps its own timeout
 
 #### Scenario: Throttling of the assistant route
 - **WHEN** requests to `POST /assistant` exceed the rate or the burst set in the template, counting all visitors together
@@ -144,7 +144,8 @@ The infrastructure SHALL NOT include the items in the table of the first scenari
 | A custom domain name and TLS certificate | The default `pages.dev` and API Gateway URLs are used. |
 | Continuous deployment | A person deploys from a terminal. CI only runs checks. |
 | Alerting, dashboards, distributed tracing | Errors are visible in CloudWatch. |
-| Web Application Firewall, rate limiting other than the throttling of the assistant route, DDoS-specific configuration | AWS defaults only, apart from the throttling and reserved concurrency of "Backend deployment". No limit per visitor or per IP address. |
+| Web Application Firewall, rate limiting other than the throttling of the assistant route, DDoS-specific configuration | AWS defaults only, apart from the throttling of "Backend deployment". No limit per visitor or per IP address. |
+| A reserved concurrency for the assistant function | Both functions share the account's concurrency, whose quota is too low to reserve part of it. |
 | Multi-region deployment, disaster recovery beyond automated backups | |
 | Caching of API responses | |
 | Cost budgets and billing alarms | The Anthropic account's spending limit is set in its own console ("Infrastructure as code"). |

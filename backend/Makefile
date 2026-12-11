@@ -6,3 +6,6 @@
 
 build-ApiFunction:
 	pnpm exec esbuild src/handlers/lambda.ts --bundle --platform=node --target=node24 --format=cjs --sourcemap --outfile=$(ARTIFACTS_DIR)/lambda.js
+
+build-AssistantFunction:
+	pnpm exec esbuild src/handlers/assistant.ts --bundle --platform=node --target=node24 --format=cjs --sourcemap --outfile=$(ARTIFACTS_DIR)/assistant.js

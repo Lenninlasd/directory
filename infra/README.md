@@ -56,6 +56,17 @@ The frontend is on Cloudflare Pages (002-T7); everything else is in one AWS stac
                          +----------------------------------+
 ```
 
+The directory assistant has its own path (add-directory-assistant). An HTTP API cannot stream an answer, so it uses a REST API:
+
+```
+Browser
+  -> API Gateway REST API                  POST /assistant, 1 request per second and bursts of 5, for all visitors
+  -> Lambda `assistant` (no VPC)           nodejs24.x, arm64, 512 MB, timeout 40 s, streams its answer
+       -> Voyage AI                        the embedding of the question
+       -> RDS Data API                     the search
+       -> Anthropic                        the answer
+```
+
 Backend layers, from the request to the database:
 
 ```
@@ -94,6 +105,7 @@ Permissions needed so far (extended by later tasks as resources are added):
 - 002-T4: create, update, and delete the `alameda-*` Lambda function (`lambda:*Function*`, `lambda:*Permission`, `lambda:TagResource`), its role (`iam:CreateRole`, `iam:DeleteRole`, `iam:GetRole`, `iam:PutRolePolicy`, `iam:DeleteRolePolicy`, `iam:GetRolePolicy`, `iam:TagRole`, `iam:PassRole` on `alameda-*` roles), the HTTP API (`apigateway:*` on `/apis*`), and the log group (`logs:CreateLogGroup`, `logs:DeleteLogGroup`, `logs:PutRetentionPolicy`, `logs:TagResource`, `logs:DescribeLogGroups`); for the checks, `lambda:GetFunctionConfiguration`, `iam:ListAttachedRolePolicies`, and `logs:FilterLogEvents`.
 - 002-T7: no new AWS permissions (the frontend is on Cloudflare Pages).
 - edit-opening-hours-with-natural-language: `ssm:PutParameter` and `ssm:GetParameter` on `arn:aws:ssm:us-east-1:<account>:parameter/alameda/*`, and `kms:Encrypt` and `kms:Decrypt` on the AWS managed key `aws/ssm` (through SSM), to store and read the secret parameters; for the checks, `iam:SimulatePrincipalPolicy` on `alameda-*` roles and `kms:DescribeKey` on `alias/aws/ssm`.
+- add-directory-assistant: the permissions of 002-T4, for a second function, role, and log group; and `apigateway:*` on `/restapis*`, for the REST API.
 
 ### Cloudflare login
 
@@ -124,6 +136,14 @@ infra/deploy.sh prod    # asks you to type prod
 ```
 
 `sam deploy` still shows the change set and waits for `y`. See "Deploy script" under Verification for what each step does.
+
+**Before the first deploy with the assistant** in an environment, do the two one-time steps it needs: the Voyage AI key ("Secret parameters") and the spending limits ("Spending limits of the providers").
+
+**After the deploy,** recompute the embeddings if its migrations added the embedding columns (`013` and `014`), or if businesses or catalogs changed ("Embeddings" below):
+
+```
+node backend/scripts/embeddings.ts dev --apply
+```
 
 ### Migrations and seed (002-T3)
 
@@ -352,7 +372,7 @@ pnpm dlx wrangler@4.151.1 pages project create alameda-dev --production-branch m
 
 ### Secret parameters (edit-opening-hours-with-natural-language, design D-8; add-directory-assistant)
 
-The editing routes need two secrets per environment, and the directory assistant needs the Voyage AI key too. CloudFormation cannot create `SecureString` parameters, so each one is stored once by hand from your terminal. Their values never go into a file, the template, or the Lambda environment variables, which hold only the parameter names (`ADMIN_KEY_PARAMETER`, `ANTHROPIC_API_KEY_PARAMETER`).
+The editing routes need two secrets per environment, and the directory assistant needs the Voyage AI key too. CloudFormation cannot create `SecureString` parameters, so each one is stored once by hand from your terminal. Their values never go into a file, the template, or the Lambda environment variables, which hold only the parameter names (`ADMIN_KEY_PARAMETER`, `ANTHROPIC_API_KEY_PARAMETER`, `VOYAGE_API_KEY_PARAMETER`).
 
 | Parameter | Holds |
 |---|---|
@@ -393,11 +413,22 @@ aws ssm put-parameter --name /alameda/<env>/voyage-api-key --type SecureString -
 unset VOYAGE_KEY
 ```
 
-The embeddings command reads it with your own credentials.
+The embeddings command reads it with your own credentials, and the assistant's Lambda reads it with its role.
 
 **Rotating a key.** Run the same `put-parameter` command again; `--overwrite` replaces the value. Nothing caches it, so the next request uses the new value, with no deploy (design D-8). After rotating the admin key, the browser gets a `401` on its next request, forgets the old key, and asks for the new one. For the Anthropic key, create the new key first, store it, check one interpretation (see Verification), and only then delete the old key in the Console.
 
-**Spend limit.** In the Anthropic Console (**Settings** → **Limits**), set a monthly spend limit for the organization or workspace that owns these keys. US$5 per month is enough: one interpretation costs about US$0.0005 with Claude Haiku 5.5, so the limit covers about 10,000 requests and caps the cost if a key leaks. Only the admin can trigger a model call, and a request without the key is rejected before any call.
+### Spending limits of the providers (add-directory-assistant)
+
+Anyone can ask the assistant, so a bot can spend the Anthropic credits. There is no captcha: these limits are the most it can spend.
+
+**Anthropic: US$5 a month.** Do both in the [Claude Console](https://platform.claude.com), signed in with the account that owns the keys:
+
+1. **Spend limits** (`platform.claude.com/spending/spend-limits`): set **Monthly spend limit** to US$5. It covers every key of the account, in `dev` and in `prod`.
+2. **Billing** (`platform.claude.com/settings/billing`): under **Credit balance**, choose **Manage auto-reload** and turn it off, so an empty balance is never refilled by itself.
+
+US$5 pays for about 550 to 1,300 questions with Claude Sonnet 5.5. Once it is spent, the assistant shows the businesses its search found, with a notice and no written answer, and the interpretation of opening hours fails too, since it uses the same account. The limit starts again on the first day of the month. If the prepaid balance is what ran out, add credits.
+
+**Voyage AI: no limit to set.** On 2026-12-11 its documentation described none. The first 200 million tokens are free, and a question uses a few dozen.
 
 ## Verification
 
@@ -550,7 +581,7 @@ pnpm dlx wrangler@4.151.1 pages deploy frontend/dist --project-name alameda-dev 
 
 ### Deploy script (002-T8, spec AC-4.4, AC-4.5, AC-5.3, AC-6.1, AC-6.2, EC-5; plan section 6)
 
-`infra/deploy.sh <env>` runs, in this order: `sam build` and `sam deploy`, migrations, the frontend build with `VITE_API_BASE_URL` from the stack output, and the Pages upload. It stops at the first error. It refuses to run when the working tree has uncommitted or untracked files, so what is deployed always matches a commit. `prod` asks you to type `prod` before anything changes.
+`infra/deploy.sh <env>` runs, in this order: `sam build` and `sam deploy`, migrations, the frontend build with `VITE_API_BASE_URL` and `VITE_ASSISTANT_URL` from the stack outputs, and the Pages upload. It stops at the first error. It refuses to run when the working tree has uncommitted or untracked files, so what is deployed always matches a commit. `prod` asks you to type `prod` before anything changes.
 
 | Check | Expected | Result |
 |---|---|---|
