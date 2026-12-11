@@ -68,3 +68,30 @@ describe('CategoryFilter', () => {
     expect(onSelect).toHaveBeenCalledWith(null);
   });
 });
+
+// directory spec, "Category filter", scenarios "Categories without results" and "What is never disabled".
+describe('CategoryFilter: options without results', () => {
+  const enabled = () =>
+    optionButtons()
+      .filter((button) => !(button as HTMLButtonElement).disabled)
+      .map((button) => button.textContent);
+
+  it('disables them in their place, and never "Todos"', () => {
+    const onSelect = vi.fn();
+    render(
+      <CategoryFilter options={options} selectedKey={null} enabledKeys={new Set(['floristeria'])} onSelect={onSelect} />,
+    );
+
+    expect(optionButtons().map((button) => button.textContent)).toEqual(['Todos', 'Farmacia', 'Floristería', 'Óptica']);
+    expect(enabled()).toEqual(['Todos', 'Floristería']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Farmacia' }));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('does not disable the selected one', () => {
+    render(<CategoryFilter options={options} selectedKey="optica" enabledKeys={new Set()} onSelect={() => {}} />);
+
+    expect(enabled()).toEqual(['Todos', 'Óptica']);
+  });
+});

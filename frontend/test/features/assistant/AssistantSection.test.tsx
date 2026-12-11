@@ -1,19 +1,16 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { AssistantActivity } from '../../../src/api/assistant.ts';
-import type { Clock } from '../../../src/clock.ts';
 import { AssistantSection } from '../../../src/features/assistant/AssistantSection.tsx';
 import { EMPTY_RUN, type AssistantRun } from '../../../src/features/assistant/assistantRun.ts';
 import { card } from './assistantFixtures.ts';
-
-const CLOCK: Clock = { date: '2026-12-05', dayOfWeek: 6, minutes: 600 };
 
 const INVITATION = 'Buscar con el asistente ↵';
 const NOTICE = 'El asistente no está disponible en este momento. Estos negocios pueden servirte:';
 const ERROR = 'No pudimos consultar al asistente. Presiona Enter o Buscar para intentarlo de nuevo.';
 
 function section(run: AssistantRun | null, isError = false) {
-  return <AssistantSection run={run} isError={isError} adminMode={false} clock={CLOCK} onOpen={() => {}} />;
+  return <AssistantSection run={run} isError={isError} />;
 }
 
 /** The text on the screen, without what only screen readers get. */
@@ -28,20 +25,29 @@ const announced = () => screen.getByRole('status').textContent;
 
 const skeleton = () => document.querySelector('[class*="animate-pulse"]');
 
-const cardNames = () => screen.queryAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
-
 // directory-assistant spec, "Assistant section", scenario "States", one test per row of its table; "Assistant text".
 describe('AssistantSection', () => {
-  it('has "Asistente" as a second-level heading', () => {
-    render(section(null));
+  // "Assistant accessibility"; "Assistant cards": the section shows no business itself.
+  it.each<[string, AssistantRun | null, boolean]>([
+    ['the invitation', null, false],
+    ['the skeleton', EMPTY_RUN, false],
+    ['the growing text', { ...EMPTY_RUN, text: 'Pizza Nostra ven' }, false],
+    ['an answer with cards', { ...EMPTY_RUN, text: 'Vende.', final: { type: 'answer', cards: [card()] } }, false],
+    ['a fallback with cards', { ...EMPTY_RUN, final: { type: 'fallback', cards: [card()] } }, false],
+    ['the error', EMPTY_RUN, true],
+  ])('is a region named "Asistente", with no heading and no business, with %s', (_case, run, isError) => {
+    render(section(run, isError));
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Asistente' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Asistente' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(visibleText()).not.toContain('Asistente');
   });
 
   it('shows the invitation before a run starts', () => {
     render(section(null));
 
-    expect(visibleText()).toBe(`Asistente${INVITATION}`);
+    expect(visibleText()).toBe(INVITATION);
     expect(skeleton()).toBeNull();
   });
 
@@ -52,7 +58,7 @@ describe('AssistantSection', () => {
   ])('shows the skeleton with the status line of the activity %s', (activity, statusLine) => {
     render(section({ ...EMPTY_RUN, activity }));
 
-    expect(visibleText()).toBe(`Asistente${statusLine}`);
+    expect(visibleText()).toBe(statusLine);
     expect(skeleton()).not.toBeNull();
   });
 
@@ -63,40 +69,33 @@ describe('AssistantSection', () => {
     expect(skeleton()).not.toHaveClass('animate-pulse');
   });
 
-  it('shows the text as it grows, with no cards and no skeleton', () => {
+  it('shows the text as it grows, with no skeleton', () => {
     render(section({ ...EMPTY_RUN, text: 'Pizza Nostra ven' }));
 
-    expect(visibleText()).toBe('AsistentePizza Nostra ven');
+    expect(visibleText()).toBe('Pizza Nostra ven');
     expect(skeleton()).toBeNull();
-    expect(cardNames()).toEqual([]);
   });
 
-  it('shows the text and its cards, in the order cited', () => {
-    const cards = [card(), card({ id: 'kings', name: 'Barbería Kings' })];
-    render(section({ ...EMPTY_RUN, text: 'Pizza Nostra vende.', final: { type: 'answer', cards } }));
+  it('shows the text of an answer, with or without cards', () => {
+    const { rerender } = render(
+      section({ ...EMPTY_RUN, text: 'Pizza Nostra vende.', final: { type: 'answer', cards: [card()] } }),
+    );
+    expect(visibleText()).toBe('Pizza Nostra vende.');
 
-    expect(visibleText()).toContain('AsistentePizza Nostra vende.');
-    expect(cardNames()).toEqual(['Pizza Nostra', 'Barbería Kings']);
+    rerender(section({ ...EMPTY_RUN, text: 'Solo busco en el directorio.', final: { type: 'answer', cards: [] } }));
+    expect(visibleText()).toBe('Solo busco en el directorio.');
   });
 
-  it('shows the text alone for an answer with no cards', () => {
-    render(section({ ...EMPTY_RUN, text: 'Solo busco en el directorio.', final: { type: 'answer', cards: [] } }));
-
-    expect(visibleText()).toBe('AsistenteSolo busco en el directorio.');
-    expect(screen.queryByRole('list')).not.toBeInTheDocument();
-  });
-
-  it('shows the notice and the retrieved cards on a fallback', () => {
+  it('shows the notice on a fallback', () => {
     render(section({ ...EMPTY_RUN, final: { type: 'fallback', cards: [card()] } }));
 
-    expect(visibleText()).toContain(`Asistente${NOTICE}`);
-    expect(cardNames()).toEqual(['Pizza Nostra']);
+    expect(visibleText()).toBe(NOTICE);
   });
 
   it('shows only the error text after a failure, even if text had arrived', () => {
     render(section({ ...EMPTY_RUN, text: 'Pizza Nos' }, true));
 
-    expect(visibleText()).toBe(`Asistente${ERROR}`);
+    expect(visibleText()).toBe(ERROR);
     expect(skeleton()).toBeNull();
   });
 });

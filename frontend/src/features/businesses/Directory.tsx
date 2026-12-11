@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { AssistantCardData } from '../../api/assistant.ts';
 import type { Business } from '../../api/businesses.ts';
 import { DIRECTORY_TIME_ZONE } from '../../clock.ts';
 import { strings } from '../../strings.ts';
@@ -12,6 +13,8 @@ import { BusinessResults } from './BusinessResults.tsx';
 import { CategoryFilter } from './CategoryFilter.tsx';
 import { DirectoryHeader } from './DirectoryHeader.tsx';
 import {
+  addCited,
+  categoryKeysOf,
   featuredBusinesses,
   filterBusinesses,
   listCategoryOptions,
@@ -23,6 +26,7 @@ import { SearchInput } from './SearchInput.tsx';
 import { useBusinesses } from './useBusinesses.ts';
 
 const NO_BUSINESSES: readonly Business[] = [];
+const NO_CARDS: readonly AssistantCardData[] = [];
 
 interface DirectoryProps {
   /**
@@ -60,10 +64,18 @@ export function Directory({ isHidden = false }: DirectoryProps) {
   const categoryOptions = useMemo(() => listCategoryOptions(businesses), [businesses]);
   // Derived at render time, so a reload that drops the category selects "Todos" (AC-3.10, plan D-3).
   const categoryKey = resolveSelectedCategory(categoryOptions, selectedCategoryKey);
-  const results = useMemo(
-    () => filterBusinesses(businesses, { searchText, categoryKey }),
-    [businesses, searchText, categoryKey],
+  // The assistant's answer, and so what it adds to the results, lasts as long as the text it answers (design D-36).
+  const cards = assistant.run?.final?.cards ?? NO_CARDS;
+  const allResults = useMemo(
+    () => addCited(filterBusinesses(businesses, { searchText, categoryKey: null }), businesses, cards),
+    [businesses, searchText, cards],
   );
+  const results = useMemo(
+    () => filterBusinesses(allResults, { searchText: '', categoryKey }),
+    [allResults, categoryKey],
+  );
+  const enabledCategoryKeys = useMemo(() => categoryKeysOf(allResults), [allResults]);
+  const citedProducts = useMemo(() => new Map(cards.map(({ id, product }) => [id, product])), [cards]);
   const featured = useMemo(
     () => featuredBusinesses(businesses, { searchText, categoryKey }),
     [businesses, searchText, categoryKey],
@@ -101,10 +113,12 @@ export function Directory({ isHidden = false }: DirectoryProps) {
 
   const handleSearchChange = (text: string) => {
     setSearchText(text);
+    // A search starts over every category, so an answer never disables the selected one (design D-36).
+    setSelectedCategoryKey(null);
     assistant.onTextChange(text);
   };
 
-  const handleOpen = (business: Pick<Business, 'id' | 'hasCatalog'>, trigger: HTMLElement) => {
+  const handleOpen = (business: Business, trigger: HTMLElement) => {
     if (opensStorePage(business, adminMode)) {
       // The tile's link navigates by itself; this keeps what the way back restores. It is kept after the way back, so
       // going forward and back again restores the same place (scenario "Going forward").
@@ -159,28 +173,26 @@ export function Directory({ isHidden = false }: DirectoryProps) {
           </div>
         ) : (
           <>
-            <CategoryFilter options={categoryOptions} selectedKey={categoryKey} onSelect={setSelectedCategoryKey} />
+            <CategoryFilter
+              options={categoryOptions}
+              selectedKey={categoryKey}
+              enabledKeys={enabledCategoryKeys}
+              onSelect={setSelectedCategoryKey}
+            />
             {results.length > 0 && (
               <FeaturedSection businesses={featured} adminMode={adminMode} clock={clock} onOpen={handleOpen} />
             )}
+            {isAssistantShown && <AssistantSection run={assistant.run} isError={assistant.isError} />}
             <BusinessResults
               businesses={results}
               categoryLabel={categoryLabel}
               searchText={searchText}
               isAssistantShown={isAssistantShown}
+              citedProducts={citedProducts}
               adminMode={adminMode}
               clock={clock}
               onOpen={handleOpen}
             />
-            {isAssistantShown && (
-              <AssistantSection
-                run={assistant.run}
-                isError={assistant.isError}
-                adminMode={adminMode}
-                clock={clock}
-                onOpen={handleOpen}
-              />
-            )}
           </>
         )}
       </main>

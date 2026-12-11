@@ -19,7 +19,7 @@ const className =
   'absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink';
 
 /**
- * The control that covers a tile or an assistant's card, whose box must be `relative`: a router link to the store page
+ * The control that covers a tile, whose box must be `relative`: a router link to the store page
  * for a business with a catalog, and otherwise the button that opens the dialog (add-store-page design D-6).
  */
 export function OpenBusinessControl({ business, adminMode, onOpen }: OpenBusinessControlProps) {

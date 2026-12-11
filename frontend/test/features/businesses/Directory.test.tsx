@@ -209,25 +209,27 @@ describe('Directory: filtering', () => {
 
     fireEvent.change(search, { target: { value: 'dulces' } });
 
-    expect(tileNames(resultsSection('Coincidencias'))).toEqual(['Dulces de Ana']);
-    expect(within(resultsSection('Coincidencias')).getByRole('status')).toHaveTextContent('1 negocio');
+    expect(tileNames(resultsSection('Resultados'))).toEqual(['Dulces de Ana']);
+    expect(within(resultsSection('Resultados')).getByRole('status')).toHaveTextContent('1 negocio');
   });
 
   // directory spec, "Full list", scenarios "Section title" and "Section title while searching".
-  it('titles the section "Coincidencias" only while the field has text, with a category or without it', async () => {
+  it('titles the section "Resultados" only while the field has text, with a category or without it', async () => {
     fetchBusinessesMock.mockResolvedValue(neighborhood);
     renderDirectory();
     const search = await screen.findByRole('searchbox');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cafetería' }));
     fireEvent.change(search, { target: { value: 'c' } });
-    expect(tileNames(resultsSection('Coincidencias'))).toEqual(['Café del Río', 'Tinto Express']);
+    expect(tileNames(resultsSection('Resultados'))).toEqual(['Café del Río', 'Dulces de Ana', 'Tinto Express']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cafetería' }));
+    expect(tileNames(resultsSection('Resultados'))).toEqual(['Café del Río', 'Tinto Express']);
 
     fireEvent.change(search, { target: { value: '  ' } });
-    expect(resultsSection('Cafetería')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Todos' }));
     expect(resultsSection('Todos los negocios')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cafetería' }));
+    expect(resultsSection('Cafetería')).toBeInTheDocument();
   });
 
   // directory spec, "Search", scenarios "Highlight" and "Highlight and assistive technology".
@@ -238,7 +240,7 @@ describe('Directory: filtering', () => {
 
     fireEvent.change(search, { target: { value: 'cafe' } });
 
-    const section = resultsSection('Coincidencias');
+    const section = resultsSection('Resultados');
     const tile = within(section).getByRole('button', { name: 'Ver detalles de Café del Río' }).closest('article');
     expect([...(tile?.querySelectorAll('mark') ?? [])].map((mark) => mark.textContent)).toEqual(['Café', 'Cafe']);
     expect(within(section).getByRole('heading', { level: 3, name: 'Café del Río' })).toBeInTheDocument();
@@ -265,26 +267,25 @@ describe('Directory: filtering', () => {
     renderDirectory();
     const search = await screen.findByRole('searchbox');
 
-    // Under 3 characters the section "Asistente" is not shown, so the message is the full one.
+    // Under 3 characters the assistant section is not shown, so nothing else says that nothing matches.
     fireEvent.change(search, { target: { value: ' zz ' } });
 
     expect(screen.getByText('No encontramos negocios')).toBeInTheDocument();
     expect(screen.getByText('Prueba con otra búsqueda o categoría.')).toBeInTheDocument();
-    expect(screen.queryByText('Ningún negocio coincide por nombre o categoría.')).not.toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toHaveValue(' zz ');
     expect(screen.getByRole('navigation', { name: 'Categorías' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
   });
 
   // directory spec, "Full list", scenario "Nothing matches while the assistant is shown".
-  it('shows only the short message when nothing matches 3 characters or more', async () => {
+  it('shows no list and no message when nothing matches 3 characters or more', async () => {
     fetchBusinessesMock.mockResolvedValue(neighborhood);
     renderDirectory();
     const search = await screen.findByRole('searchbox');
 
     fireEvent.change(search, { target: { value: 'zapatería' } });
 
-    expect(screen.getByText('Ningún negocio coincide por nombre o categoría.')).toBeInTheDocument();
+    expect(screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'))).toEqual(['Asistente']);
     expect(screen.queryByText('No encontramos negocios')).not.toBeInTheDocument();
     expect(screen.queryByText('Prueba con otra búsqueda o categoría.')).not.toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toHaveValue('zapatería');
@@ -494,8 +495,8 @@ describe('Directory: open status on tiles without a catalog', () => {
   });
 });
 
-// directory spec, "Screen layout" and "Category filter"; directory-assistant spec, "Assistant section", "Assistant
-// runs", and "Assistant cards".
+// directory spec, "Screen layout", "Category filter", and "Full list"; directory-assistant spec, "Assistant section",
+// "Assistant runs", and "Assistant cards".
 describe('Directory: the assistant', () => {
   const ASSISTANT = { name: 'Asistente' } as const;
 
@@ -519,7 +520,18 @@ describe('Directory: the assistant', () => {
 
   const assistantSection = () => screen.getByRole('region', ASSISTANT);
 
-  it('shows the section after the list only with 3 characters or more', async () => {
+  /** The tile of a business in the results, once the assistant's answer has added it. */
+  const findTile = async (name: string) =>
+    (await screen.findByRole('heading', { level: 3, name })).closest('article') as HTMLElement;
+
+  /** The labels of the categories that can be selected. */
+  const enabledCategories = () =>
+    within(screen.getByRole('navigation', { name: 'Categorías' }))
+      .getAllByRole('button')
+      .filter((button) => !(button as HTMLButtonElement).disabled)
+      .map((button) => button.textContent);
+
+  it('shows the section before the list only with 3 characters or more', async () => {
     const { type } = await renderLoaded();
     expect(screen.queryByRole('region', ASSISTANT)).not.toBeInTheDocument();
 
@@ -527,20 +539,10 @@ describe('Directory: the assistant', () => {
     expect(screen.queryByRole('region', ASSISTANT)).not.toBeInTheDocument();
 
     type('caf');
-    expect(screen.getAllByRole('region').map((region) => region.querySelector('h2')?.textContent)).toEqual([
-      'Coincidencias',
-      'Asistente',
-    ]);
+    expect(assistantSection().compareDocumentPosition(resultsSection('Resultados'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(assistantSection()).toHaveTextContent('Buscar con el asistente ↵');
-  });
-
-  it('shows the section after the short message when nothing matches', async () => {
-    const { type } = await renderLoaded();
-
-    type('zapatería');
-
-    const message = screen.getByText('Ningún negocio coincide por nombre o categoría.');
-    expect(message.compareDocumentPosition(assistantSection())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('asks after a pause in the typing', async () => {
@@ -557,26 +559,114 @@ describe('Directory: the assistant', () => {
     expect(assistantSection()).toHaveTextContent('Buscando en el directorio…');
   });
 
-  it('shows the answer and its cards, removes them on typing again, and the section on clearing', async () => {
+  it('shows the answer, removes it on typing again, and the section on clearing', async () => {
     const { runs, ask, type } = await renderLoaded();
     await ask('pizza hawaiana');
 
-    runs[0]?.answer('Pizza Nostra vende pizza hawaiana.', [card()]);
-    expect(await within(assistantSection()).findByRole('heading', { level: 3, name: 'Pizza Nostra' })).toBeInTheDocument();
-    expect(within(assistantSection()).getByRole('status')).toHaveTextContent('Pizza Nostra vende pizza hawaiana.');
+    runs[0]?.answer('Dulces de Ana vende pizza hawaiana.', [card({ id: 'desserts' })]);
+    await findTile('Dulces de Ana');
+    expect(within(assistantSection()).getByRole('status')).toHaveTextContent('Dulces de Ana vende pizza hawaiana.');
 
     type('pizza hawaiana f');
-    expect(assistantSection().textContent).toBe('AsistenteBuscar con el asistente ↵');
+    expect(assistantSection().textContent).toBe('Buscar con el asistente ↵');
 
     fireEvent.click(screen.getByRole('button', { name: 'Borrar búsqueda' }));
     expect(screen.queryByRole('region', ASSISTANT)).not.toBeInTheDocument();
   });
 
-  it('opens the detail dialog from a card, and gives the focus back to it', async () => {
+  // directory spec, "Full list", scenarios "The assistant adds businesses" and "The same business from both".
+  it('adds the businesses it cites after the matches, each business once, and counts them', async () => {
+    const { runs, ask } = await renderLoaded();
+    await ask('cafe');
+    expect(tileNames(resultsSection('Resultados'))).toEqual(['Café del Río', 'Tinto Express']);
+
+    runs[0]?.answer('Tinto Express y Dulces de Ana.', [card({ id: 'desserts' }), card({ id: 'coffee' })]);
+    await findTile('Dulces de Ana');
+
+    expect(tileNames(resultsSection('Resultados'))).toEqual(['Café del Río', 'Tinto Express', 'Dulces de Ana']);
+    expect(within(resultsSection('Resultados')).getByRole('status')).toHaveTextContent('3 negocios');
+  });
+
+  it('adds the retrieved businesses of a fallback', async () => {
+    const { runs, ask } = await renderLoaded();
+    await ask('pizza hawaiana');
+
+    runs[0]?.emit({ type: 'fallback', cards: [card({ id: 'bakery' })] });
+    await findTile('La Esquina');
+
+    expect(tileNames(resultsSection('Resultados'))).toEqual(['La Esquina']);
+    expect(assistantSection()).toHaveTextContent('El asistente no está disponible en este momento.');
+  });
+
+  // directory-assistant spec, "Assistant cards", scenario "Data of the tile"; directory spec, "Business tile", scenario
+  // "Cited product".
+  it('shows the cited product on the tile, of a match too, and the business as it is loaded', async () => {
+    const { runs, ask } = await renderLoaded();
+    const product = { id: 'p', name: 'Tinto', variant: null, price: 0, priceNote: null, currency: 'COP' as const };
+    await ask('cafe');
+
+    runs[0]?.answer('Tinto Express.', [
+      card({ id: 'coffee', name: 'Otro nombre', product }),
+      card({ id: 'desserts', product: { ...product, name: 'Torta' } }),
+    ]);
+
+    expect(await findTile('Dulces de Ana')).toHaveTextContent('Torta · Gratis');
+    expect(await findTile('Tinto Express')).toHaveTextContent('Tinto · Gratis');
+    expect(await findTile('Café del Río')).not.toHaveTextContent('Gratis');
+    expect(screen.queryByText('Otro nombre')).not.toBeInTheDocument();
+  });
+
+  // directory spec, "Full list", scenario "Typing again removes what the assistant added".
+  it('removes what it added on typing again', async () => {
+    const { runs, ask, type } = await renderLoaded();
+    await ask('cafe');
+    runs[0]?.answer('Dulces de Ana.', [card({ id: 'desserts' })]);
+    await findTile('Dulces de Ana');
+
+    type('cafet');
+
+    expect(tileNames(resultsSection('Resultados'))).toEqual(['Café del Río', 'Tinto Express']);
+  });
+
+  // directory spec, "Category filter", scenarios "Categories without results" and "The assistant adds a category".
+  it('disables the categories without results while searching, and enables those it adds', async () => {
+    const { runs, ask, type } = await renderLoaded();
+    const all = ['Todos', 'Cafetería', 'Panadería', 'Postres'];
+    expect(enabledCategories()).toEqual(all);
+
+    await ask('cafe');
+    expect(enabledCategories()).toEqual(['Todos', 'Cafetería']);
+
+    runs[0]?.answer('Dulces de Ana.', [card({ id: 'desserts' })]);
+    await findTile('Dulces de Ana');
+    expect(enabledCategories()).toEqual(['Todos', 'Cafetería', 'Postres']);
+
+    // The options depend on every result, not only on those of the selected category.
+    fireEvent.click(screen.getByRole('button', { name: 'Postres' }));
+    expect(enabledCategories()).toEqual(['Todos', 'Cafetería', 'Postres']);
+
+    type('');
+    expect(enabledCategories()).toEqual(all);
+  });
+
+  // directory spec, "Category filter", scenario "Typing returns to all".
+  it('selects "Todos" on typing', async () => {
+    const { type } = await renderLoaded();
+    const todos = () => screen.getByRole('button', { name: 'Todos' });
+    fireEvent.click(screen.getByRole('button', { name: 'Postres' }));
+    expect(todos()).toHaveAttribute('aria-pressed', 'false');
+
+    type('cafe');
+
+    expect(todos()).toHaveAttribute('aria-pressed', 'true');
+    expect(tileNames(resultsSection('Resultados'))).toEqual(['Café del Río', 'Tinto Express']);
+  });
+
+  it('opens the detail dialog from a tile it added, and gives the focus back to it', async () => {
     const { runs, ask } = await renderLoaded();
     await ask('pizza');
-    runs[0]?.answer('Dulces de Ana.', [card({ id: 'desserts', name: 'Dulces de Ana' })]);
-    const button = await within(assistantSection()).findByRole('button', { name: 'Ver detalles de Dulces de Ana' });
+    runs[0]?.answer('Dulces de Ana.', [card({ id: 'desserts' })]);
+    const button = within(await findTile('Dulces de Ana')).getByRole('button', { name: 'Ver detalles de Dulces de Ana' });
 
     fireEvent.click(button);
     const dialog = screen.getByRole('dialog');
@@ -586,17 +676,21 @@ describe('Directory: the assistant', () => {
     expect(button).toHaveFocus();
   });
 
-  it('neither starts, cancels, nor informs a run when a category is selected', async () => {
+  // directory spec, "Category filter", scenarios "Category and search together" and "The assistant ignores the category".
+  it('filters what it added by category, which neither starts, cancels, nor informs a run', async () => {
     const { runs, ask } = await renderLoaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Postres' }));
-    await ask('pizza hawaiana');
-
+    await ask('cafe');
     fireEvent.click(screen.getByRole('button', { name: 'Cafetería' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Todos' }));
 
-    expect(runs.map((run) => run.request)).toEqual([{ question: 'pizza hawaiana', trigger: 'enter' }]);
+    runs[0]?.answer('Dulces de Ana vende.', [card({ id: 'desserts' })]);
+    await waitFor(() => expect(within(assistantSection()).getByRole('status')).toHaveTextContent('Dulces de Ana vende.'));
+    expect(tileNames(resultsSection('Resultados'))).toEqual(['Café del Río', 'Tinto Express']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Postres' }));
+    expect(tileNames(resultsSection('Resultados'))).toEqual(['Dulces de Ana']);
+    expect(within(assistantSection()).getByRole('status')).toHaveTextContent('Dulces de Ana vende.');
+
+    expect(runs.map((run) => run.request)).toEqual([{ question: 'cafe', trigger: 'enter' }]);
     expect(runs[0]?.signal.aborted).toBe(false);
-    runs[0]?.answer('Pizza Nostra vende.');
-    await waitFor(() => expect(within(assistantSection()).getByRole('status')).toHaveTextContent('Pizza Nostra vende.'));
   });
 });

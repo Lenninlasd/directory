@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { AssistantProduct } from '../../../src/api/assistant.ts';
 import type { Business } from '../../../src/api/businesses.ts';
 import { BusinessTile } from '../../../src/features/businesses/BusinessTile.tsx';
 import type { OpenStatus } from '../../../src/features/store/openStatus.ts';
@@ -318,5 +319,43 @@ describe('BusinessTile open status', () => {
     const hidden = catalogPill().querySelectorAll('[aria-hidden="true"]');
     expect(hidden.length).toBeGreaterThanOrEqual(2);
     hidden.forEach((element) => expect(element).toHaveTextContent(''));
+  });
+});
+
+// directory spec, "Business tile", scenario "Cited product".
+describe('BusinessTile: cited product', () => {
+  const NBSP = '\u00a0';
+
+  function tile(changes: Partial<AssistantProduct> = {}) {
+    const product: AssistantProduct = {
+      id: 'hawaiana',
+      name: 'Pizza hawaiana',
+      variant: null,
+      price: 28000,
+      priceNote: null,
+      currency: 'COP',
+      ...changes,
+    };
+    return <BusinessTile business={bakery} citedProduct={product} onOpen={() => {}} />;
+  }
+
+  it.each<[string, Partial<AssistantProduct>, string]>([
+    ['a price in pesos', {}, `Pizza hawaiana · $${NBSP}28.000`],
+    ['a price in euros', { price: 12.5, currency: 'EUR' }, `Pizza hawaiana · 12,50${NBSP}€`],
+    ['a variant', { variant: 'Familiar' }, `Pizza hawaiana Familiar · $${NBSP}28.000`],
+    ['a price of 0', { price: 0 }, 'Pizza hawaiana · Gratis'],
+    ['a price note', { price: null, priceNote: 'Según el peso' }, 'Pizza hawaiana · Según el peso'],
+    ['no price', { price: null }, 'Pizza hawaiana · Precio a consultar'],
+  ])('shows the product with %s', (_case, changes, line) => {
+    render(tile(changes));
+
+    expect(screen.getByText(/^Pizza hawaiana/).textContent).toBe(line);
+  });
+
+  it('keeps the accessible names of the tile', () => {
+    render(tile());
+
+    expect(screen.getByRole('button', { name: 'Ver detalles de Panadería La Esquina' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Panadería La Esquina' })).toBeInTheDocument();
   });
 });

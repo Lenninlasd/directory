@@ -42,16 +42,13 @@ describe('strings', () => {
     ]);
   });
 
-  it('has the exact texts of the full list while searching (directory spec, "Interface text")', () => {
-    expect(strings).toMatchObject({
-      matchesTitle: 'Coincidencias',
-      noMatches: 'Ningún negocio coincide por nombre o categoría.',
-    });
+  it('has the exact title of the full list while searching (directory spec, "Interface text")', () => {
+    expect(strings.resultsTitle).toBe('Resultados');
   });
 
   it('has the exact texts of the assistant (directory-assistant spec, "Assistant text")', () => {
     expect(strings).toMatchObject({
-      assistantTitle: 'Asistente',
+      assistantLabel: 'Asistente',
       assistantInvitation: 'Buscar con el asistente ↵',
       assistantActivities: {
         searching: 'Buscando en el directorio…',

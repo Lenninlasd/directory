@@ -1,7 +1,10 @@
+import type { AssistantProduct } from '../../api/assistant.ts';
 import type { Business } from '../../api/businesses.ts';
 import { strings } from '../../strings.ts';
 import { OpenStatusBadge } from '../store/OpenStatusBadge.tsx';
 import type { OpenStatus } from '../store/openStatus.ts';
+import { productTitle } from '../store/order.ts';
+import { priceText } from '../store/price.ts';
 import { CategoryCover } from './CategoryCover.tsx';
 import { highlightSegments } from './highlight.ts';
 import { OpenBusinessControl } from './OpenBusinessControl.tsx';
@@ -18,6 +21,8 @@ interface BusinessTileProps {
   onOpen: (trigger: HTMLElement) => void;
   /** The status now, from the directory's clock, shown on every tile (directory spec, "Business tile", "Open status"). */
   openStatus?: OpenStatus;
+  /** The product the assistant cites for this business (directory spec, "Business tile", scenario "Cited product"). */
+  citedProduct?: AssistantProduct | null;
 }
 
 const NO_STATUS: OpenStatus = { kind: 'none' };
@@ -42,13 +47,15 @@ function HighlightedText({ text, searchText }: { text: string; searchText: strin
 }
 
 // Spec 003 FR-5, plan D-9: a stretched control covers the tile, and the WhatsApp link is stacked above it, since a
-// link cannot sit inside a button or another link. Shows only the attributes of AC-5.1 and AC-5.2 (AC-5.8), the "Catálogo" label, and the open status.
+// link cannot sit inside a button or another link. Shows only the attributes of AC-5.1 and AC-5.2 (AC-5.8), the "Catálogo" label, the open status,
+// and the product the assistant cites.
 export function BusinessTile({
   business,
   searchText = '',
   adminMode = false,
   onOpen,
   openStatus = NO_STATUS,
+  citedProduct = null,
 }: BusinessTileProps) {
   return (
     <article className="group relative min-w-0">
@@ -95,6 +102,11 @@ export function BusinessTile({
           <span aria-hidden="true"> · </span>
           <span>{business.locationSummary}</span>
         </p>
+        {citedProduct !== null && (
+          <p className="text-sm font-medium break-words text-ink">
+            {strings.assistantProduct(productTitle(citedProduct), priceText(citedProduct, citedProduct.currency))}
+          </p>
+        )}
       </div>
     </article>
   );
