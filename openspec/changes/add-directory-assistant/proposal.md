@@ -6,9 +6,10 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 
 ## What Changes
 
-- **Two sections under the search field.**
-  - **"Coincidencias"**: the local filter, as today, updated on every key in the browser with no request, now highlighting the matched text.
-  - **"Asistente"**: the assistant's answer, 2 to 4 sentences with up to 5 cards of the businesses it cites, its text appearing as it is written. It starts when the visitor stops typing for 750 ms with 3 characters or more, or at once when they press Enter or the search key of a phone keyboard. Until a run starts, the section shows "Buscar con el asistente ↵". The assistant does not receive the selected category, so it can find a pizza while "Barbería" is still selected.
+- **The assistant's answer, and one list of results below it.**
+  - **The results**, titled "Resultados": first the local filter, as today, updated on every key in the browser with no request, now highlighting the matched text; and after it up to 5 businesses the assistant cites, each business once.
+  - **The answer**, above the results and with no title: 2 to 4 sentences, its text appearing as it is written. It starts when the visitor stops typing for 750 ms with 3 characters or more, or at once when they press Enter or the search key of a phone keyboard. Until a run starts, the section shows "Buscar con el asistente ↵". The assistant does not receive the selected category.
+  - **The categories** with no results are disabled while the visitor searches, and typing selects "Todos".
 - **Example questions in the search field.** Until the visitor first focuses the field, its placeholder types example questions one after another, so visitors discover that they can ask. They are help text only: they start no run and cost nothing.
 - **One smart search, one route.** The pause and Enter call the same frontend function and the same public route, which retrieves first and then runs the agent ("How a search works"). No list of results by meaning exists without the assistant: "Relacionados por significado" and its route, from the previous version of this proposal, are removed.
 - **Retrieval before the agent (RAG).** Before the first call to Claude, the route embeds the question and runs the hybrid search once, for the businesses and published products related to it above a minimum similarity tuned with the eval. Claude receives them with the question, answers from them when they are enough, and calls its tools when they are not.
@@ -16,8 +17,8 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
 - **Embeddings in Aurora, one source of truth.** Businesses and published products get an embedding column in their own rows (pgvector), with the model that computed it. There is no separate vector store to keep in sync. Embeddings come from Voyage AI, with its key in SSM. For now the account keeps its free tokens and does not opt out of training, so Voyage AI may use the text it receives to train its models.
 - **Each environment computes its own embeddings.** A command run from a person's machine recomputes every embedding of one environment: a few requests to Voyage AI, under a cent. It is run by hand in an environment after each import or promotion there. Publishing, promotion, and import do not change, and promotion copies no embedding, so `dev` can try another model or text without touching `prod`. Until the command runs, new or changed rows are missing or out of date in the retrieval and the tools' searches. The minimum similarity is tuned again whenever the embedding model changes.
 - **Hybrid search.** The retrieval step and the assistant's tools search by meaning (pgvector) and by words (PostgreSQL full-text search), and merge both rankings in one SQL statement, written once and shared.
-- **Cards from the database.** The cards are built from stored data, never from the model's text, so names, prices, hours, and WhatsApp numbers are always the stored ones. A card opens what a tile opens: the store page for a business with a published catalog, the detail dialog otherwise. Every business the answer cites gets its card, even when its tile is also in "Coincidencias", since the card shows the product and price cited.
-- **Retrieved cards when the assistant cannot answer.** If Claude fails, declines, or reaches a limit, or the monthly spending limit is reached, the same response shows the businesses the retrieval found, as cards, under a Spanish notice that the assistant is not available. If the retrieval found nothing, the visitor sees the Spanish error message. "Coincidencias" keeps working in every case.
+- **Cards from the database.** Each cited business reaches the browser as a card built from stored data, never from the model's text, so names and prices are always the stored ones. The browser shows it as a tile of the results, which opens what any tile opens and adds the product and price cited.
+- **Retrieved cards when the assistant cannot answer.** If Claude fails, declines, or reaches a limit, or the monthly spending limit is reached, the same response brings the businesses the retrieval found, as cards that join the results, under a Spanish notice that the assistant is not available. If the retrieval found nothing, the visitor sees the Spanish error message. The local filter keeps working in every case.
 - **The assistant streams through a REST API.** API Gateway HTTP APIs cannot stream a response, so the assistant route goes through an API Gateway REST API with response streaming, with its own URL and CORS. The current HTTP API gains no route.
 - **A manual agent loop with streaming,** in plain code, with `zod` for the tools' schemas and input validation. The loop runs the retrieval, streams the final text, checks the citations, keeps the limits and the time budget, and writes the log of counts.
 - **Three read-only tools,** each backed by fixed, parameterized SQL written in the repository. Claude fills only their validated inputs, and never writes SQL. Each search takes one text (`query`), since synonyms come from similarity:
@@ -28,33 +29,33 @@ Residents ask questions the directory cannot answer today: "¿qué comida rápid
   No tool writes anything, calls an editing route, or returns a private field (business-import spec).
 - **Exact facts come from code, not from the model.** The open status uses "Store open status" from `add-store-open-status`: Colombia time, the stored hours, and a closing for the day, with four results (open, closed, closed today, no hours). Ordering by price happens in SQL, which leaves out products with no price and never mixes currencies.
 - **No sold-out products in this change.** Product availability (`add-product-availability`) is not archived, so the retrieval and the tools return every published product, as the store page does today. When that change is archived, it adds the rule to the assistant: the retrieval and `search_products` keep a sold-out product marked "Agotado", the assistant never offers it as one to order, and one eval case asks for it (owner decision of 2026-12-08).
-- **Grounded answers.** The answer may cite only businesses that the retrieval or a tool returned in the same run. The text streams, the backend checks the citations at the end, and the cards show only once they are checked. A citation the backend drops never becomes a card.
+- **Grounded answers.** The answer may cite only businesses that the retrieval or a tool returned in the same run. The text streams, the backend checks the citations at the end, and the cited businesses show only once they are checked. A citation the backend drops never becomes a card.
 - **Limits.** Questions of 3 to 300 characters, at most 4 tool rounds and 6 tool calls per run, an input-token budget per run, and a time budget under the timeouts of API Gateway and the Lambda. A question that is not about the directory gets an answer saying the assistant only searches the directory.
 - **Cost control.** Every pause with 3 characters or more is a paid run, so runs are limited before they start, while they run, and all together ("Cost control").
-- **Privacy.** What the visitor types is sent to Voyage AI and to Anthropic after every pause of 750 ms with 3 characters or more, and on Enter. That includes half-typed text and names that "Coincidencias" already found. For now Voyage AI may keep it to train its models, and the `directory` spec says so where it promises to collect no personal data. The server stores nothing: no question, embedding, retrieved result, or answer is cached on the server. The assistant's logs hold only counts: trigger, tools used, rounds, errors, fallbacks, and tokens. They never hold the text of a question, an answer, or a tool's input or result, and they follow the 30-day retention of the Lambda logs. The answer lives only in the page's memory: it survives a visit to a store page, since the directory stays mounted while a store page shows (`router.tsx`), and it is lost on reload. The directory still collects no personal data, and "Analytics and usage tracking" stays excluded.
-- **Rate limiting** on the new route, the first public route that costs money per request: throttling for all visitors together, strict, and a reserved concurrency on the assistant's Lambda that caps the runs in progress at once. One abuser can use up the quota for everyone, while "Coincidencias" keeps working. Per-visitor limits are their own change, only if abuse appears.
+- **Privacy.** What the visitor types is sent to Voyage AI and to Anthropic after every pause of 750 ms with 3 characters or more, and on Enter. That includes half-typed text and names that the local filter already found. For now Voyage AI may keep it to train its models, and the `directory` spec says so where it promises to collect no personal data. The server stores nothing: no question, embedding, retrieved result, or answer is cached on the server. The assistant's logs hold only counts: trigger, tools used, rounds, errors, fallbacks, and tokens. They never hold the text of a question, an answer, or a tool's input or result, and they follow the 30-day retention of the Lambda logs. The answer lives only in the page's memory: it survives a visit to a store page, since the directory stays mounted while a store page shows (`router.tsx`), and it is lost on reload. The directory still collects no personal data, and "Analytics and usage tracking" stays excluded.
+- **Rate limiting** on the new route, the first public route that costs money per request: throttling for all visitors together, strict, and a reserved concurrency on the assistant's Lambda that caps the runs in progress at once. One abuser can use up the quota for everyone, while the local filter keeps working. Per-visitor limits are their own change, only if abuse appears.
 - **A spending ceiling on Anthropic.** The owner sets a monthly spending limit on the Anthropic account, and Voyage AI's own limits if it offers them, and `infra/README.md` records them under "One-time manual setup". When the Anthropic limit is reached, the assistant shows the retrieved cards with its notice until the next month. "Cost budgets and billing alarms" stays an exclusion of `infrastructure`.
 - **An eval set** of about 22 assistant questions (by product, hours, price, chained, missing data, and off-topic), plus cases for the retrieval and its minimum similarity, run against a small invented set of businesses and catalogs and a fixed clock, by a script, never by the tests, like the opening hours eval. Some cases are answerable from the retrieved context alone, and others need a tool: "abiertas ahora" needs `search_businesses` with the open-now filter, "la más barata" needs `search_products` ordered by price, and "horario" needs `get_business`. Each case records whether a tool was called and which ones in order, the number of tool rounds, the tokens, the cache reads, and the cost. A new tool, or a new field of a tool, is its own change, measured with the eval before and after.
-- **Deliberate exclusions.** In `directory`, the row "Search on the server, typo-tolerant search, search by location summary or description" changes: the local filter stays in the browser, and the assistant searches on the server, including descriptions. The note "Products and prices are shown only on the store page" changes too, since an assistant card can show the product and price it cites. In `infrastructure`, the row "Web Application Firewall, rate limiting, DDoS-specific configuration" changes to allow throttling of the assistant route only.
+- **Deliberate exclusions.** In `directory`, the row "Search on the server, typo-tolerant search, search by location summary or description" changes: the local filter stays in the browser, and the assistant searches on the server, including descriptions. The note "Products and prices are shown only on the store page" changes too, since a tile can show the product and price the assistant cites. In `infrastructure`, the row "Web Application Firewall, rate limiting, DDoS-specific configuration" changes to allow throttling of the assistant route only.
 
 ## How a search works
 
 ### What the visitor sees
 
-1. The visitor types. "Coincidencias" updates on every key, with the matched text highlighted.
-2. While the text has 3 characters or more and no run has started for it, "Asistente" shows "Buscar con el asistente ↵".
-3. After 750 ms without typing, or at once on Enter, a run starts and "Asistente" shows a skeleton. While a tool runs, the skeleton shows a short status line, such as "Buscando en el directorio…" or "Revisando horarios…".
+1. The visitor types. "Resultados" updates on every key, with the matched text highlighted, and the categories with no results are disabled.
+2. While the text has 3 characters or more and no run has started for it, the place of the answer, above the results, shows "Buscar con el asistente ↵".
+3. After 750 ms without typing, or at once on Enter, a run starts and a skeleton takes that place. While a tool runs, the skeleton shows a short status line, such as "Buscando en el directorio…" or "Revisando horarios…".
 4. The answer's text replaces the skeleton and appears as it is written.
-5. When the run ends, the cards of the cited businesses appear under the text, once the backend has checked them.
-6. Typing again removes the answer at once and starts over from step 1. Clearing the field removes everything.
+5. When the run ends and the backend has checked the citations, the cited businesses that were not in the results are added at the end, and their categories are enabled. A cited product shows on its business's tile.
+6. Typing again removes the answer and what it added at once, selects "Todos", and starts over from step 1. Clearing the field removes everything.
 
-"Asistente" comes after "Coincidencias". Since a run now starts at every pause, an answer placed above would push the local results down each time. A question with no local match shows a short empty state in "Coincidencias", so its answer is still near the top.
+The answer comes before the results (owner decision of 2026-12-11), so it is read first. Its place keeps a minimum height from the start, so a short answer does not push the tiles down.
 
 ### From typing to the answer
 
 In the browser:
 
-1. Every key updates the field and "Coincidencias".
+1. Every key updates the field and the results.
 2. A 750 ms timer restarts on every key. When it fires, or on Enter, which also clears it, the frontend calls one function, `askAssistant(text)`.
 3. `askAssistant` turns the text into a key ("Triggers, deduplication, and cancellation"). A key under 3 characters, or equal to the current one, starts nothing. Otherwise it becomes the current question.
 4. A TanStack Query query, keyed by that key, posts the question to the assistant route with the query's `AbortSignal`, and reads the stream into the query's data.
@@ -72,14 +73,14 @@ In the assistant route:
 
 ### Streaming and loading states
 
-| "Asistente" shows | When |
+| The place of the answer shows | When |
 |---|---|
 | Nothing | The text has fewer than 3 characters. |
 | "Buscar con el asistente ↵" | No run has started for the text yet, during the 750 ms pause. |
 | A skeleton, with a status line while a tool runs | A run started and no text has arrived. |
-| The answer's text, growing | The text streams. No card shows yet. |
-| The text and its cards | The run ended and the citations were checked. |
-| The retrieved cards and the notice | Claude failed or declined, or a limit or the spending limit stopped the run, and the retrieval found businesses. If text had already appeared, the cards replace it, since its citations were never checked. |
+| The answer's text, growing | The text streams. No cited business shows yet. |
+| The answer's text, with its businesses in the results | The run ended and the citations were checked. |
+| The notice, with the retrieved businesses in the results | Claude failed or declined, or a limit or the spending limit stopped the run, and the retrieval found businesses. If text had already appeared, the notice replaces it, since its citations were never checked. |
 | The Spanish error message | The route failed or was throttled, or the run failed and nothing was retrieved. Enter tries again. |
 
 Screen readers hear the answer once, when it is complete. A skeleton, a growing text, and an answer replaced before it ends are never announced.
@@ -117,7 +118,7 @@ Screen readers hear the answer once, when it is complete. A skeleton, a growing 
 
 ## Cost control
 
-Every pause with 3 characters or more is a paid run (owner decision of 2026-12-07), including names that "Coincidencias" already found and half-typed text. Costs are controlled first by not starting runs, then by limiting each run, then by capping all runs together.
+Every pause with 3 characters or more is a paid run (owner decision of 2026-12-07), including names that the local filter already found and half-typed text. Costs are controlled first by not starting runs, then by limiting each run, then by capping all runs together.
 
 - **Before a run:** the 3-character minimum, the key of equivalent questions, the reuse in the browser, and no automatic retries or refetches.
 - **Within a run:**
@@ -136,7 +137,7 @@ Every pause with 3 characters or more is a paid run (owner decision of 2026-12-0
   - A search costs one run per pause, and how many pauses a search takes is unknown until the logs count runs by trigger.
 
   The previous version estimated US$0.024 per question asked with Enter.
-- **Measured from the logs:** runs by trigger, tool rounds, tokens, cache reads, and fallbacks. If runs per search turn out too costly, starting after a pause only when "Coincidencias" is empty, the alternative discarded on 2026-12-07, is a small change of its own, and so is a longer pause.
+- **Measured from the logs:** runs by trigger, tool rounds, tokens, cache reads, and fallbacks. If runs per search turn out too costly, starting after a pause only when the local filter finds nothing, the alternative discarded on 2026-12-07, is a small change of its own, and so is a longer pause.
 
 ## Changes from the previous version
 
@@ -147,8 +148,8 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 - **Adds the retrieval step** before the first call to Claude, and keeps hours and open status out of the retrieved context.
 - **Adds the retrieved cards** for when Claude cannot answer, including when the spending limit is reached.
 - **Changes the invitation row** to "Buscar con el asistente ↵", shown only until a run starts.
-- **Moves "Asistente" below "Coincidencias".** The previous version put the answer above.
-- **Narrows the category rule.** It filters "Coincidencias", the only list left, and the assistant still does not receive it.
+- **Moved "Asistente" below "Coincidencias",** until 2026-12-11, when the answer went back above one list of results.
+- **Narrows the category rule.** It filters the results, the only list left, and the assistant still does not receive it.
 - **Adds cost controls:**
   - The key of equivalent questions and the reuse in the browser.
   - No retries or refetches.
@@ -219,9 +220,9 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 - **No list by meaning without the assistant.** "Relacionados por significado" and its route are removed.
 - **Retrieval before the agent (RAG),** with Claude deciding whether the retrieved data is enough or which tools to call, and chaining tools within the limits.
 - **The retrieved cards with a notice when the assistant cannot answer,** as the agent recommended, over the error message alone, so the search by meaning still works when Claude fails or the spending limit is reached.
-- **Every cited business gets its card,** as the agent recommended, over leaving out businesses already in "Coincidencias", since the card shows the cited product and price.
+- **Every cited business gets its card, superseded on 2026-12-11 by one list of results,** as the agent recommended, over leaving out businesses already in "Coincidencias", since the card shows the cited product and price.
 - **The invitation text "Buscar con el asistente ↵",** shown until a run starts.
-- **"Asistente" after "Coincidencias",** as the agent proposed, over the answer above them, which the previous version proposed. A run now starts at every pause, so an answer above would push the local results down each time. A question with no local match shows a short empty state in "Coincidencias", so its answer is still near the top.
+- **"Asistente" after "Coincidencias", superseded on 2026-12-11,** as the agent proposed, over the answer above them, which the previous version proposed. A run now starts at every pause, so an answer above would push the local results down each time. A question with no local match shows a short empty state in "Coincidencias", so its answer is still near the top.
 - **Keep the stack and rules already decided:**
   - Voyage AI and `voyage-4`, pgvector in Aurora, and the hybrid search.
   - Claude Sonnet 5.5, the three tools, the manual loop, and `zod`.
@@ -231,7 +232,7 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 2026-12-07, the agent's proposals, all accepted by the owner:
 
 - Typing again removes the answer at once. Clearing the field removes everything.
-- The empty state of "Coincidencias" stays short while "Asistente" shows something, since the visitor still has something to look at.
+- (Superseded on 2026-12-11.) The empty state of "Coincidencias" stays short while "Asistente" shows something, since the visitor still has something to look at.
 - The highlight in "Coincidencias" ignores accents and case, as the filter does: "cafe" highlights "Café". It is a pure function that maps the normalized text back to the original letters.
 - The key of equivalent questions, the 2-minute reuse, Enter trying a failed run again once, and no automatic retries or refetches ("Triggers, deduplication, and cancellation").
 - Questions under 3 characters start nothing, by a pause or by Enter.
@@ -263,6 +264,13 @@ The version of commit `878d3c8` (2026-12-07) had two levels of search by meaning
 2026-12-10:
 
 - **Example questions typed in the search field's placeholder,** one after another, as if someone were typing, over the fixed "Buscar negocios o categorías". They stop at the first focus, so visitors can stop the movement (WCAG 2.1, success criterion 2.2.2), and reduced motion keeps the fixed text. Discarded: questions the visitor can tap, which would each start a paid run.
+
+2026-12-11, after seeing group 4 in the browser:
+
+- **One list of results,** over "Coincidencias" and the assistant's cards as two lists, which showed the same businesses twice for a search such as "barberia". The matches come first and the assistant's businesses are added after them, joined by their id, so no tile changes its place in the list.
+- **The answer above the results, with no title,** over "Asistente" after "Coincidencias". The owner accepts that a long answer moves the tiles down.
+- **Only the categories with results can be selected while searching,** and the others are disabled.
+- The agent's proposals, accepted with them: typing selects "Todos", so a search starts over every category; the list is titled "Resultados"; and "Ningún negocio coincide por nombre o categoría." is removed, since the answer may name a business right above it.
 
 ## Open questions
 
@@ -316,18 +324,20 @@ The owner also reviews the amount of the monthly spending limit, now that every 
 ### New Capabilities
 
 - `semantic-search`: embeddings stored in Aurora with the model that computed them, the command that recomputes them in each environment, and the hybrid search that the retrieval step and the assistant's tools share. It has no public route of its own.
-- `directory-assistant`: the assistant route and its stream, the retrieval step and what its context holds, the tools and their contracts, grounding of citations, the cards, the retrieved cards when the assistant cannot answer, limits, failures, privacy and the log line, the "Asistente" section and its runs from the search field, and its Spanish texts, as `business-editing` holds the admin texts.
+- `directory-assistant`: the assistant route and its stream, the retrieval step and what its context holds, the tools and their contracts, grounding of citations, the cards, the retrieved cards when the assistant cannot answer, limits, failures, privacy and the log line, the assistant section and its runs from the search field, and its Spanish texts, as `business-editing` holds the admin texts.
 
 ### Modified Capabilities
 
 - `directory`:
   - "Public access without an account": what the visitor types is sent to Voyage AI and Anthropic after every pause and on Enter, and Voyage AI may use it for training.
   - "Search": highlighting; a pause sends the text to the assistant, which replaces the scenario "No request while typing"; Enter asks at once.
-  - "Screen layout": "Coincidencias", then "Asistente".
-  - "Full list": titled "Coincidencias" while the search field has text, with a short empty state while "Asistente" shows something.
-  - "Category filter": it filters "Coincidencias", and the assistant does not receive it.
-  - "Interface text": the title "Coincidencias" and the short empty state. The assistant's texts are in `directory-assistant`.
-  - "Deliberate exclusions": search on the server and by description, products with prices on assistant cards, and a note that the assistant's logs hold only counts.
+  - "Screen layout": the assistant section between the category filter and the full list.
+  - "Full list": the matches and the assistant's businesses in one list, titled "Resultados" while the search field has text, with no empty state while the assistant section is shown.
+  - "Business order": the assistant's businesses come after the matches.
+  - "Business tile": the product the assistant cites, with its price.
+  - "Category filter": it filters the results, its options without results are disabled, typing selects "Todos", and the assistant does not receive it.
+  - "Interface text": the title "Resultados". The assistant's texts are in `directory-assistant`.
+  - "Deliberate exclusions": search on the server and by description, products with prices on tiles, and a note that the assistant's logs hold only counts.
 - `infrastructure`:
   - "Infrastructure as code": storing the Voyage AI key, and the spending limits set by hand.
   - "Backend deployment": the assistant route in a REST API with response streaming, its own Lambda with its own timeout and reserved concurrency, and the route's throttling.
@@ -353,10 +363,10 @@ The owner also reviews the amount of the monthly spending limit, now that every 
   Publishing, promotion, and import do not change.
 - **Docs:** `infra/README.md` gains the Voyage AI key in "Secret parameters", the spending limits in "One-time manual setup", and the command that recomputes embeddings, run after each import or promotion.
 - **Frontend:**
-  - `SearchInput` (Enter, and the example questions), and `Directory` ("Coincidencias" and "Asistente").
+  - `SearchInput` (Enter, and the example questions), and `Directory` (the answer, the one list of results, and the categories).
   - The highlight function, and the key of equivalent questions.
   - A hook with the 750 ms timer, Enter, and a TanStack Query query that reads the stream, with no retries or refetches.
-  - The answer, its status line, its cards, the retrieved cards and their notice, skeletons, and the invitation row.
+  - The answer, its status line, the notice, skeletons, the invitation row, and the cited product on the tile.
   - `NoResults` and `strings.ts`.
 - **Dependencies:**
   - `zod` for the backend. `@anthropic-ai/sdk` 1.8.0 declares it as an optional peer dependency (`^3.25.0 || ^4.0.0`), and its `betaZodTool` helper imports `zod/v4`. Version 4.6.7 is already in `pnpm-lock.yaml` as a dependency of development tools (`eslint-plugin-react-hooks` and the OpenSpec CLI), so the lockfile gains no new package. The Lambda bundle grows by the part of `zod` the tools import.

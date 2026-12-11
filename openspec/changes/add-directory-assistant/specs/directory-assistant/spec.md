@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Answers a visitor's question about the directory in Spanish, such as "¿qué comida rápida está abierta ahora?", from the businesses and published catalogs the site already has. A model writes a short answer from retrieved data and read-only tools, and the businesses it cites are shown as cards built from stored rows.
+Answers a visitor's question about the directory in Spanish, such as "¿qué comida rápida está abierta ahora?", from the businesses and published catalogs the site already has. A model writes a short answer from retrieved data and read-only tools, and the businesses it cites are shown as tiles of the directory's results, with the product cited from stored rows.
 
 ## ADDED Requirements
 
@@ -178,27 +178,19 @@ The answer SHALL cite with the references of "References", which are removed fro
 - **THEN** it has exactly `id`, `name`, `category`, `locationSummary`, `hasPhysicalStore`, `whatsappNumber`, `hasCatalog`, `openingHours`, `closedOn`, and `product`, where the first nine follow "Business list API" of the directory spec, and `product` is `null` or `{ "id", "name", "variant", "price", "priceNote", "currency" }`
 
 ### Requirement: Assistant cards
-The directory SHALL show each card with the business's name, a line with its category and location summary, the cited product with its price, the open status of its tile, and its WhatsApp button. A card SHALL open what the business's tile opens, as defined by "Business tile" of the directory spec.
+The directory SHALL show the business of each card of the final event as a tile of the one list of results, joined as "Full list" of the directory spec defines, with the cited product of "Business tile". The assistant section SHALL show no business itself.
 
-#### Scenario: Card content
-- **WHEN** a card has a product
-- **THEN** it shows "{producto} · {precio}", where `{precio}` follows "Store page prices" of the directory spec, and a variant follows the product's name as on the store page
+#### Scenario: A card becomes a tile
+- **WHEN** the final event is `answer` or `fallback` with cards
+- **THEN** the business of each card has one tile in the results, which looks and opens as any other tile
 
-#### Scenario: A card without a product
-- **WHEN** a card's `product` is `null`
-- **THEN** it shows no product line
+#### Scenario: Data of the tile
+- **WHEN** a card becomes a tile
+- **THEN** the tile shows the business as the browser already loaded it, and takes only the cited product from the card
 
-#### Scenario: Opening
-- **WHEN** the visitor activates a card of a business with `hasCatalog` `true`, outside admin mode
-- **THEN** its store page opens, and any other card opens the detail dialog, with the same accessible names as the tiles
-
-#### Scenario: Open status
-- **WHEN** a card is shown
-- **THEN** its status follows "Store open status" of the directory spec from the card's `openingHours` and `closedOn`, and changes within one minute as the tiles do
-
-#### Scenario: Also in "Coincidencias"
-- **WHEN** a cited business's tile is also shown in "Coincidencias"
-- **THEN** its card is still shown
+#### Scenario: Nothing cited
+- **WHEN** the final event has no cards, or is the error
+- **THEN** the results hold only the businesses that match the search text
 
 ### Requirement: Run limits
 A run SHALL make at most 4 rounds of tool calls and 6 tool calls in all, counting calls made together, and SHALL stop at its input-token budget or its time budget. A limit SHALL end the run as "Retrieved cards when the assistant cannot answer" defines.
@@ -232,14 +224,14 @@ When the model fails, declines, or returns an incomplete answer, a limit of "Run
 
 #### Scenario: Text already shown
 - **WHEN** text of the answer had already been sent before the run failed
-- **THEN** the directory replaces that text with the retrieved cards and the notice, since its citations were never checked
+- **THEN** the directory replaces that text with the notice, and the retrieved businesses join the results, since its citations were never checked
 
 #### Scenario: Retrieved cards
 - **WHEN** a `fallback` event is sent
 - **THEN** each card has the form of "Grounded citations", with the product the retrieval matched for that business, or `null`
 
 ### Requirement: Assistant failures
-When the question cannot be embedded, or the database cannot be read, the run SHALL end with the `error` event. A throttled request SHALL be answered `429` by API Gateway. In every case the directory SHALL show the error text, and "Coincidencias" SHALL keep working.
+When the question cannot be embedded, or the database cannot be read, the run SHALL end with the `error` event. A throttled request SHALL be answered `429` by API Gateway. In every case the directory SHALL show the error text, and the local filter SHALL keep working.
 
 #### Scenario: The embedding provider fails
 - **WHEN** the embedding provider fails or refuses the question
@@ -258,7 +250,7 @@ When the question cannot be embedded, or the database cannot be read, the run SH
 - **THEN** the run is tried once more, as defined by "Assistant runs"
 
 ### Requirement: Assistant section
-While the search field has 3 characters or more after trimming, the directory SHALL show the section "Asistente" after the full list. It SHALL show the state of the current question, as in the table of the first scenario.
+While the search field has 3 characters or more after trimming, the directory SHALL show the assistant section between the category filter and the full list, with no visible title. It SHALL show the state of the current question, as in the table of the first scenario.
 
 #### Scenario: States
 - **WHEN** the section is shown
@@ -268,9 +260,9 @@ While the search field has 3 characters or more after trimming, the directory SH
 |---|---|
 | "Buscar con el asistente ↵" | No run has started for the current text, during the 750 ms pause |
 | A skeleton, with the status line of the current activity | A run started and no text has arrived |
-| The answer's text, growing | The text streams, and no card shows yet |
-| The text and its cards | The final event is `answer` |
-| The notice and the retrieved cards | The final event is `fallback`. If text had appeared, the cards replace it |
+| The answer's text, growing | The text streams, and the results hold no cited business yet |
+| The answer's text | The final event is `answer`. The cited businesses join the results below |
+| The notice | The final event is `fallback`. If text had appeared, the notice replaces it, and the retrieved businesses join the results below |
 | The error text | The final event is `error`, the response is not `200`, the request failed, or the stream ended without a final event |
 
 #### Scenario: Fewer than 3 characters
@@ -283,7 +275,11 @@ While the search field has 3 characters or more after trimming, the directory SH
 
 #### Scenario: An answer with no cards
 - **WHEN** the final event is `answer` with no cards
-- **THEN** the section shows the text alone
+- **THEN** the section shows the text, and the answer adds no business to the results
+
+#### Scenario: Room for the answer
+- **WHEN** the section changes from one state to another
+- **THEN** it keeps a minimum height, the same in every state, so a short answer does not push the tiles down
 
 ### Requirement: Assistant runs
 The directory SHALL ask the assistant through one entry point, for a key made from the search text: trimmed, inner spaces collapsed, lowercase, without accents, and without leading or trailing `¿ ? ¡ ! . ,`. A pause of 750 ms or Enter SHALL ask for the current key. A key under 3 characters SHALL start nothing.
@@ -325,8 +321,8 @@ The directory SHALL ask the assistant through one entry point, for a key made fr
 - **THEN** the section and the answer are gone, and when the page reloads every answer is forgotten
 
 #### Scenario: A visit to a store page
-- **WHEN** the visitor opens a card's store page and comes back to the directory
-- **THEN** the search text and its answer are still shown
+- **WHEN** the visitor opens the store page of a cited business and comes back to the directory
+- **THEN** the search text, its answer, and the businesses it added are still shown
 
 ### Requirement: Assistant privacy
 The question SHALL be sent only to the embedding provider and to the model provider, and nothing about the visitor other than the question SHALL be sent. No question, embedding of a question, retrieved result, tool input or result, or answer SHALL be stored on the server, cached, or written to the logs.
@@ -355,7 +351,7 @@ Each run SHALL write exactly one log line, with counts only: the trigger, the nu
 - **THEN** it holds no text of a question, an answer, a tool input, or a tool result, and no request header or IP address
 
 ### Requirement: Assistant accessibility
-The section SHALL have "Asistente" as a second-level heading, and each card's business name SHALL be a third-level heading, as on the tiles. Screen readers SHALL hear the answer once, when its final event arrives, and SHALL NOT hear a skeleton, a status line, a growing text, or an answer replaced before it ends.
+The section SHALL be a region with the accessible name "Asistente" and no heading. Screen readers SHALL hear the answer once, when its final event arrives, and SHALL NOT hear a skeleton, a status line, a growing text, or an answer replaced before it ends.
 
 #### Scenario: The answer is announced once
 - **WHEN** a run ends with `answer`, `fallback`, or `error`
@@ -363,14 +359,14 @@ The section SHALL have "Asistente" as a second-level heading, and each card's bu
 
 #### Scenario: Keyboard
 - **WHEN** the visitor moves through the page with the keyboard
-- **THEN** every card and its WhatsApp button can be reached and activated
+- **THEN** every tile the assistant added, and its WhatsApp button, can be reached and activated
 
 #### Scenario: Reduced motion
 - **WHEN** the system setting for reduced motion is on
 - **THEN** the skeleton does not animate
 
 ### Requirement: Assistant text
-The texts of the assistant section SHALL be in Spanish, with the exact wording of the table in the first scenario. Its cards SHALL use the texts of the tiles in "Interface text" and "Store page text" of the directory spec. The answer itself is written by the model.
+The texts of the assistant section SHALL be in Spanish, with the exact wording of the table in the first scenario. The answer itself is written by the model.
 
 #### Scenario: Wording table
 - **WHEN** the assistant section shows a text for one of the places in this table
@@ -378,14 +374,14 @@ The texts of the assistant section SHALL be in Spanish, with the exact wording o
 
 | Where | Text |
 |---|---|
-| Section heading | "Asistente" |
+| Section accessible name, never visible | "Asistente" |
 | Invitation, before a run starts | "Buscar con el asistente ↵" |
 | Status line, activity `searching` | "Buscando en el directorio…" |
 | Status line, activity `checking_hours` | "Revisando horarios…" |
 | Status line, activity `reading_business` | "Revisando los datos del negocio…" |
-| Notice above the retrieved cards | "El asistente no está disponible en este momento. Estos negocios pueden servirte:" |
+| Notice above the results, with the retrieved businesses | "El asistente no está disponible en este momento. Estos negocios pueden servirte:" |
 | Error | "No pudimos consultar al asistente. Presiona Enter o Buscar para intentarlo de nuevo." |
-| Product line of a card | "{producto} · {precio}" |
+| Cited product line of a tile | "{producto} · {precio}" |
 
 ### Requirement: Deliberate exclusions
 The assistant SHALL NOT include the features in the table of the first scenario. Each was left out on purpose, and a change that adds one SHALL remove it from this table.

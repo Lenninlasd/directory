@@ -179,6 +179,20 @@ These tasks start only after the owner approves the whole change in chat and the
     - `frontend/test/strings.test.ts`: the example questions.
   - Verify: the tests pass, and every existing test passes.
 
+- [ ] 4.7 **One list of results, with the assistant's answer above it.** Join the cited businesses to the matches, disable the categories without results, and move the answer above the list, without its title (directory spec, "Business order", "Business tile", "Screen layout", "Category filter", "Full list", "Interface text"; directory-assistant spec, "Assistant cards", "Assistant section", "Assistant accessibility", "Assistant text"; design D-36). Added on 2026-12-11. It replaces the cards of task 4.5, and the title and the short empty state of task 4.1. The backend does not change.
+  - Path: `filterBusinesses` with the text → `addCited` with the cards of the run → `categoryKeysOf` for the options → `filterBusinesses` with the category → `BusinessResults`.
+  - Tests first:
+    - `frontend/test/features/businesses/directory.test.ts`: `addCited` keeps the matches in their order, adds the cited ones after them in the order of the cards, shows a business found by both once, skips a card whose business is not loaded, and with no cards returns the matches; `categoryKeysOf` folds case, accents, and spaces;
+    - `frontend/test/features/businesses/CategoryFilter.test.tsx`: options without results are disabled and keep their place; "Todos" and the selected option never are; with no search, none is;
+    - `frontend/test/features/businesses/BusinessTile.test.tsx`: the line "{producto} · {precio}" with the price formats and a variant, and no line without a product; the accessible name does not change;
+    - `frontend/test/features/assistant/AssistantSection.test.tsx`: a region named "Asistente", with no heading and no business, in every state of the table; the cases of the live region and the skeleton stay;
+    - `frontend/test/features/businesses/Directory.test.tsx`: the answer comes before the list; "barberia", matched and cited, shows each business once; an answer adds its businesses, the count, and their categories; a category filters both kinds and leaves the answer and the run alone; typing selects "Todos" and removes what the answer added; the title is "Resultados"; with no results and 3 characters or more there is no message, and with fewer the full one; back from a cited business's store page, the added tiles are still there;
+    - `frontend/test/strings.test.ts`: "Resultados", and the removed texts.
+  - Delete `AssistantCard.tsx` with its test, moving the cases that still apply to the tile's, and what only it used: the `outlineClassName` prop of `WhatsAppIconLink`.
+  - Tests of 4.1 and 4.5 change only where the specs changed: the title, the short empty state, the cards, and the order of the sections.
+  - Verify: the tests pass, and every existing test passes.
+  - Try it: as in task 4.5, search "barberia" (three tiles, once each, and only "Barbería" enabled), then "torta de chocolate" (tiles the assistant adds, with the product), then pick a category, and type again.
+
 ## 5. Infrastructure
 
 - [ ] 5.1 Add `AssistantApi`, `AssistantFunction`, `AssistantRole`, `AssistantLogGroup`, the Lambda permission, and the output `AssistantUrl` to `infra/template.yaml`, and `build-AssistantFunction` to `backend/Makefile` (infrastructure spec, "Backend deployment", "Cross-origin access", "Least privilege and secrets", "Deliberate exclusions"; design D-22 to D-25).
@@ -202,12 +216,12 @@ These tasks start only after the owner approves the whole change in chat and the
   - Verify: `cache_read_input_tokens` is above zero on second rounds; the results are in `design.md`.
 
 - [ ] 6.3 Deploy to `dev` with `infra/deploy.sh dev`, run the embeddings command, and check by hand on an iPhone with Safari, on Android with Chrome, and on desktop.
-  - The answer streams word by word, with its cards after it; "Buscar con el asistente ↵", the skeleton, and the status lines appear as the table says.
+  - The answer streams word by word above the tiles, and the businesses it cites join them after it; "Buscar con el asistente ↵", the skeleton, and the status lines appear as the table says.
   - Enter, the phone's search key, and the 750 ms pause each start one run; the same question again within 2 minutes sends no request (browser network panel).
   - The preflight and the stream work from the frontend origin and fail from another; requests beyond the burst get `429` and the error text.
   - Closing the tab mid-run: whether the log line shows fewer rounds, which tells whether Lambda reported the close (design D-21).
   - The CloudWatch log line has counts only; no log holds a question.
-  - VoiceOver and TalkBack read the answer once, and the cards' names.
+  - VoiceOver and TalkBack read the answer once, the tiles' names, and the disabled categories as disabled.
   - Verify: the results are written under "Check in dev" in `design.md`, with any problem fixed in the task it belongs to before this one is ticked.
 
 ## Workflow follow-up
