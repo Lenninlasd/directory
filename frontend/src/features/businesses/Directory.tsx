@@ -4,6 +4,8 @@ import { DIRECTORY_TIME_ZONE } from '../../clock.ts';
 import { strings } from '../../strings.ts';
 import { useClock } from '../../useClock.ts';
 import { isLongEnough } from '../assistant/assistantKey.ts';
+import { AssistantSection } from '../assistant/AssistantSection.tsx';
+import { useAssistant } from '../assistant/useAssistant.ts';
 import { isAdminMode } from './adminMode.ts';
 import { BusinessDetailDialog } from './BusinessDetailDialog.tsx';
 import { BusinessResults } from './BusinessResults.tsx';
@@ -42,6 +44,7 @@ interface StoreOpener {
 export function Directory({ isHidden = false }: DirectoryProps) {
   const { data, isPending, isError, refetch } = useBusinesses();
   const [searchText, setSearchText] = useState('');
+  const assistant = useAssistant(searchText);
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null);
   const [openBusinessId, setOpenBusinessId] = useState<string | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -96,7 +99,12 @@ export function Directory({ isHidden = false }: DirectoryProps) {
     opener?.link.focus({ preventScroll: true });
   }, [isHidden]);
 
-  const handleOpen = (business: Business, trigger: HTMLElement) => {
+  const handleSearchChange = (text: string) => {
+    setSearchText(text);
+    assistant.onTextChange(text);
+  };
+
+  const handleOpen = (business: Pick<Business, 'id' | 'hasCatalog'>, trigger: HTMLElement) => {
     if (opensStorePage(business, adminMode)) {
       // The tile's link navigates by itself; this keeps what the way back restores. It is kept after the way back, so
       // going forward and back again restores the same place (scenario "Going forward").
@@ -117,7 +125,13 @@ export function Directory({ isHidden = false }: DirectoryProps) {
   // `hidden` also takes the directory out of the accessibility tree and the tab order (design D-4).
   return (
     <div hidden={isHidden}>
-      <DirectoryHeader search={hasBusinesses ? <SearchInput value={searchText} onChange={setSearchText} /> : null} />
+      <DirectoryHeader
+        search={
+          hasBusinesses ? (
+            <SearchInput value={searchText} onChange={handleSearchChange} onEnter={assistant.onEnter} />
+          ) : null
+        }
+      />
       <main className="mx-auto max-w-5xl pb-10">
         {isPending ? (
           <div className="p-4">
@@ -158,6 +172,15 @@ export function Directory({ isHidden = false }: DirectoryProps) {
               clock={clock}
               onOpen={handleOpen}
             />
+            {isAssistantShown && (
+              <AssistantSection
+                run={assistant.run}
+                isError={assistant.isError}
+                adminMode={adminMode}
+                clock={clock}
+                onOpen={handleOpen}
+              />
+            )}
           </>
         )}
       </main>

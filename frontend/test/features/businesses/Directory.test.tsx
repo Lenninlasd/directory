@@ -5,8 +5,11 @@ import { fetchBusinesses, type Business } from '../../../src/api/businesses.ts';
 import { Directory } from '../../../src/features/businesses/Directory.tsx';
 import { createQueryClient } from '../../../src/queryClient.ts';
 import { renderWithRouter } from '../../renderWithRouter.tsx';
+import { card } from '../assistant/assistantFixtures.ts';
+import { fakeAssistant } from '../assistant/fakeAssistant.ts';
 
 vi.mock('../../../src/api/businesses.ts', () => ({ fetchBusinesses: vi.fn() }));
+vi.mock('../../../src/api/assistant.ts', () => ({ streamAssistant: vi.fn() }));
 
 const fetchBusinessesMock = vi.mocked(fetchBusinesses);
 
@@ -488,5 +491,112 @@ describe('Directory: open status on tiles without a catalog', () => {
 
     expect(tile).toHaveTextContent('Cerrado');
     expect(tile).not.toHaveTextContent('Abierto');
+  });
+});
+
+// directory spec, "Screen layout" and "Category filter"; directory-assistant spec, "Assistant section", "Assistant
+// runs", and "Assistant cards".
+describe('Directory: the assistant', () => {
+  const ASSISTANT = { name: 'Asistente' } as const;
+
+  /** The loaded directory, and what the visitor does in its search field. */
+  async function renderLoaded(list: Business[] = neighborhood) {
+    const runs = fakeAssistant();
+    fetchBusinessesMock.mockResolvedValue(list);
+    renderDirectory();
+    const search = await screen.findByRole('searchbox');
+    const type = (text: string) => fireEvent.change(search, { target: { value: text } });
+    return {
+      runs,
+      type,
+      ask: async (text: string) => {
+        type(text);
+        fireEvent.keyDown(search, { key: 'Enter' });
+        await act(async () => {});
+      },
+    };
+  }
+
+  const assistantSection = () => screen.getByRole('region', ASSISTANT);
+
+  it('shows the section after the list only with 3 characters or more', async () => {
+    const { type } = await renderLoaded();
+    expect(screen.queryByRole('region', ASSISTANT)).not.toBeInTheDocument();
+
+    type(' ca ');
+    expect(screen.queryByRole('region', ASSISTANT)).not.toBeInTheDocument();
+
+    type('caf');
+    expect(screen.getAllByRole('region').map((region) => region.querySelector('h2')?.textContent)).toEqual([
+      'Coincidencias',
+      'Asistente',
+    ]);
+    expect(assistantSection()).toHaveTextContent('Buscar con el asistente ↵');
+  });
+
+  it('shows the section after the short message when nothing matches', async () => {
+    const { type } = await renderLoaded();
+
+    type('zapatería');
+
+    const message = screen.getByText('Ningún negocio coincide por nombre o categoría.');
+    expect(message.compareDocumentPosition(assistantSection())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('asks after a pause in the typing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const runs = fakeAssistant();
+    fetchBusinessesMock.mockResolvedValue(neighborhood);
+    renderDirectory();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'pizza hawaiana' } });
+    await act(() => vi.advanceTimersByTimeAsync(750));
+
+    expect(runs.map((run) => run.request)).toEqual([{ question: 'pizza hawaiana', trigger: 'pause' }]);
+    expect(assistantSection()).toHaveTextContent('Buscando en el directorio…');
+  });
+
+  it('shows the answer and its cards, removes them on typing again, and the section on clearing', async () => {
+    const { runs, ask, type } = await renderLoaded();
+    await ask('pizza hawaiana');
+
+    runs[0]?.answer('Pizza Nostra vende pizza hawaiana.', [card()]);
+    expect(await within(assistantSection()).findByRole('heading', { level: 3, name: 'Pizza Nostra' })).toBeInTheDocument();
+    expect(within(assistantSection()).getByRole('status')).toHaveTextContent('Pizza Nostra vende pizza hawaiana.');
+
+    type('pizza hawaiana f');
+    expect(assistantSection().textContent).toBe('AsistenteBuscar con el asistente ↵');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar búsqueda' }));
+    expect(screen.queryByRole('region', ASSISTANT)).not.toBeInTheDocument();
+  });
+
+  it('opens the detail dialog from a card, and gives the focus back to it', async () => {
+    const { runs, ask } = await renderLoaded();
+    await ask('pizza');
+    runs[0]?.answer('Dulces de Ana.', [card({ id: 'desserts', name: 'Dulces de Ana' })]);
+    const button = await within(assistantSection()).findByRole('button', { name: 'Ver detalles de Dulces de Ana' });
+
+    fireEvent.click(button);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAccessibleName('Dulces de Ana');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+    expect(button).toHaveFocus();
+  });
+
+  it('neither starts, cancels, nor informs a run when a category is selected', async () => {
+    const { runs, ask } = await renderLoaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Postres' }));
+    await ask('pizza hawaiana');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cafetería' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Todos' }));
+
+    expect(runs.map((run) => run.request)).toEqual([{ question: 'pizza hawaiana', trigger: 'enter' }]);
+    expect(runs[0]?.signal.aborted).toBe(false);
+    runs[0]?.answer('Pizza Nostra vende.');
+    await waitFor(() => expect(within(assistantSection()).getByRole('status')).toHaveTextContent('Pizza Nostra vende.'));
   });
 });

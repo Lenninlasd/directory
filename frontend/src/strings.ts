@@ -50,6 +50,22 @@ export const strings = {
   dialogWhatsappButtonText: 'Escribir por WhatsApp',
   noWhatsapp: 'Este negocio no tiene WhatsApp registrado',
 
+  // Directory-assistant spec, "Assistant text".
+  assistantTitle: 'Asistente',
+  /** Before a run starts. */
+  assistantInvitation: 'Buscar con el asistente ↵',
+  /** What the assistant is doing while no text has arrived. */
+  assistantActivities: {
+    searching: 'Buscando en el directorio…',
+    checking_hours: 'Revisando horarios…',
+    reading_business: 'Revisando los datos del negocio…',
+  },
+  /** Above the retrieved cards. */
+  assistantFallback: 'El asistente no está disponible en este momento. Estos negocios pueden servirte:',
+  assistantError: 'No pudimos consultar al asistente. Presiona Enter o Buscar para intentarlo de nuevo.',
+  /** The product of a card. `price` comes from the price format of "Store page prices". */
+  assistantProduct: (product: string, price: string): string => `${product} · ${price}`,
+
   // Directory spec, "Interface text" and "Opening hours display" (add-business-hours-and-website).
   openingHoursLabel: 'Horario',
   websiteLabel: 'Página web',

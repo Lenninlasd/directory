@@ -149,11 +149,11 @@ These tasks start only after the owner approves the whole change in chat and the
   - In `frontend/vite.config.ts`, proxy `/assistant` to `DEV_ASSISTANT_URL`, as `/businesses` is proxied to `DEV_API_URL`.
   - Verify: the tests pass.
 
-- [ ] 4.3 Add `assistantKey.ts` and `assistantRun.ts` in `features/assistant/` (directory-assistant spec, "Assistant runs", "Assistant section"; design D-29).
+- [x] 4.3 Add `assistantKey.ts` and `assistantRun.ts` in `features/assistant/` (directory-assistant spec, "Assistant runs", "Assistant section"; design D-29).
   - Tests first: `assistantKey` turns "¿Pizza  Hawaiana?" and " pizza hawaiana " into "pizza hawaiana", and counts characters after trimming; `applyEvent` sets the activity on `status`, appends `text`, keeps the text and cards on `answer`, and drops the text on `fallback`.
   - Verify: the tests pass.
 
-- [ ] 4.4 Add `useAssistant` (directory-assistant spec, "Assistant runs"; design D-28).
+- [x] 4.4 Add `useAssistant` (directory-assistant spec, "Assistant runs"; design D-28).
   - Tests first, in `frontend/test/features/assistant/useAssistant.test.tsx`, with fake timers and a mocked `streamAssistant`:
     - 750 ms after the last change with 3 characters or more, one run with `trigger` `"pause"`; under 3 characters, none;
     - Enter starts a run at once with `"enter"`, and no second run follows 750 ms later;
@@ -164,7 +164,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - the request never holds a category.
   - Verify: the tests pass.
 
-- [ ] 4.5 Add `AssistantSection` and `AssistantCard`, mount them in `Directory`, and add the texts of "Assistant text" to `strings.ts` (directory-assistant spec, "Assistant section", "Assistant cards", "Assistant accessibility", "Assistant text"; directory spec, "Screen layout", "Category filter"; design D-30).
+- [x] 4.5 Add `AssistantSection` and `AssistantCard`, mount them in `Directory`, and add the texts of "Assistant text" to `strings.ts` (directory-assistant spec, "Assistant section", "Assistant cards", "Assistant accessibility", "Assistant text"; directory spec, "Screen layout", "Category filter"; design D-30).
   - Tests first:
     - `frontend/test/features/assistant/AssistantSection.test.tsx`: every row of the states table, with the status line of each activity; typing again removes the answer at once; clearing the field removes the section; the live region gets the text, notice, or error once, at the final event, and nothing before; the skeleton's animation is `motion-safe:` only;
     - `frontend/test/features/assistant/AssistantCard.test.tsx`: the name as a third-level heading, the category and location line, "{producto} · {precio}" with the price formats of "Store page prices" and a variant, no product line without a product, the open status at a fixed clock changing within one minute, the WhatsApp button, and the tile's accessible names; activating it opens the store page or the dialog as a tile does, admin mode included;

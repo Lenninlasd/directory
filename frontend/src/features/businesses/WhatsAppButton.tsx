@@ -5,6 +5,8 @@ import { buildWhatsappUrl } from './whatsapp.ts';
 interface WhatsAppIconLinkProps {
   businessName: string;
   whatsappNumber: string;
+  /** The color of the focus outline, for a button that is not over a category cover. */
+  outlineClassName?: string;
 }
 
 interface WhatsAppButtonProps {
@@ -13,14 +15,18 @@ interface WhatsAppButtonProps {
 
 // Tile variant: the official glyph alone on a round green button, so the accessible name
 // comes from aria-label (spec 003 AC-5.3, plan D-10). It sits above the tile's stretched button.
-export function WhatsAppIconLink({ businessName, whatsappNumber }: WhatsAppIconLinkProps) {
+export function WhatsAppIconLink({
+  businessName,
+  whatsappNumber,
+  outlineClassName = 'focus-visible:outline-surface',
+}: WhatsAppIconLinkProps) {
   return (
     <a
       href={buildWhatsappUrl(whatsappNumber)}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={strings.whatsappButtonLabel(businessName)}
-      className="relative z-20 grid size-11 place-items-center rounded-full bg-whatsapp shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface motion-safe:transition-transform motion-safe:hover:scale-110"
+      className={`relative z-20 grid size-11 shrink-0 place-items-center rounded-full bg-whatsapp shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 ${outlineClassName} motion-safe:transition-transform motion-safe:hover:scale-110`}
     >
       <WhatsAppGlyph className="size-5" />
     </a>

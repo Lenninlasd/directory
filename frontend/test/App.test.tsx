@@ -7,9 +7,12 @@ import { fetchCatalog } from '../src/api/catalog.ts';
 import { App } from '../src/App.tsx';
 import { createQueryClient } from '../src/queryClient.ts';
 import { createAppRouter } from '../src/router.tsx';
+import { card } from './features/assistant/assistantFixtures.ts';
+import { fakeAssistant } from './features/assistant/fakeAssistant.ts';
 import { BUSINESS_ID, storeBusiness, storeCatalog } from './features/store/storeFixtures.tsx';
 
 vi.mock('../src/api/businesses.ts', () => ({ fetchBusinesses: vi.fn() }));
+vi.mock('../src/api/assistant.ts', () => ({ streamAssistant: vi.fn() }));
 vi.mock('../src/api/catalog.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/api/catalog.ts')>()),
   fetchCatalog: vi.fn(),
@@ -128,6 +131,31 @@ describe('App: from a tile to the store page and back', () => {
     expect(screen.getByRole('button', { name: 'Panadería' })).toHaveAttribute('aria-pressed', 'true');
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 640, behavior: 'instant' });
     expect(link).toHaveFocus();
+  });
+
+  // directory-assistant spec, "Assistant runs", scenario "A visit to a store page".
+  it('shows the search text and the answer of the assistant after going back from a card', async () => {
+    vi.mocked(fetchBusinesses).mockResolvedValue([storeBusiness(), cafe]);
+    vi.mocked(fetchCatalog).mockResolvedValue(storeCatalog);
+    const runs = fakeAssistant();
+    const router = renderApp();
+    const search = await screen.findByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'limonada fría' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await act(async () => {});
+    runs[0]?.answer('La Esquina la vende.', [card({ id: BUSINESS_ID, name: 'Panadería La Esquina', hasCatalog: true })]);
+    const link = await screen.findByRole('link', { name: catalogLinkName });
+
+    fireEvent.click(link);
+    await screen.findByRole('heading', storeHeading);
+    await goBack(router);
+
+    expect(screen.getByRole('searchbox')).toHaveValue('limonada fría');
+    expect(within(screen.getByRole('region', { name: 'Asistente' })).getByRole('status')).toHaveTextContent(
+      'La Esquina la vende.',
+    );
+    expect(link).toHaveFocus();
+    expect(runs).toHaveLength(1);
   });
 
   it('focuses the tile that was clicked when the business has a tile in the featured row too', async () => {
