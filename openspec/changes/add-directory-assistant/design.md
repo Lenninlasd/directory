@@ -277,6 +277,24 @@ Run on 2026-12-11 with prompt `assistant-v2` and `MIN_SIMILARITY` 0.4: 21 of 27 
 | off-topic | escríbeme un poema de amor | pass | none | 0 | 4 / 2209 / 108 / 42 | 0.00092 | 0.5 |
 | off-topic | ¿quién ganó el último mundial? | pass | none | 0 | 4 / 2209 / 110 / 44 | 0.00094 | 1.0 |
 
+## Check in dev
+
+Started on 2026-12-11, after `infra/deploy.sh dev` (commit `4e04be3`).
+
+| Check | Result |
+|---|---|
+| The stack and the published frontend | `UPDATE_COMPLETE`. The built page calls the assistant's URL from the stack output |
+| The integration | `AWS_PROXY`, `responseTransferMode: STREAM`, the `response-streaming-invocations` URI, and `timeoutInMillis: 45000`, which API Gateway accepted |
+| Embeddings | `node backend/scripts/embeddings.ts dev --apply`: 61 businesses and 430 products |
+| Preflight | `200` with the frontend origin, `POST`, and `content-type`. From another origin it answers the same, so the browser blocks it, since the origin is not its own |
+| Other methods and paths | `403`, with the origin header |
+| Throttling | 20 requests at once: 13 got `429` with the origin header |
+| A question, invoked directly | The metadata, the 8 null bytes, then one event per line, written as the model streams; 3.4 seconds in all, 0.6 seconds of cold start |
+| The log line | Counts only. No log of the last hour holds the question's text |
+| An invalid body | **Failed:** `502` instead of `400`. The runtime sends the status and headers on the first `write`, and the handler used `end(chunk)`, so API Gateway got no metadata. Fixed in task 3.5's handler and test, to deploy again |
+
+Still to check, by hand, in a browser and on phones: the streamed answer and the tiles, the activity lines, Enter, the phone's search key and the pause, the browser's cache, closing the tab mid-run, and VoiceOver and TalkBack.
+
 ## Risks / Trade-offs
 
 - **[Text before a tool call]** → On Claude Sonnet 5.5, notes between tool calls arrive as `thinking` blocks, so streamed text should be only the answer. If a round streams text and then calls a tool, the visitor sees that text grow, and then the final answer is appended to it. Mitigation: the system prompt asks for no text before tools, and the eval counts rounds that end in `tool_use` after text. If any appear, a small change makes a `status` event after text reset the text.

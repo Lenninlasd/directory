@@ -8,12 +8,21 @@ import type { AssistantDependencies } from '../../src/assistant/assistantService
 
 const metadata = vi.fn();
 
-// The Lambda runtime provides it, and the module uses it as soon as it is imported.
+// The Lambda runtime provides it, and the module uses it as soon as it is imported. As in the runtime, the metadata is
+// sent on the first `write`, and `end(chunk)` does not send it: API Gateway then answers `502` (task 6.3, in `dev`).
 vi.stubGlobal('awslambda', {
   streamifyResponse: (handler: unknown) => handler,
   HttpResponseStream: {
     from: (stream: Writable, value: unknown) => {
-      metadata(value);
+      const write = stream.write.bind(stream) as (chunk: unknown) => boolean;
+      let isFirst = true;
+      stream.write = ((chunk: unknown) => {
+        if (isFirst) {
+          isFirst = false;
+          metadata(value);
+        }
+        return write(chunk);
+      }) as Writable['write'];
       return stream;
     },
   },

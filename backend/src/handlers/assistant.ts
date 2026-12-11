@@ -40,7 +40,9 @@ export function createAssistantHandler(createDependencies: CreateDependencies) {
   return async (event: AssistantHttpEvent, stream: Writable): Promise<void> => {
     const request = parseAssistantRequest(readBody(event));
     if (request === null) {
-      startResponse(stream, 400, 'application/json').end(JSON.stringify({ error: 'invalid_request' }));
+      // Through `write`: the runtime sends the status and headers before the first write, and `end(chunk)` skips them.
+      startResponse(stream, 400, 'application/json').write(JSON.stringify({ error: 'invalid_request' }));
+      stream.end();
       return;
     }
 
