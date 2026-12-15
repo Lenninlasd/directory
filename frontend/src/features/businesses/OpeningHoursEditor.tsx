@@ -180,7 +180,9 @@ export function OpeningHoursEditor({ business, onCancel, onSaved }: OpeningHours
             placeholder={strings.openingHoursRequestPlaceholder}
             disabled={isBusy}
             autoFocus
-            className="block max-h-36 min-h-16 w-full resize-none overflow-y-auto rounded-[calc(var(--radius-xl)-3px)] bg-surface p-3 pr-9 text-ink outline-hidden field-sizing-content placeholder:text-ink-muted disabled:opacity-90"
+            // 16 px text, since iOS zooms the page when a field with smaller text gets the focus
+            // (business-editing spec, "Hours editor and the on-screen keyboard"). The height limit is six lines.
+            className="block max-h-42 min-h-16 w-full resize-none overflow-y-auto rounded-[calc(var(--radius-xl)-3px)] bg-surface p-3 pr-9 text-base text-ink outline-hidden field-sizing-content placeholder:text-ink-muted disabled:opacity-90"
           />
           <SparkleIcon className="pointer-events-none absolute top-3 right-3 size-5 text-ai-to" />
         </div>

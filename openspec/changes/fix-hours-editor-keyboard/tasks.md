@@ -4,7 +4,7 @@ Start only after the owner approves the change. Tasks 1.1 and 1.2 end with `pnpm
 
 ## 1. Keep the text box in view
 
-- [ ] 1.1 Set `text-base` on the text box of `OpeningHoursEditor` and on the field of `AdminKeyDialog`, and `max-h-42` on the text box (design D-3).
+- [x] 1.1 Set `text-base` on the text box of `OpeningHoursEditor` and on the field of `AdminKeyDialog`, and `max-h-42` on the text box (design D-3).
   - Tests first: none, since jsdom does not compute Tailwind styles.
   - Verify: existing tests pass; in the browser, both fields have 16 px text, and the text box grows to six lines.
 
