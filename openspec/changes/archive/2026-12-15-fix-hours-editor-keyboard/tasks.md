@@ -18,5 +18,5 @@ Start only after the owner approves the change. Tasks 1.1 to 1.3 end with `pnpm 
   - Tests first, in `frontend/test/features/businesses/BusinessDetailDialog.test.tsx`: when the keyboard opens, "Escribir por WhatsApp" is not shown, nor "Este negocio no tiene WhatsApp registrado" for a business without a number; when it closes, each is shown again.
   - Verify: the tests pass; without a keyboard, the area is shown as before.
 
-- [ ] 1.4 Deploy to `dev` with `infra/deploy.sh dev` and check on an iPhone, with Safari and Chrome, in a new tab with `?admin`: enter the key, write a change of hours, and close the keyboard.
+- [x] 1.4 Deploy to `dev` with `infra/deploy.sh dev` and check on an iPhone, with Safari and Chrome, in a new tab with `?admin`: enter the key, write a change of hours, and close the keyboard.
   - Verify: the page does not zoom, the line being written is always visible, the WhatsApp area is hidden while the keyboard is open, and the dialog returns to its place with that area. Write the result in `design.md`.

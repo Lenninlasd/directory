@@ -19,3 +19,7 @@ Checked: Tailwind CSS 4.3.3 compiles the classes below; `VisualViewport` on MDN 
 
 - **Tests cannot show the real keyboard.** jsdom has no `visualViewport`, so the tests use a stand-in, and the result is checked on an iPhone (task 1.4). That check also shows whether `innerHeight` keeps its value with the keyboard open on iOS, which D-1 needs.
 - **On a small phone, six lines may not fit at once.** The line being written stays in view.
+
+## Check in `dev`
+
+Done on 2026-12-15 by the owner on an iPhone, with commit `aed482b` deployed to `dev`: the editor works well with the on-screen keyboard in Safari and in Chrome. An earlier check in Chrome, against the local server, found the text box cut at the bottom and its placeholder cut at the third line. The scroll margin (D-2) and the minimum height (D-3) fixed both before the deploy.
