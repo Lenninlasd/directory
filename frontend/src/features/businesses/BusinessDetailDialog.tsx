@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Business } from '../../api/businesses.ts';
 import type { Clock } from '../../clock.ts';
 import { strings } from '../../strings.ts';
+import { useVisibleArea } from '../../useVisibleArea.ts';
 import { OpenStatusBadge } from '../store/OpenStatusBadge.tsx';
 import { openStatus, type OpenStatus } from '../store/openStatus.ts';
 import { AdminKeyDialog } from './AdminKeyDialog.tsx';
@@ -47,6 +48,18 @@ export function BusinessDetailDialog({ business, onClose, adminMode, clock }: Bu
       dialog.close();
     }
   }, [business]);
+
+  // While the on-screen keyboard is open, the dialog rests on it (business-editing spec, "Hours editor and the
+  // on-screen keyboard"). The smaller dialog can leave the text box out of view, so it is scrolled back into it, only
+  // when the height changes: the admin can then scroll to "Guardar" (fix-hours-editor-keyboard design D-2).
+  const visibleAreaStyle = useVisibleArea();
+  const visibleHeight = visibleAreaStyle?.['--visible-height'];
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (visibleHeight !== undefined && focused instanceof HTMLTextAreaElement && dialogRef.current?.contains(focused)) {
+      focused.scrollIntoView({ block: 'nearest' });
+    }
+  }, [visibleHeight]);
 
   const close = () => dialogRef.current?.close();
 
@@ -129,10 +142,11 @@ export function BusinessDetailDialog({ business, onClose, adminMode, clock }: Bu
           close();
         }
       }}
-      className="mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-lg overflow-hidden rounded-t-3xl bg-surface p-0 text-ink shadow-2xl backdrop:bg-ink/50 sm:m-auto sm:rounded-3xl"
+      style={visibleAreaStyle}
+      className="bottom-(--visible-bottom,0px) mx-auto mt-auto mb-0 max-h-[calc(var(--visible-height,100dvh)*0.92)] w-full max-w-lg overflow-hidden rounded-t-3xl bg-surface p-0 text-ink shadow-2xl backdrop:bg-ink/50 sm:m-auto sm:rounded-3xl"
     >
       {business !== null && (
-        <div className="relative flex max-h-[92dvh] flex-col">
+        <div className="relative flex max-h-[calc(var(--visible-height,100dvh)*0.92)] flex-col">
           {/* First in the DOM, so showModal() focuses "Cerrar" rather than the WhatsApp link. */}
           <button
             type="button"

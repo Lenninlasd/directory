@@ -8,7 +8,7 @@ Start only after the owner approves the change. Tasks 1.1 to 1.3 end with `pnpm 
   - Tests first: none, since jsdom does not compute Tailwind styles.
   - Verify: existing tests pass; in the browser, both fields have 16 px text, and the text box grows to six lines.
 
-- [ ] 1.2 Add `useVisibleArea()` and use it in `BusinessDetailDialog` (business-editing spec, "Hours editor and the on-screen keyboard"; design D-1, D-2).
+- [x] 1.2 Add `useVisibleArea()` and use it in `BusinessDetailDialog` (business-editing spec, "Hours editor and the on-screen keyboard"; design D-1, D-2).
   - Tests first, with a stand-in for `visualViewport`:
     - `frontend/test/useVisibleArea.test.tsx`: the two variables with the keyboard open; `undefined` with it closed, with the page zoomed, and without `visualViewport`;
     - `frontend/test/features/businesses/BusinessDetailDialog.test.tsx`: when the keyboard opens, the dialog gets the style and the focused text box is scrolled into view; when it closes, the style is removed.

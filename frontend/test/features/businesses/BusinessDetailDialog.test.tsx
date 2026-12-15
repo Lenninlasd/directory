@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchBusinesses, type Business } from '../../../src/api/businesses.ts';
 import { Directory } from '../../../src/features/businesses/Directory.tsx';
+import { setAdminKey } from '../../../src/features/businesses/adminKey.ts';
 import { createQueryClient } from '../../../src/queryClient.ts';
+import { stubVisualViewport } from '../../fakeVisualViewport.ts';
 
 // Spec 003 FR-8, through the Directory that owns the dialog. Uses the test/setup.ts stand-ins for
 // showModal() and close() (plan R-1); Escape and the focus trap are native and checked by hand.
@@ -747,5 +749,78 @@ describe('BusinessDetailDialog: status line', () => {
 
     expect(within(dialog).getByText('Cerrado · abre mañana a las 8:00 a. m.')).toBeInTheDocument();
     expect(within(dialog).queryByText(OPEN_LINE)).not.toBeInTheDocument();
+  });
+});
+
+// business-editing spec, "Hours editor and the on-screen keyboard"; fix-hours-editor-keyboard design D-2. jsdom has no
+// layout, so these check what the dialog asks for; the place itself is checked on a phone.
+describe('BusinessDetailDialog: on-screen keyboard', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** Opens the hours editor of the bakery, with a key kept for the tab. */
+  async function openEditor() {
+    window.history.replaceState(null, '', '/?admin');
+    setAdminKey('test-key');
+    await renderDirectory(createQueryClient(), [bakery]);
+    openTile(bakery);
+    const dialog = screen.getByRole('dialog', { name: bakery.name });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Editar con IA' }));
+    return { dialog, textBox: within(dialog).getByLabelText('¿Qué cambia en el horario?') };
+  }
+
+  it('moves above the keyboard and scrolls the focused text box into view', async () => {
+    const { openKeyboard } = stubVisualViewport();
+    const { dialog, textBox } = await openEditor();
+    expect(textBox).toHaveFocus();
+    expect(dialog).not.toHaveAttribute('style');
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    openKeyboard();
+
+    expect(dialog.style.getPropertyValue('--visible-bottom')).toBe('300px');
+    expect(dialog.style.getPropertyValue('--visible-height')).toBe('468px');
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+    expect(scrollIntoView.mock.contexts).toEqual([textBox]);
+  });
+
+  it('does not scroll back to the text box when only the place of the visible area changes', async () => {
+    const { openKeyboard, change } = stubVisualViewport();
+    const { dialog } = await openEditor();
+    openKeyboard();
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    change({ offsetTop: 100 }, 'scroll');
+
+    expect(dialog.style.getPropertyValue('--visible-bottom')).toBe('200px');
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('returns to its place without scrolling when the keyboard closes', async () => {
+    const { openKeyboard, closeKeyboard } = stubVisualViewport();
+    const { dialog } = await openEditor();
+    openKeyboard();
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    closeKeyboard();
+
+    expect(dialog.style.getPropertyValue('--visible-bottom')).toBe('');
+    expect(dialog.style.getPropertyValue('--visible-height')).toBe('');
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('scrolls nothing when the focus is not in the text box', async () => {
+    const { openKeyboard } = stubVisualViewport();
+    const { dialog } = await openEditor();
+    within(dialog).getByRole('button', { name: 'Cancelar' }).focus();
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    openKeyboard();
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
