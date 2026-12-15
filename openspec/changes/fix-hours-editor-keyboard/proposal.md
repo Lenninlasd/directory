@@ -7,6 +7,7 @@ On an iPhone, the on-screen keyboard covers the "¿Qué cambia en el horario?" t
 ## What Changes
 
 - While the keyboard is open, the detail dialog rests on top of it, and the text box is visible. When the keyboard closes, the dialog returns to its place.
+- While the keyboard is open, the detail dialog hides its WhatsApp area, the fixed strip at the bottom, to leave more room for the text box. Only an admin can see this, since the dialog has no text field for visitors.
 - The text box and the admin key field use 16 px text instead of 14 px, because iOS zooms the page when a field with smaller text gets the focus.
 
 Visitors see no change.
