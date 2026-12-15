@@ -14,7 +14,7 @@ Start only after the owner approves the change. Tasks 1.1 to 1.3 end with `pnpm 
     - `frontend/test/features/businesses/BusinessDetailDialog.test.tsx`: when the keyboard opens, the dialog gets the style and the focused text box is scrolled into view; when it closes, the style is removed.
   - Verify: the tests pass; without a keyboard, the dialog looks as before.
 
-- [ ] 1.3 Hide the WhatsApp area of `BusinessDetailDialog` while the keyboard is open (business-editing spec, "The WhatsApp area"; design D-4).
+- [x] 1.3 Hide the WhatsApp area of `BusinessDetailDialog` while the keyboard is open (business-editing spec, "The WhatsApp area"; design D-4).
   - Tests first, in `frontend/test/features/businesses/BusinessDetailDialog.test.tsx`: when the keyboard opens, "Escribir por WhatsApp" is not shown, nor "Este negocio no tiene WhatsApp registrado" for a business without a number; when it closes, each is shown again.
   - Verify: the tests pass; without a keyboard, the area is shown as before.
 

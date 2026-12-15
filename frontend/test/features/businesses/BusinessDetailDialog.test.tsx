@@ -762,13 +762,13 @@ describe('BusinessDetailDialog: on-screen keyboard', () => {
     vi.unstubAllGlobals();
   });
 
-  /** Opens the hours editor of the bakery, with a key kept for the tab. */
-  async function openEditor() {
+  /** Opens the hours editor of a business, with a key kept for the tab. */
+  async function openEditor(business: Business = bakery) {
     window.history.replaceState(null, '', '/?admin');
     setAdminKey('test-key');
-    await renderDirectory(createQueryClient(), [bakery]);
-    openTile(bakery);
-    const dialog = screen.getByRole('dialog', { name: bakery.name });
+    await renderDirectory(createQueryClient(), [business]);
+    openTile(business);
+    const dialog = screen.getByRole('dialog', { name: business.name });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Editar con IA' }));
     return { dialog, textBox: within(dialog).getByLabelText('¿Qué cambia en el horario?') };
   }
@@ -822,5 +822,21 @@ describe('BusinessDetailDialog: on-screen keyboard', () => {
     openKeyboard();
 
     expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  // Scenario "The WhatsApp area"; design D-4.
+  it.each([
+    ['"Escribir por WhatsApp"', cafe, 'Escribir por WhatsApp'],
+    ['the no-WhatsApp message', bakery, 'Este negocio no tiene WhatsApp registrado'],
+  ])('hides %s while the keyboard is open, and shows it again when it closes', async (_case, business, text) => {
+    const { openKeyboard, closeKeyboard } = stubVisualViewport();
+    const { dialog } = await openEditor(business);
+    expect(within(dialog).getByText(text)).toBeInTheDocument();
+
+    openKeyboard();
+    expect(within(dialog).queryByText(text)).not.toBeInTheDocument();
+
+    closeKeyboard();
+    expect(within(dialog).getByText(text)).toBeInTheDocument();
   });
 });

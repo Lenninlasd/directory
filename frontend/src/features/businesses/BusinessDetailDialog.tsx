@@ -310,13 +310,17 @@ export function BusinessDetailDialog({ business, onClose, adminMode, clock }: Bu
               </dl>
             </div>
           </div>
-          <div className="flex border-t border-border p-4">
-            {business.whatsappNumber !== null ? (
-              <WhatsAppButton whatsappNumber={business.whatsappNumber} />
-            ) : (
-              <p className="flex-1 py-3 text-center text-sm text-ink-muted">{strings.noWhatsapp}</p>
-            )}
-          </div>
+          {/* Left out while the on-screen keyboard is open, so the text box has its room
+              (business-editing spec, "The WhatsApp area"; fix-hours-editor-keyboard design D-4). */}
+          {visibleAreaStyle === undefined && (
+            <div className="flex border-t border-border p-4">
+              {business.whatsappNumber !== null ? (
+                <WhatsAppButton whatsappNumber={business.whatsappNumber} />
+              ) : (
+                <p className="flex-1 py-3 text-center text-sm text-ink-muted">{strings.noWhatsapp}</p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </dialog>
