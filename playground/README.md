@@ -42,6 +42,8 @@ Before pushing, run `pnpm typecheck`. There is no lint, test, or build script.
 
 The store page shows a photo at the left of each product, and the "Fotos" switch turns them off to compare. They are stock photos chosen by the product's name (`src/sandbox/productPhotos.ts`), with their credits in `public/product-photos/CREDITS.md`. A product with no match shows its initial. A click on a photo opens a dialog with the photo in large, the product's text, and its quantity controls.
 
+With `?admin` in the address, the square picks or replaces the photo of the product. The browser crops it to a square and reduces it to 800 × 800 (`src/app/features/store/preparePhoto.ts`). Here it stays in the browser tab (`src/sandbox/uploadedPhotos.ts`): nothing is uploaded, and no admin key is asked for. To start from a catalog with no photos, turn "Fotos" off.
+
 ## Working on it
 
 - Never import from `frontend/` or `backend/`. For the mock-ups, `src/api`, `src/features`, `strings.ts`, and `queryClient.ts` are copies from `frontend/src/` and may drift.

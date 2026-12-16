@@ -2,9 +2,12 @@ import { useRef, useState } from 'react';
 import type { CatalogCurrency, CatalogProduct } from '../../api/catalog.ts';
 import { productPhoto } from '../../../sandbox/productPhotos.ts';
 import { useShowsPhotos } from '../../../sandbox/photosSetting.ts';
-import type { CatalogItem } from './catalogView.ts';
+import { useUploadedPhoto } from '../../../sandbox/uploadedPhotos.ts';
 import { strings } from '../../strings.ts';
+import { useAdminMode } from '../businesses/adminMode.ts';
+import type { CatalogItem } from './catalogView.ts';
 import { productTitle, type Order } from './order.ts';
+import { PhotoPicker } from './PhotoPicker.tsx';
 import { priceText } from './price.ts';
 import { ProductDialog } from './ProductDialog.tsx';
 import { QuantityControl } from './QuantityControl.tsx';
@@ -59,12 +62,27 @@ export function Price({ product, currency }: { product: CatalogProduct; currency
 /**
  * The photo at the left of a product, which opens its dialog. A product without one keeps the square, with its
  * initial, so every name starts on the same line; it opens nothing, since the row already shows all there is.
+ * In admin mode the square picks the photo instead.
  */
 function Photo({ item, currency, ordering }: ProductItemProps) {
   const [isOpen, setIsOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const source = productPhoto(item.name);
+  const adminMode = useAdminMode();
+  const uploaded = useUploadedPhoto(item.rows[0]?.product.id);
+  const showsStockPhotos = useShowsPhotos();
+  const source = uploaded ?? (showsStockPhotos ? productPhoto(item.name) : null);
   const frame = 'size-20 shrink-0 rounded-2xl bg-espresso/6 sm:size-28';
+
+  if (adminMode) {
+    return (
+      <PhotoPicker
+        productName={item.name}
+        productIds={item.rows.map((row) => row.product.id)}
+        photo={source}
+        frameClassName={frame}
+      />
+    );
+  }
 
   if (source === null) {
     return (
@@ -111,7 +129,9 @@ function Photo({ item, currency, ordering }: ProductItemProps) {
 // next to its name; the sizes of a product share its name and show a row each, with a quantity control each. Labels
 // and descriptions come from the catalog view.
 export function ProductItem({ item, currency, ordering }: ProductItemProps) {
-  const showsPhotos = useShowsPhotos();
+  const showsStockPhotos = useShowsPhotos();
+  // Admin mode always has the squares: that is where the first photo of a catalog is added.
+  const showsPhotos = useAdminMode() || showsStockPhotos;
   const [first] = item.rows;
   if (first === undefined) {
     return null;
@@ -122,7 +142,7 @@ export function ProductItem({ item, currency, ordering }: ProductItemProps) {
       return (
         // On phones the control shares the line of the price, so the photo does not squeeze the name. From `sm` it is
         // at the right of the name, as without photos.
-        <li className="flex items-start gap-4 py-6 sm:gap-5">
+        <li className="flex flex-wrap items-start gap-4 py-6 sm:gap-5">
           <Photo item={item} currency={currency} ordering={ordering} />
           <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-3 sm:gap-x-5">
             <div className="col-span-2 sm:col-span-1">
@@ -164,7 +184,7 @@ export function ProductItem({ item, currency, ordering }: ProductItemProps) {
   }
 
   return (
-    <li className={showsPhotos ? 'flex items-start gap-4 py-6 sm:gap-5' : 'py-6'}>
+    <li className={showsPhotos ? 'flex flex-wrap items-start gap-4 py-6 sm:gap-5' : 'py-6'}>
       {showsPhotos && <Photo item={item} currency={currency} ordering={ordering} />}
       <div className="min-w-0 flex-1">
         <p className="font-display text-xl leading-snug break-words">{item.name}</p>

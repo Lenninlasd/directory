@@ -106,6 +106,13 @@ export const strings = {
   adminKeyLabel: 'Clave de administrador',
   adminKeyContinue: 'Continuar',
   wrongAdminKey: 'Clave incorrecta',
+  // The photo of a product, in the store page.
+  addPhoto: 'Agregar foto',
+  addPhotoLabel: (productName: string): string => `Agregar foto de ${productName}`,
+  changePhotoLabel: (productName: string): string => `Cambiar foto de ${productName}`,
+  uploadingPhoto: 'Subiendo…',
+  unreadablePhoto: 'No pudimos leer esta imagen. Prueba con otra.',
+  photoUploadError: 'No pudimos guardar la foto. Inténtalo de nuevo.',
 
   // Directory spec, "Store page text" (add-store-page). "Cargando…" and "Reintentar" are shared with the directory.
   // The tiles that open a store page.
