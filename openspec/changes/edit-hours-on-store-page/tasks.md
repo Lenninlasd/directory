@@ -52,7 +52,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 4. Check in `dev`
 
-- [ ] 4.1 Deploy to `dev` with `infra/deploy.sh dev` and check by hand on an iPhone with Chrome and Safari, on Android with Chrome, and on desktop:
+- [x] 4.1 Deploy to `dev` with `infra/deploy.sh dev` and check by hand on an iPhone with Chrome and Safari, on Android with Chrome, and on desktop:
   - with `?admin`, a catalog tile opens its store page with `?admin` in the address; back and "Volver al directorio" return to the directory in admin mode; reloading the store page keeps admin mode;
   - `/store/abc?admin` shows "No encontramos este negocio", and "Ver todos los negocios" leads to the directory in admin mode;
   - a tile without a catalog still opens the detail dialog with "Editar con IA";

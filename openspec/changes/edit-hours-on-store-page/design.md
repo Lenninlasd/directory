@@ -52,3 +52,11 @@
 
 1. Deploy to `dev` with `infra/deploy.sh dev` and check by hand (task 4.1).
 2. Rollback: deploy the previous frontend. No data, API, or infrastructure change.
+
+## Check in `dev`
+
+Commit `4f4115a` was deployed to `dev` on 2026-12-15. The first run of `infra/deploy.sh dev` stopped at the Pages upload with a `504` from Cloudflare and published nothing; the second run finished.
+
+- **iPhone, by the owner (2026-12-16):** it works well. No problem was found.
+- **Desktop, by the agent in headless Chrome (2026-12-15), without the key and without saving:** a catalog tile opens `/store/{id}?admin`, which a reload keeps; "Volver al directorio" and "Ver todos los negocios" lead to `/?admin`; "Información del negocio" has "Editar con IA" and the switch, and the rest of the page has no control; a tile without a catalog opens the detail dialog with "Editar con IA" and no switch; without `?admin` there is no control, and the addresses are as before.
+- **Android:** not checked. The owner closed the task with the iPhone check.
