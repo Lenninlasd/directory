@@ -9,7 +9,7 @@ import { useSaveClosedToday } from './useClosedTodayMutation.ts';
 interface ClosedTodaySwitchProps {
   /** The business as stored in the list; `closedOn` gives the stored position. */
   business: Pick<Business, 'id' | 'closedOn'>;
-  /** Today's date (`YYYY-MM-DD`) in the directory's time zone, from Directory's clock. */
+  /** Today's date (`YYYY-MM-DD`) in the directory's time zone, from the clock of the page that shows it. */
   today: string;
 }
 

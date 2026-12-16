@@ -1,19 +1,24 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchBusinesses, type Business } from '../../../src/api/businesses.ts';
+import { fetchCatalog } from '../../../src/api/catalog.ts';
 import { saveClosedToday } from '../../../src/api/closedToday.ts';
 import { UnauthorizedError } from '../../../src/api/openingHours.ts';
 import { getAdminKey, setAdminKey } from '../../../src/features/businesses/adminKey.ts';
-import { Directory } from '../../../src/features/businesses/Directory.tsx';
-import { createQueryClient } from '../../../src/queryClient.ts';
+import { BUSINESS_ID, renderStorePage, storeCatalog } from '../store/storeFixtures.tsx';
 
-// Business-editing spec, "Closed today control" (add-store-open-status design D-9), through the Directory in admin
-// mode with a mocked API layer. The thumb's movement and reduced motion cannot be seen in jsdom; task 6.1 checks them.
+// Business-editing spec, "Closed today control" (add-store-open-status design D-9; edit-hours-on-store-page design D-8),
+// through the store page in admin mode with a mocked API layer. The thumb's movement and reduced motion cannot be seen
+// in jsdom; they are checked by hand.
 vi.mock('../../../src/api/businesses.ts', () => ({ fetchBusinesses: vi.fn() }));
+vi.mock('../../../src/api/catalog.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/api/catalog.ts')>()),
+  fetchCatalog: vi.fn(),
+}));
 vi.mock('../../../src/api/closedToday.ts', () => ({ saveClosedToday: vi.fn() }));
 
 const fetchBusinessesMock = vi.mocked(fetchBusinesses);
+const fetchCatalogMock = vi.mocked(fetchCatalog);
 const saveMock = vi.mocked(saveClosedToday);
 
 // Saturday 2026-12-05, 10:00 in Colombia.
@@ -23,7 +28,7 @@ const SWITCH_NAME = 'Recibir pedidos hoy';
 const KEY_TITLE = 'Clave de administrador';
 
 const store: Business = {
-  id: 'store',
+  id: BUSINESS_ID,
   name: 'Panadería La Esquina',
   category: 'Panadería',
   locationSummary: 'Local 12',
@@ -47,17 +52,14 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-/** Renders the directory in admin mode with the business as stored, opens its dialog, and returns the switch. */
+/** Renders the store page in admin mode with the business as stored, opens its dialog, and returns the switch. */
 async function openSwitch(business: Business = store): Promise<HTMLElement> {
-  window.history.replaceState(null, '', '/?admin');
   fetchBusinessesMock.mockResolvedValue([business]);
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <Directory />
-    </QueryClientProvider>,
-  );
-  const results = await screen.findByRole('region', { name: 'Todos los negocios' });
-  fireEvent.click(within(results).getByRole('button', { name: `Ver detalles de ${business.name}` }));
+  fetchCatalogMock.mockResolvedValue(storeCatalog);
+  renderStorePage(business.id, { adminMode: true });
+  // The page renders the summary twice, and CSS shows one (add-store-page design D-14); jsdom shows both.
+  const [opener] = await screen.findAllByRole('button', { name: 'Información del negocio' });
+  fireEvent.click(opener as HTMLElement);
   const dialog = screen.getByRole('dialog', { name: business.name });
   return within(dialog).getByRole('switch', { name: SWITCH_NAME });
 }
@@ -84,12 +86,12 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(SATURDAY);
   fetchBusinessesMock.mockReset();
+  fetchCatalogMock.mockReset();
   saveMock.mockReset();
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  window.history.replaceState(null, '', '/');
   sessionStorage.clear();
 });
 
@@ -136,7 +138,7 @@ describe('ClosedTodaySwitch: saving with a kept key', () => {
     // TanStack Query starts the mutation on the next microtask: "at once" for the admin.
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
     expect(saveMock).toHaveBeenCalledTimes(1);
-    expect(saveMock.mock.calls[0]?.[0]).toEqual({ businessId: 'store', closedToday: true, adminKey: 'the-key' });
+    expect(saveMock.mock.calls[0]?.[0]).toEqual({ businessId: BUSINESS_ID, closedToday: true, adminKey: 'the-key' });
     expect(toggle).toHaveAccessibleDescription('Cerrada por hoy');
     expect(statusWith('Guardando…')).not.toBeNull();
 
@@ -177,7 +179,7 @@ describe('ClosedTodaySwitch: saving with a kept key', () => {
     fireEvent.click(toggle);
 
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
-    expect(saveMock.mock.calls[0]?.[0]).toEqual({ businessId: 'store', closedToday: false, adminKey: 'the-key' });
+    expect(saveMock.mock.calls[0]?.[0]).toEqual({ businessId: BUSINESS_ID, closedToday: false, adminKey: 'the-key' });
     expect(statusWith('Guardando…')).not.toBeNull();
 
     reloadWith(null);
@@ -207,7 +209,7 @@ describe('ClosedTodaySwitch: the admin key', () => {
     expect(getAdminKey()).toBe('new-key');
     await screen.findByText('Estado actualizado');
     expect(saveMock).toHaveBeenCalledTimes(1);
-    expect(saveMock.mock.calls[0]?.[0]).toEqual({ businessId: 'store', closedToday: true, adminKey: 'new-key' });
+    expect(saveMock.mock.calls[0]?.[0]).toEqual({ businessId: BUSINESS_ID, closedToday: true, adminKey: 'new-key' });
   });
 
   it('sends nothing when the key dialog is closed', async () => {
@@ -239,7 +241,7 @@ describe('ClosedTodaySwitch: the admin key', () => {
 
     await screen.findByText('Estado actualizado');
     expect(saveMock).toHaveBeenCalledTimes(2);
-    expect(saveMock.mock.calls[1]?.[0]).toEqual({ businessId: 'store', closedToday: true, adminKey: 'new-key' });
+    expect(saveMock.mock.calls[1]?.[0]).toEqual({ businessId: BUSINESS_ID, closedToday: true, adminKey: 'new-key' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
   });
 });

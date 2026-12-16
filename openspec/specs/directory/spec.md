@@ -366,12 +366,12 @@ The system SHALL display each business as a tile with a cover in the category co
 - **THEN** the detail dialog for that business opens
 
 #### Scenario: Opening the store page
-- **WHEN** the user activates any part of the tile of a business with `hasCatalog` `true` other than the WhatsApp button, outside admin mode
+- **WHEN** the user activates any part of the tile of a business with `hasCatalog` `true` other than the WhatsApp button
 - **THEN** the store page of that business opens, as defined by "Store page address"
 
 #### Scenario: A tile is a link to its store page
-- **WHEN** a business has `hasCatalog` `true`, outside admin mode
-- **THEN** its tile is a link to `/store/{id}`, so it can be opened in a new tab or copied like any link
+- **WHEN** a business has `hasCatalog` `true`
+- **THEN** its tile is a link to `/store/{id}`, or to `/store/{id}?admin` in admin mode, so it can be opened in a new tab or copied like any link
 
 #### Scenario: Catalog label
 - **WHEN** a business has `hasCatalog` `true`
@@ -384,7 +384,7 @@ The system SHALL display each business as a tile with a cover in the category co
 
 #### Scenario: Admin mode
 - **WHEN** the directory is in admin mode
-- **THEN** every tile opens the detail dialog, whether or not its business has a catalog, so opening hours can still be edited
+- **THEN** a tile of a business with `hasCatalog` `false` opens the detail dialog, and a tile of a business with `hasCatalog` `true` opens its store page in admin mode, where "Información del negocio" holds the hours editor and the "Recibir pedidos hoy" switch
 
 #### Scenario: Keyboard (003 AC-5.7)
 - **WHEN** the user moves through the page with the keyboard
@@ -504,7 +504,7 @@ The system SHALL display the results of the current search and category as one l
 - **THEN** the filter shows "Todos" and one option, the count reads "1 negocio", and the featured section appears only if that business has a store
 
 ### Requirement: Business detail dialog
-When the user opens the tile of a business with `hasCatalog` `false`, or any tile in admin mode, the system SHALL display a modal dialog with a short cover in the category color and icon, the full business name as its title, the category, the store type badge, the "Business description", a "Ubicación" row with the full location summary and its "Maps link", and the rows of "Detail dialog hours and website rows". It SHALL NOT display any other business attribute.
+When the user opens the tile of a business with `hasCatalog` `false`, the system SHALL display a modal dialog with a short cover in the category color and icon, the full business name as its title, the category, the store type badge, the "Business description", a "Ubicación" row with the full location summary and its "Maps link", and the rows of "Detail dialog hours and website rows". It SHALL NOT display any other business attribute.
 
 #### Scenario: Dialog content (003 AC-8.1, 003 AC-8.3)
 - **WHEN** the user opens a tile that opens the dialog
@@ -848,15 +848,23 @@ While a business has a description, the detail dialog SHALL show it as plain tex
 - **THEN** the dialog shows those characters as they are, with no bold text
 
 ### Requirement: Store page address
-A business with a published catalog SHALL have a store page at `/store/{id}`, where `{id}` is its id. Opening that address directly, reloading it, or moving to it with the browser's back and forward buttons SHALL show the same page. Any other path SHALL show the directory.
+A business with a published catalog SHALL have a store page at `/store/{id}`, where `{id}` is its id. Opening that address directly, reloading it, or moving to it with the browser's back and forward buttons SHALL show the same page. Any other path SHALL show the directory. In admin mode the address SHALL keep the `admin` query parameter.
 
 #### Scenario: Opening from a tile
-- **WHEN** the user activates the tile of a business with `hasCatalog` `true`, outside admin mode
+- **WHEN** the user activates the tile of a business with `hasCatalog` `true`
 - **THEN** the page address becomes `/store/{id}`, the store page is shown from its top, and the directory is no longer visible
+
+#### Scenario: Opening from a tile in admin mode
+- **WHEN** the user activates the tile of a business with `hasCatalog` `true` in admin mode
+- **THEN** the page address becomes `/store/{id}?admin`, and the store page is shown in admin mode
 
 #### Scenario: Opening the address directly
 - **WHEN** a person opens or reloads `/store/{id}` of a business with a published catalog
 - **THEN** the store page of that business is shown
+
+#### Scenario: Opening the address directly in admin mode
+- **WHEN** a person opens or reloads `/store/{id}?admin` of a business with a published catalog
+- **THEN** the store page of that business is shown in admin mode
 
 #### Scenario: Any other path
 - **WHEN** a person opens a path that is neither `/` nor `/store/{id}`
@@ -888,6 +896,10 @@ Leaving a store page with the browser's back button or the "Volver al directorio
 #### Scenario: The back link after opening the address directly
 - **WHEN** the user opened the store page address directly and activates "Volver al directorio"
 - **THEN** the address becomes `/`, and the directory is shown from its top with "Todos" selected and an empty search
+
+#### Scenario: The back link in admin mode
+- **WHEN** the user opened `/store/{id}?admin` directly and activates "Volver al directorio"
+- **THEN** the address becomes `/?admin`, and the directory is shown in admin mode, from its top with "Todos" selected and an empty search
 
 #### Scenario: Going forward
 - **WHEN** the user went back from a store page and then goes forward
@@ -975,7 +987,24 @@ The store page SHALL show a summary of the business: its category and store type
 
 #### Scenario: Missing fields
 - **WHEN** a business has no description, hours, website, or Instagram link
-- **THEN** the dialog shows no row and no text for that field
+- **THEN** the dialog shows no row and no text for that field, apart from the "Horario" row in admin mode
+
+#### Scenario: Admin mode controls
+- **WHEN** the dialog is open in admin mode
+- **THEN** the "Horario" row also shows the "Editar con IA" button and, while editing, the key dialog of "Admin mode" and the panel of "Opening hours edit flow" in the business-editing spec, as in the detail dialog
+- **AND** the "Recibir pedidos hoy" switch is shown under the row, as defined by "Closed today control" in the business-editing spec
+
+#### Scenario: No hours in admin mode
+- **WHEN** the business has no hours and the dialog is open in admin mode
+- **THEN** the dialog shows the "Horario" row with "Sin horario registrado" and the "Editar con IA" button
+
+#### Scenario: After saving
+- **WHEN** the admin saves new hours in the dialog
+- **THEN** "Horario actualizado" is shown in the dialog, and the dialog's "Horario" row, the summary's hours of today, and the hours over the category list show the new week
+
+#### Scenario: Editing with the on-screen keyboard
+- **WHEN** the admin edits hours in the dialog and the on-screen keyboard opens
+- **THEN** the dialog behaves as the detail dialog does in "Hours editor and the on-screen keyboard" in the business-editing spec: it rests on top of the keyboard with the text box in view, and shows neither "Escribir por WhatsApp" nor "Este negocio no tiene WhatsApp registrado" until the keyboard closes
 
 #### Scenario: WhatsApp
 - **WHEN** the user activates "Escribir por WhatsApp" in the dialog
@@ -1093,6 +1122,10 @@ The store page SHALL always show one of: the page, "Cargando…", the not-found 
 #### Scenario: Not found
 - **WHEN** the id is not a UUID, the list has no active business with it, or the catalog route answers `404`
 - **THEN** "No encontramos este negocio" and the link "Ver todos los negocios" to `/` are shown at once, with no automatic retry
+
+#### Scenario: Not found in admin mode
+- **WHEN** the not-found message is shown in admin mode
+- **THEN** the link "Ver todos los negocios" leads to `/?admin`, and the directory is shown in admin mode
 
 #### Scenario: No catalog
 - **WHEN** the business is active and its catalog has no products

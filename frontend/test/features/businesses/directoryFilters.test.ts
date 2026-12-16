@@ -174,17 +174,12 @@ describe('featuredBusinesses', () => {
 
 // directory spec, "Business tile", scenarios "Opening the store page" and "Admin mode"; add-store-page design D-6.
 describe('opensStorePage', () => {
-  it('is true for a business with a catalog outside admin mode', () => {
-    expect(opensStorePage(business({ id: 'a', hasCatalog: true }), false)).toBe(true);
+  it('is true for a business with a catalog', () => {
+    expect(opensStorePage(business({ id: 'a', hasCatalog: true }))).toBe(true);
   });
 
   it('is false for a business without a catalog', () => {
-    expect(opensStorePage(business({ id: 'a', hasCatalog: false }), false)).toBe(false);
-  });
-
-  it('is false in admin mode, so every tile opens the detail dialog', () => {
-    expect(opensStorePage(business({ id: 'a', hasCatalog: true }), true)).toBe(false);
-    expect(opensStorePage(business({ id: 'a', hasCatalog: false }), true)).toBe(false);
+    expect(opensStorePage(business({ id: 'a', hasCatalog: false }))).toBe(false);
   });
 });
 

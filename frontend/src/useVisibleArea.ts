@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore, type CSSProperties } from 'react';
+import { useLayoutEffect, useMemo, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 
 /** Less than this is a browser bar or rounding, not an on-screen keyboard. */
 const MIN_KEYBOARD_HEIGHT_PX = 100;
@@ -47,4 +47,22 @@ export function useVisibleArea(): VisibleAreaStyle | undefined {
     const [bottom = '0', height = '0'] = snapshot.split(' ');
     return { '--visible-bottom': `${bottom}px`, '--visible-height': `${height}px` };
   }, [snapshot]);
+}
+
+/**
+ * `useVisibleArea` for a dialog that holds the hours editor: the style rests it on the on-screen keyboard
+ * (business-editing spec, "Hours editor and the on-screen keyboard"). The smaller dialog can leave the text box out of
+ * view, so it is scrolled back into it, only when the height changes: the admin can then scroll to "Guardar"
+ * (fix-hours-editor-keyboard design D-2; edit-hours-on-store-page design D-7).
+ */
+export function useDialogAboveKeyboard(dialogRef: RefObject<HTMLDialogElement | null>): VisibleAreaStyle | undefined {
+  const visibleAreaStyle = useVisibleArea();
+  const visibleHeight = visibleAreaStyle?.['--visible-height'];
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (visibleHeight !== undefined && focused instanceof HTMLTextAreaElement && dialogRef.current?.contains(focused)) {
+      focused.scrollIntoView({ block: 'nearest' });
+    }
+  }, [visibleHeight, dialogRef]);
+  return visibleAreaStyle;
 }

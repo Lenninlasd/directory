@@ -67,13 +67,17 @@ export const storeCatalog: Catalog = {
 
 /**
  * Renders the store page of `businessId` with a fresh QueryClient, inside a router at its address. `fromTile` gives
- * that address the history state of a navigation from a directory tile (design D-3).
+ * that address the history state of a navigation from a directory tile (design D-3), and `adminMode` gives it `?admin`.
  */
-export function renderStorePage(businessId: string = BUSINESS_ID, { fromTile = false }: { fromTile?: boolean } = {}) {
+export function renderStorePage(
+  businessId: string = BUSINESS_ID,
+  { fromTile = false, adminMode = false }: { fromTile?: boolean; adminMode?: boolean } = {},
+) {
+  const path = `/store/${businessId}${adminMode ? '?admin' : ''}`;
   return renderWithRouter(
     <QueryClientProvider client={createQueryClient()}>
       <StorePage businessId={businessId} />
     </QueryClientProvider>,
-    fromTile ? { path: `/store/${businessId}`, state: fromDirectoryState() } : { path: `/store/${businessId}` },
+    fromTile ? { path, state: fromDirectoryState() } : { path },
   );
 }

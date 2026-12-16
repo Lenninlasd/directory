@@ -1,5 +1,5 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchBusinesses, type Business } from '../../../src/api/businesses.ts';
 import { Directory } from '../../../src/features/businesses/Directory.tsx';
@@ -59,7 +59,7 @@ const errorMessage = 'No pudimos cargar los negocios. Inténtalo de nuevo.';
 const title = 'Negocios en Alameda del Río';
 
 function renderDirectory(queryClient: QueryClient = createQueryClient()) {
-  return render(
+  return renderWithRouter(
     <QueryClientProvider client={queryClient}>
       <Directory />
     </QueryClientProvider>,
@@ -88,12 +88,12 @@ afterEach(() => {
 
 // Moved from BusinessList.test.tsx (spec 001). Assertions are kept; plan 003 section 8 lists what changed.
 describe('Directory: spec 001 states', () => {
-  it('shows "Cargando…" while the list is loading', () => {
+  it('shows "Cargando…" while the list is loading', async () => {
     fetchBusinessesMock.mockReturnValue(new Promise(() => {}));
 
     renderDirectory();
 
-    expect(screen.getByRole('status')).toHaveTextContent('Cargando…');
+    expect(await screen.findByRole('status')).toHaveTextContent('Cargando…');
   });
 
   it('shows one tile per business in API order inside the results section', async () => {
@@ -158,12 +158,12 @@ describe('Directory: spec 001 states', () => {
 });
 
 describe('Directory: header', () => {
-  it('shows the h1 title and no search field while loading', () => {
+  it('shows the h1 title and no search field while loading', async () => {
     fetchBusinessesMock.mockReturnValue(new Promise(() => {}));
 
     renderDirectory();
 
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   });
 
@@ -355,11 +355,12 @@ describe('Directory: tiles of businesses with a catalog', () => {
     business.id === BAKERY_ID ? { ...business, hasCatalog: true } : business,
   );
 
-  function renderDirectoryInRouter() {
+  function renderDirectoryInRouter(path = '/') {
     return renderWithRouter(
       <QueryClientProvider client={createQueryClient()}>
         <Directory />
       </QueryClientProvider>,
+      { path },
     );
   }
 
@@ -399,22 +400,27 @@ describe('Directory: tiles of businesses with a catalog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('opens the detail dialog from a tile with a catalog in admin mode', async () => {
-    window.history.replaceState(null, '', '/?admin');
-    try {
-      fetchBusinessesMock.mockResolvedValue(withCatalog);
-      const { router } = renderDirectoryInRouter();
-      const section = await screen.findByRole('region', { name: 'Todos los negocios' });
+  it('opens the store page in admin mode from a tile with a catalog, and opens no dialog', async () => {
+    fetchBusinessesMock.mockResolvedValue(withCatalog);
+    const { router } = renderDirectoryInRouter('/?admin');
 
-      fireEvent.click(within(section).getByRole('button', { name: 'Ver detalles de Panadería La Esquina' }));
+    fireEvent.click(await catalogLinkInResults());
 
-      expect(screen.getByRole('dialog')).toHaveAccessibleName('Panadería La Esquina');
-      expect(router.state.location.pathname).toBe('/');
-      expect(within(section).queryByRole('link', { name: 'Ver catálogo de Panadería La Esquina' })).not.toBeInTheDocument();
-      expect(within(section).getAllByText('Catálogo')).toHaveLength(1);
-    } finally {
-      window.history.replaceState(null, '', '/');
-    }
+    await waitFor(() => expect(router.state.location.href).toBe(`/store/${BAKERY_ID}?admin`));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens the detail dialog, with "Editar con IA" and no switch, from a tile without a catalog in admin mode', async () => {
+    fetchBusinessesMock.mockResolvedValue(withCatalog);
+    const { router } = renderDirectoryInRouter('/?admin');
+    const section = await screen.findByRole('region', { name: 'Todos los negocios' });
+
+    fireEvent.click(within(section).getByRole('button', { name: 'Ver detalles de Dulces de Ana' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Dulces de Ana' });
+    expect(within(dialog).getByRole('button', { name: 'Editar con IA' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument();
+    expect(router.state.location.href).toBe('/?admin');
   });
 });
 

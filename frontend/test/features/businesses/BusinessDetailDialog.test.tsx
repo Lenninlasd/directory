@@ -1,11 +1,12 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchBusinesses, type Business } from '../../../src/api/businesses.ts';
 import { Directory } from '../../../src/features/businesses/Directory.tsx';
 import { setAdminKey } from '../../../src/features/businesses/adminKey.ts';
 import { createQueryClient } from '../../../src/queryClient.ts';
 import { stubVisualViewport } from '../../fakeVisualViewport.ts';
+import { renderWithRouter } from '../../renderWithRouter.tsx';
 
 // Spec 003 FR-8, through the Directory that owns the dialog. Uses the test/setup.ts stand-ins for
 // showModal() and close() (plan R-1); Escape and the focus trap are native and checked by hand.
@@ -102,12 +103,18 @@ const description =
 const bakeryWithDescription: Business = { ...bakery, id: 'bakery-description', name: 'Panadería con descripción', description };
 const bakeryWithMarkup: Business = { ...bakery, id: 'bakery-markup', name: 'Panadería con marcas', description: '<b>Pan</b> artesanal' };
 
-async function renderDirectory(queryClient: QueryClient = createQueryClient(), businesses: Business[] = [cafe, desserts]) {
+/** `path` is the address the directory is opened at: `/?admin` for admin mode. */
+async function renderDirectory(
+  queryClient: QueryClient = createQueryClient(),
+  businesses: Business[] = [cafe, desserts],
+  path = '/',
+) {
   fetchBusinessesMock.mockResolvedValue(businesses);
-  render(
+  renderWithRouter(
     <QueryClientProvider client={queryClient}>
       <Directory />
     </QueryClientProvider>,
+    { path },
   );
   await screen.findByRole('region', { name: 'Todos los negocios' });
 }
@@ -558,10 +565,6 @@ describe('BusinessDetailDialog: page around it', () => {
 
 // Directory spec, "Business detail dialog" and "No hours in admin mode"; business-editing spec, "Admin mode".
 describe('BusinessDetailDialog: admin mode', () => {
-  afterEach(() => {
-    window.history.replaceState(null, '', '/');
-  });
-
   it('shows no editing control or admin text without ?admin', async () => {
     await renderDirectory(createQueryClient(), [bakery, tutoring]);
 
@@ -574,8 +577,7 @@ describe('BusinessDetailDialog: admin mode', () => {
   });
 
   it('shows "Editar con IA" in the "Horario" row with ?admin', async () => {
-    window.history.replaceState(null, '', '/?admin');
-    await renderDirectory(createQueryClient(), [bakery]);
+    await renderDirectory(createQueryClient(), [bakery], '/?admin');
 
     openTile(bakery);
 
@@ -585,8 +587,7 @@ describe('BusinessDetailDialog: admin mode', () => {
   });
 
   it('puts "Editar con IA" right after the "Horario" label, before the hours, so Tab follows what is seen', async () => {
-    window.history.replaceState(null, '', '/?admin');
-    await renderDirectory(createQueryClient(), [bakery]);
+    await renderDirectory(createQueryClient(), [bakery], '/?admin');
 
     openTile(bakery);
 
@@ -599,8 +600,7 @@ describe('BusinessDetailDialog: admin mode', () => {
   });
 
   it('shows the "Horario" row with "Sin horario registrado" for a business without hours', async () => {
-    window.history.replaceState(null, '', '/?admin=1');
-    await renderDirectory(createQueryClient(), [tutoring]);
+    await renderDirectory(createQueryClient(), [tutoring], '/?admin=1');
 
     openTile(tutoring);
 
@@ -610,26 +610,10 @@ describe('BusinessDetailDialog: admin mode', () => {
     expect(within(dialog).getByRole('button', { name: 'Editar con IA' })).toBeInTheDocument();
   });
 
-  // Business-editing spec, "Closed today control", scenarios "Where it is shown" and "No switch".
-  it('shows "Recibir pedidos hoy" under the "Horario" row for a business with a catalog, with its hint below', async () => {
-    window.history.replaceState(null, '', '/?admin');
-    const store: Business = { ...bakery, id: 'store', name: 'Panadería con catálogo', hasCatalog: true };
-    await renderDirectory(createQueryClient(), [store]);
-
-    openTile(store);
-
-    const dialog = screen.getByRole('dialog', { name: store.name });
-    const toggle = within(dialog).getByRole('switch', { name: 'Recibir pedidos hoy' });
-    const lastLine = within(dialog).getByText('Lunes a viernes · 8:00 a. m. – 6:00 p. m.');
-    const hint = within(dialog).getByText('Según el horario');
-    expect(lastLine.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(toggle.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(dialog).getByText('Horario').closest('div')).toContainElement(toggle);
-  });
-
+  // Business-editing spec, "Closed today control", scenario "No switch". A business with a catalog, which has the switch,
+  // opens its store page instead: BusinessInfoDialog.test.tsx.
   it('shows no switch in admin mode for a business without a catalog', async () => {
-    window.history.replaceState(null, '', '/?admin');
-    await renderDirectory(createQueryClient(), [bakery]);
+    await renderDirectory(createQueryClient(), [bakery], '/?admin');
 
     openTile(bakery);
 
@@ -648,8 +632,7 @@ describe('BusinessDetailDialog: admin mode', () => {
   });
 
   it('keeps the list and search working as usual', async () => {
-    window.history.replaceState(null, '', '/?admin');
-    await renderDirectory(createQueryClient(), [bakery, tutoring]);
+    await renderDirectory(createQueryClient(), [bakery, tutoring], '/?admin');
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar negocios' }), { target: { value: 'tutorías' } });
 
@@ -663,10 +646,6 @@ describe('BusinessDetailDialog: admin mode', () => {
 describe('BusinessDetailDialog: status line', () => {
   const OPEN_LINE = 'Abierto · cierra a las 6:00 p. m.';
   const FIRST_HOURS_LINE = 'Lunes a viernes · 8:00 a. m. – 6:00 p. m.';
-
-  afterEach(() => {
-    window.history.replaceState(null, '', '/');
-  });
 
   function isBefore(first: Element, second: Element): boolean {
     return (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
@@ -693,8 +672,7 @@ describe('BusinessDetailDialog: status line', () => {
   it('puts the line after "Editar con IA" in admin mode, so the Tab order does not change', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(MONDAY_NINE);
-    window.history.replaceState(null, '', '/?admin');
-    await renderDirectory(createQueryClient(), [bakery]);
+    await renderDirectory(createQueryClient(), [bakery], '/?admin');
 
     openTile(bakery);
 
@@ -724,8 +702,7 @@ describe('BusinessDetailDialog: status line', () => {
   ])('shows no line for a business without hours, %s', async (_case, address) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(MONDAY_NINE);
-    window.history.replaceState(null, '', address);
-    await renderDirectory(createQueryClient(), [tutoring]);
+    await renderDirectory(createQueryClient(), [tutoring], address);
 
     openTile(tutoring);
 
@@ -756,7 +733,6 @@ describe('BusinessDetailDialog: status line', () => {
 // layout, so these check what the dialog asks for; the place itself is checked on a phone.
 describe('BusinessDetailDialog: on-screen keyboard', () => {
   afterEach(() => {
-    window.history.replaceState(null, '', '/');
     sessionStorage.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -764,9 +740,8 @@ describe('BusinessDetailDialog: on-screen keyboard', () => {
 
   /** Opens the hours editor of a business, with a key kept for the tab. */
   async function openEditor(business: Business = bakery) {
-    window.history.replaceState(null, '', '/?admin');
     setAdminKey('test-key');
-    await renderDirectory(createQueryClient(), [business]);
+    await renderDirectory(createQueryClient(), [business], '/?admin');
     openTile(business);
     const dialog = screen.getByRole('dialog', { name: business.name });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Editar con IA' }));

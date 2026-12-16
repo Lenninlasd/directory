@@ -70,6 +70,33 @@ describe('route tree', () => {
   });
 });
 
+// business-editing spec, "Admin mode"; edit-hours-on-store-page design D-3: the address keeps a bare `?admin`.
+describe('search', () => {
+  it.each([
+    [{ admin: '' }, '?admin'],
+    [{}, ''],
+    [{ admin: '', q: 'a=' }, '?admin&q=a%3D'],
+  ])('writes the search %j as "%s"', async (search, address) => {
+    const router = createAppRouter(createMemoryHistory({ initialEntries: ['/'] }));
+    renderAppRouter(router);
+    await waitFor(() => expect(router.state.status).toBe('idle'));
+
+    await act(() => router.navigate({ to: STORE_ROUTE_PATH, params: { businessId: BUSINESS_ID }, search }));
+
+    expect(router.history.location.href).toBe(`/store/${BUSINESS_ID}${address}`);
+  });
+
+  it.each(['/?admin', `/store/${BUSINESS_ID}?admin`])('leaves the address %s as it is on load', async (path) => {
+    const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+
+    renderAppRouter(router);
+
+    await waitFor(() => expect(router.state.status).toBe('idle'));
+    expect(router.history.location.href).toBe(path);
+    expect(router.state.location.searchStr).toBe('?admin');
+  });
+});
+
 // add-store-page design D-3: a store page opened from a tile carries a flag in its history entry.
 describe('history state', () => {
   it('keeps the fromDirectory flag of a navigation, and going back returns to /', async () => {

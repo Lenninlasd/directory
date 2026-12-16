@@ -9,7 +9,7 @@ import {
 } from '@tanstack/react-router';
 import { Directory } from './features/businesses/Directory.tsx';
 import { StorePage } from './features/store/StorePage.tsx';
-import { STORE_ROUTE_PATH } from './navigation.ts';
+import { STORE_ROUTE_PATH, stringifySearch } from './navigation.ts';
 
 // add-store-page design D-4: the directory is always rendered, and hidden while the store page is shown, so its
 // search text, category, and featured row are kept for the way back. It restores its scroll and focus when it is
@@ -52,6 +52,7 @@ export function createAppRouter(history: RouterHistory = createBrowserHistory())
   return createRouter({
     routeTree,
     history,
+    stringifySearch,
     // add-store-page design D-5: the directory restores its own scroll and focus on the way back. Even with
     // scroll restoration off, the router scrolls the window to the top after every navigation, the back
     // button included, which `resetScroll` cannot prevent. A function that returns false turns that off.

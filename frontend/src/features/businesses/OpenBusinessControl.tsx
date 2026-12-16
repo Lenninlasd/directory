@@ -2,10 +2,12 @@ import { Link } from '@tanstack/react-router';
 import type { Business } from '../../api/businesses.ts';
 import { fromDirectoryState, isPlainClick, STORE_ROUTE_PATH } from '../../navigation.ts';
 import { strings } from '../../strings.ts';
+import { adminSearch } from './adminMode.ts';
 import { opensStorePage } from './directory.ts';
 
 interface OpenBusinessControlProps {
   business: Pick<Business, 'id' | 'name' | 'hasCatalog'>;
+  /** The link to the store page keeps admin mode (directory spec, "Store page address"). */
   adminMode: boolean;
   /**
    * Called with the control that was activated: the "Ver detalles" button, so focus can return to it when the dialog
@@ -23,11 +25,12 @@ const className =
  * for a business with a catalog, and otherwise the button that opens the dialog (add-store-page design D-6).
  */
 export function OpenBusinessControl({ business, adminMode, onOpen }: OpenBusinessControlProps) {
-  return opensStorePage(business, adminMode) ? (
+  return opensStorePage(business) ? (
     // A real link: a plain click navigates in the app, and a click with Ctrl or Cmd opens a new tab.
     <Link
       to={STORE_ROUTE_PATH}
       params={{ businessId: business.id }}
+      search={adminSearch(adminMode)}
       state={fromDirectoryState()}
       onClick={(event) => {
         if (isPlainClick(event)) {

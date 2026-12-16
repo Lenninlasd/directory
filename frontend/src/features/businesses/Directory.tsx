@@ -7,7 +7,7 @@ import { useClock } from '../../useClock.ts';
 import { isLongEnough } from '../assistant/assistantKey.ts';
 import { AssistantSection } from '../assistant/AssistantSection.tsx';
 import { useAssistant } from '../assistant/useAssistant.ts';
-import { isAdminMode } from './adminMode.ts';
+import { useAdminMode } from './adminMode.ts';
 import { BusinessDetailDialog } from './BusinessDetailDialog.tsx';
 import { BusinessResults } from './BusinessResults.tsx';
 import { CategoryFilter } from './CategoryFilter.tsx';
@@ -54,8 +54,7 @@ export function Directory({ isHidden = false }: DirectoryProps) {
   const openerRef = useRef<HTMLElement | null>(null);
   const storeOpenerRef = useRef<StoreOpener | null>(null);
   const wasHiddenRef = useRef(isHidden);
-  // Read once: admin mode lasts as long as the page (business-editing spec, "Admin mode"; design D-13).
-  const [adminMode] = useState(() => isAdminMode(window.location.search));
+  const adminMode = useAdminMode();
   // One clock for every tile, in the directory's time zone: one interval, not one per tile (add-store-open-status
   // design D-7).
   const clock = useClock(DIRECTORY_TIME_ZONE);
@@ -119,7 +118,7 @@ export function Directory({ isHidden = false }: DirectoryProps) {
   };
 
   const handleOpen = (business: Business, trigger: HTMLElement) => {
-    if (opensStorePage(business, adminMode)) {
+    if (opensStorePage(business)) {
       // The tile's link navigates by itself; this keeps what the way back restores. It is kept after the way back, so
       // going forward and back again restores the same place (scenario "Going forward").
       storeOpenerRef.current = { scrollY: window.scrollY, link: trigger };
