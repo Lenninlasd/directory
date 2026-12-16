@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Store page product photos
-In a catalog where at least one product has a photo, every product SHALL have a square at its left: its photo, or its initial when it has none. The square SHALL be 80 px wide on phones and 112 px from 640 px. A catalog with no photos SHALL keep its layout without squares. Products shown as one with a row per variant SHALL share one square.
+In a catalog where at least one product has a photo, every product SHALL have a square at its left: its photo, or its initial when it has none. The square SHALL be 80 px wide on phones and 112 px from 640 px. Outside admin mode, a catalog with no photos SHALL have no squares. Products shown as one with a row per variant SHALL share one square.
 
 #### Scenario: A product with a photo
 - **WHEN** a product with a photo is shown
@@ -15,7 +15,11 @@ In a catalog where at least one product has a photo, every product SHALL have a 
 
 #### Scenario: A catalog with no photos
 - **WHEN** no product of the catalog has a photo
-- **THEN** the products are shown as defined by "Store page catalog" and "Store page quantities", with no square
+- **THEN** the products are shown as defined by "Store page catalog" and "Store page quantities", with no square, unless admin mode shows them
+
+#### Scenario: Admin mode
+- **WHEN** the store page is in admin mode in an environment that accepts photos
+- **THEN** every product has its square, in any catalog, and "Product photo control" of the business-editing spec adds the button that changes the photo
 
 #### Scenario: Sizes of a product
 - **WHEN** "Napoleón" has the rows "1 Libra", with no photo, and "1/2 Libra", with one
@@ -159,7 +163,7 @@ The directory SHALL NOT include the features in the table of the first scenario.
 | Online payment, order tracking, or orders received or stored by the site | An order is a WhatsApp message the visitor sends ("Store page order message"). The site keeps the order only in the visitor's browser tab ("Store page order memory"). |
 | Searching or filtering inside a catalog | The category bar only scrolls to a section. |
 | A confirmation dialog for leaving the site | |
-| Managing businesses or categories through the product, except opening hours in admin mode and catalogs through the admin catalog routes | The team loads all other business data with the import command (business-import spec). Categories are free text. Opening hours are edited as defined in the business-editing spec. Catalogs are imported, reviewed, and published as defined in the business-catalog spec. |
+| Managing businesses or categories through the product, except opening hours and product photos in admin mode and catalogs through the admin catalog routes | The team loads all other business data with the import command (business-import spec). Categories are free text. Opening hours are edited as defined in the business-editing spec. Catalogs are imported, reviewed, and published as defined in the business-catalog spec. |
 | Business owner accounts and ownership claims | |
 | User accounts, login, favorites, reviews, ratings | Admin mode uses one shared key, not an account. |
 | Embedded maps, directions, choosing a delivery address | The header only names the area. The dialog and the store page only link to the business's own Google Maps listing ("Maps link"). |

@@ -16,9 +16,9 @@ A product of the catalog file MAY name one photo, as a path relative to the fold
 | Format | JPEG or WebP, recognized by its content and not by its name |
 | Size | At most 150 KB (153,600 bytes) |
 
-#### Scenario: A product without a photo
-- **WHEN** a product has no `photo` field, or its value is `null`
-- **THEN** the file is valid, and the product has no photo
+#### Scenario: A file without photos
+- **WHEN** no product of the file has a `photo` field
+- **THEN** the file is valid, and its products get photos only by "Photos kept by an import"
 
 #### Scenario: One photo breaks a rule
 - **WHEN** a photo is missing, is a PNG, or weighs 200 KB, and the rest of the file is valid
@@ -58,6 +58,72 @@ With the apply option, the import command SHALL upload the photos to the photo s
 #### Scenario: A changed photo
 - **WHEN** a photo file is replaced by another image with the same path and the file is applied again
 - **THEN** the new image is stored under its own name, and the published catalog keeps the old one until the new draft is published
+
+### Requirement: Photos kept by an import
+When no product of the file with a given category and name has a `photo` field, the import command SHALL give those products the photo that the business's published catalog has for that same category and name, if it has one. When one of them has the field, the file SHALL decide the photo of all of them, and `null` SHALL mean no photo.
+
+#### Scenario: A new menu over a catalog with photos
+- **WHEN** a photo was added to "Napoleón" from the store page, and a new file without `photo` fields has "Napoleón" in the same category with another price
+- **THEN** the draft has the new price and the same photo
+
+#### Scenario: The file has a photo
+- **WHEN** the file names a photo for a product whose published one has another photo
+- **THEN** the draft has the photo of the file
+
+#### Scenario: One size names the photo
+- **WHEN** the file has "Napoleón" with the sizes "1 Libra", with no `photo` field, and "1/2 Libra", with a photo
+- **THEN** "1 Libra" has no photo in the draft, and the store page shows the photo of the file for both sizes
+
+#### Scenario: Removing a photo with the file
+- **WHEN** the file has `"photo": null` for a product whose published one has a photo
+- **THEN** the product has no photo in the draft
+
+#### Scenario: A renamed or moved product
+- **WHEN** the file has the product with another name or in another category
+- **THEN** it has no photo in the draft, unless the file names one
+
+#### Scenario: What the dry run says
+- **WHEN** the command runs without the apply option
+- **THEN** its summary also has how many products would keep a published photo
+
+### Requirement: Product photo update
+`PUT /businesses/{id}/catalog/photo` SHALL take `{ "productIds", "photo" }`, with 1 to 50 ids of published products and a stored name in the form of "Photo upload", or `null` to remove the photo. It SHALL set the photo of those products, in the published catalog and in the open draft, all at once, and return `200` with the published catalog. It SHALL follow "Admin key" and "Editing an inactive or unknown business" of the business-editing spec.
+
+#### Scenario: Adding a photo to a published product
+- **WHEN** an authorized client sends the ids of the two sizes of "Napoleón" and a stored name
+- **THEN** the response is `200` with the body of "Public catalog", both products have that photo from then on, and no id, price, text, or position changes
+
+#### Scenario: The fingerprint follows
+- **WHEN** a photo of a published catalog changes with this route
+- **THEN** the import record of that catalog holds the fingerprint of its products with the new photo, so `promote-catalog` sees a change and can promote it
+
+#### Scenario: An open draft
+- **WHEN** the business has an open draft with products of the same category and name
+- **THEN** those get the same photo, and the revision of the draft is 1 higher
+
+#### Scenario: Two photos at the same time
+- **WHEN** two requests change photos of different products of a business at the same time
+- **THEN** both photos are stored, and the fingerprint covers both
+
+#### Scenario: An invalid request
+- **WHEN** the body has another field, lacks one, has no ids, more than 50, a repeated id, or one that is not a UUID, or the photo has another form
+- **THEN** the response is `400` with `{ "error": "invalid_photo" }`, and nothing changes
+
+#### Scenario: Products that are no longer published
+- **WHEN** one of the ids is not a published product of that business, for example because its catalog was published again
+- **THEN** the response is `409` with `{ "error": "catalog_changed" }`, and nothing changes
+
+#### Scenario: A promoted catalog
+- **WHEN** the published catalog was written by `promote-catalog`, which is always the case in `prod`
+- **THEN** the response is `409` with `{ "error": "promoted_catalog" }`, and nothing changes, since a catalog reaches `prod` only by promotion
+
+#### Scenario: Order of the checks when changing a photo
+- **WHEN** a request breaks more than one rule
+- **THEN** after the admin key, the response is the first that fails of: the body (`invalid_photo`), the business (`not_found`), a promoted catalog (`promoted_catalog`), and the ids (`catalog_changed`)
+
+#### Scenario: Logs and failures
+- **WHEN** the route is called
+- **THEN** it writes one log line as the other admin catalog routes do, and a failure of the database is answered with `500` and `{ "error": "internal_error" }`
 
 ## MODIFIED Requirements
 
@@ -150,7 +216,7 @@ A person SHALL store a catalog file as the draft of one active business of `dev`
 
 #### Scenario: The photo is kept
 - **WHEN** an authorized client saves a product that has a photo
-- **THEN** the product keeps its photo, and a body with a `photo` field is refused with `invalid_item`, since a photo changes only with a new file
+- **THEN** the product keeps its photo, and a body with a `photo` field is refused with `invalid_item`, since a photo changes with a new file or with "Product photo update"
 
 #### Scenario: Excluding a product
 - **WHEN** an authorized client saves a product with `"excluded": true`
@@ -194,6 +260,10 @@ The fingerprint of a published catalog SHALL be the SHA-256, as 64 lowercase hex
 #### Scenario: Catalogs published before photos existed
 - **WHEN** a catalog without photos was published before this rule included them
 - **THEN** its fingerprint is the same as before, so it can still be promoted and compared
+
+#### Scenario: A photo changed after publishing
+- **WHEN** a photo changes with "Product photo update"
+- **THEN** the fingerprint is computed again from the published products and stored in the import record, all at once
 
 #### Scenario: Any visible change
 - **WHEN** a price, a text, a photo, the currency, the order, or the set of products of a catalog changes
@@ -283,8 +353,8 @@ The business catalog SHALL NOT include the items in the table of the first scena
 | Keeping product ids across publishes | The store page addresses a business, never a product. An order kept in a browser tab drops the products a new publish replaced ("Store page order memory" of the directory spec). |
 | Drops, reservations, stock, "Agotado", and changes by prompt | Later steps of the store. The store page orders only from the published products. |
 | Undoing a publish | The previous file is imported, published, and promoted again. |
-| Uploading photos from the site, or changing one through the API | Photos come with the catalog file ("Product photo files"). A photo is changed by importing the file again. |
-| Several photos per product, and resizing or converting photos | One photo per product, prepared before the import. |
+| Photos uploaded by the owners of the businesses or by visitors | The team adds them, with the catalog file or in admin mode. |
+| Several photos per product, and resizing or converting photos in the import command | One photo per product. Photos of the file are prepared before the import; admin mode reduces its own. |
 | Currencies other than `COP` and `EUR` | |
 
 #### Scenario: A change proposes an excluded item
