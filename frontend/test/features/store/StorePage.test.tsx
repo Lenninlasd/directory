@@ -1,7 +1,10 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchBusinesses, type Business } from '../../../src/api/businesses.ts';
 import { CatalogNotFoundError, fetchCatalog, type Catalog } from '../../../src/api/catalog.ts';
+import { saveClosedToday } from '../../../src/api/closedToday.ts';
+import { interpretOpeningHours, saveOpeningHours } from '../../../src/api/openingHours.ts';
+import { setAdminKey } from '../../../src/features/businesses/adminKey.ts';
 import {
   BUSINESS_ID,
   catalogProduct,
@@ -16,6 +19,12 @@ vi.mock('../../../src/api/businesses.ts', () => ({ fetchBusinesses: vi.fn() }));
 vi.mock('../../../src/api/catalog.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../src/api/catalog.ts')>()),
   fetchCatalog: vi.fn(),
+}));
+vi.mock('../../../src/api/closedToday.ts', () => ({ saveClosedToday: vi.fn() }));
+vi.mock('../../../src/api/openingHours.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/api/openingHours.ts')>()),
+  interpretOpeningHours: vi.fn(),
+  saveOpeningHours: vi.fn(),
 }));
 
 const fetchBusinessesMock = vi.mocked(fetchBusinesses);
@@ -145,6 +154,16 @@ describe('StorePage states', () => {
       renderStorePage();
 
       await expectNotFound();
+    });
+
+    // Scenario "Not found in admin mode".
+    it('links to the directory in admin mode when the page is in admin mode', async () => {
+      fetchBusinessesMock.mockReturnValue(never());
+
+      renderStorePage('abc', { adminMode: true });
+
+      expect(await screen.findByText('No encontramos este negocio')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Ver todos los negocios' })).toHaveAttribute('href', '/?admin');
     });
 
     it('shows at once, with no automatic retry, when the catalog route answers 404', async () => {
@@ -280,10 +299,14 @@ describe('StorePage scroll and focus', () => {
 });
 
 /** Renders the page of a loaded business and catalog, and waits for its main heading. */
-async function renderLoadedPage(business: Business = storeBusiness(), catalog: Catalog = storeCatalog) {
+async function renderLoadedPage(
+  business: Business = storeBusiness(),
+  catalog: Catalog = storeCatalog,
+  { adminMode = false }: { adminMode?: boolean } = {},
+) {
   fetchBusinessesMock.mockResolvedValue([business]);
   fetchCatalogMock.mockResolvedValue(catalog);
-  const result = renderStorePage(business.id);
+  const result = renderStorePage(business.id, { adminMode });
   await screen.findByRole('heading', { level: 1, name: business.name });
   return result;
 }
@@ -938,5 +961,81 @@ describe('StorePage while closed', () => {
     expect(addButton('Bebidas', 'Limonada')).not.toHaveAttribute('aria-disabled');
     expect(within(orderColumn()).getByRole('link', { name: SEND })).toBeInTheDocument();
     expect(screen.queryByText(CLOSED_NOTICE)).not.toBeInTheDocument();
+  });
+});
+
+// business-editing spec, "Admin mode", scenarios "A visitor" and "A store page in admin mode"; directory spec, "Store
+// page information dialog", scenario "After saving".
+describe('StorePage in admin mode', () => {
+  /** Opens "Información del negocio" from the left column. */
+  function openInfoDialog(): HTMLElement {
+    fireEvent.click(within(summary()).getByRole('button', { name: 'Información del negocio' }));
+    return screen.getByRole('dialog', { name: 'Panadería La Esquina' });
+  }
+
+  it('shows the new hours of today in the summary and over the category list after a save', async () => {
+    setAdminKey('the-key');
+    await renderLoadedPage(storeBusiness(), storeCatalog, { adminMode: true });
+    expect(summary()).toHaveTextContent('Hoy · 8:00 a. m. – 2:00 p. m.');
+    const openingHours = [{ dayOfWeek: 6, opens: '08:00', closes: '12:00' }];
+    vi.mocked(interpretOpeningHours).mockResolvedValue({ understood: true, openingHours });
+    vi.mocked(saveOpeningHours).mockResolvedValue(openingHours);
+
+    const dialog = openInfoDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Editar con IA' }));
+    const textBox = within(dialog).getByRole('textbox', { name: '¿Qué cambia en el horario?' });
+    fireEvent.change(textBox, { target: { value: 'solo los sábados de 8 a 12' } });
+    fireEvent.keyDown(textBox, { key: 'Enter' });
+    const save = await within(dialog).findByRole('button', { name: 'Guardar' });
+    fetchBusinessesMock.mockResolvedValue([storeBusiness({ openingHours })]);
+    fireEvent.click(save);
+    await within(dialog).findByText('Horario actualizado');
+
+    expect(summary()).toHaveTextContent('Hoy · 8:00 a. m. – 12:00 p. m.');
+    const [categoryList] = screen.getAllByRole('navigation', { name: 'Categorías del catálogo', hidden: true });
+    expect(categoryList).toHaveTextContent('Hoy · 8:00 a. m. – 12:00 p. m.');
+  });
+
+  // business-editing spec, "Closed today control", scenarios "Closing" and "Reopening".
+  it('shows the store closed today once the switch is turned off, and its hours again once it is turned on', async () => {
+    setAdminKey('the-key');
+    await renderLoadedPage(storeBusiness(), storeCatalog, { adminMode: true });
+    const dialog = openInfoDialog();
+    const toggle = within(dialog).getByRole('switch', { name: 'Recibir pedidos hoy' });
+
+    vi.mocked(saveClosedToday).mockResolvedValue('2026-12-05');
+    fetchBusinessesMock.mockResolvedValue([storeBusiness({ closedOn: '2026-12-05' })]);
+    fireEvent.click(toggle);
+    await within(dialog).findByText('Estado actualizado');
+
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(summary()).toHaveTextContent('Cerrado hoy · abre el lunes a las 7:00 a. m.');
+    expect(summary()).toHaveTextContent('Hoy · Cerrado');
+    expect(within(dialog).getByText('Hoy · Cerrado')).toBeInTheDocument();
+
+    vi.mocked(saveClosedToday).mockResolvedValue(null);
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(summary()).toHaveTextContent('Abierto · cierra a las 2:00 p. m.'));
+
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(summary()).toHaveTextContent('Hoy · 8:00 a. m. – 2:00 p. m.');
+  });
+
+  it.each([
+    ['in admin mode, outside the information dialog', true],
+    ['outside admin mode', false],
+  ])('shows no editing control %s', async (_case, adminMode) => {
+    await renderLoadedPage(storeBusiness(), storeCatalog, { adminMode });
+    const adminTexts = /Editar con IA|Clave de administrador|Sin horario registrado|Recibir pedidos hoy/;
+
+    const openTexts = () =>
+      screen.queryAllByText(adminTexts).filter((element) => element.closest('dialog:not([open])') === null);
+    expect(openTexts()).toEqual([]);
+
+    if (!adminMode) {
+      openInfoDialog();
+      expect(openTexts()).toEqual([]);
+    }
   });
 });

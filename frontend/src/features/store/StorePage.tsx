@@ -5,6 +5,7 @@ import { DIRECTORY_TIME_ZONE } from '../../clock.ts';
 import { isFromDirectory } from '../../navigation.ts';
 import { strings } from '../../strings.ts';
 import { useClock } from '../../useClock.ts';
+import { adminSearch, useAdminMode } from '../businesses/adminMode.ts';
 import { useBusinesses } from '../businesses/useBusinesses.ts';
 import { BusinessInfoDialog } from './BusinessInfoDialog.tsx';
 import { BusinessSummary } from './BusinessSummary.tsx';
@@ -78,6 +79,9 @@ export function StorePage({ businessId }: StorePageProps) {
   // One clock for the page, in the directory's time zone: the status and the hours of today follow it within one
   // minute (directory spec, "Store open status"; add-store-open-status design D-7).
   const clock = useClock(DIRECTORY_TIME_ZONE);
+  // Admin mode changes only the information dialog, and the links to the directory keep it (business-editing spec,
+  // "Admin mode").
+  const adminMode = useAdminMode();
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   // The summary is rendered twice, so the button that opened the dialog is kept to give focus back to it.
   const infoOpenerRef = useRef<HTMLButtonElement | null>(null);
@@ -152,7 +156,7 @@ export function StorePage({ businessId }: StorePageProps) {
         <h1 ref={setMainText} tabIndex={-1} className="font-display text-3xl font-normal tracking-tight focus:outline-none">
           {strings.storeNotFound}
         </h1>
-        <Link to="/" className={buttonClassName}>
+        <Link to="/" search={adminSearch(adminMode)} className={buttonClassName}>
           {strings.viewAllBusinesses}
         </Link>
       </div>
@@ -270,7 +274,14 @@ export function StorePage({ businessId }: StorePageProps) {
             </section>
           )}
         </div>
-        <BusinessInfoDialog business={business} todayHours={today} open={isInfoOpen} onClose={closeInfo} />
+        <BusinessInfoDialog
+          business={business}
+          todayHours={today}
+          today={clock.date}
+          adminMode={adminMode}
+          open={isInfoOpen}
+          onClose={closeInfo}
+        />
         {orderPanelProps !== null && (
           <>
             {/* Below `xl`: the bar at the bottom while the order has units, and the side panel it opens. */}
@@ -312,7 +323,7 @@ export function StorePage({ businessId }: StorePageProps) {
   return (
     // The bottom padding leaves room for the bar at the bottom below `xl`.
     <div className="min-h-screen bg-cream pb-32 font-text text-espresso xl:pb-20">
-      <StoreTopBar />
+      <StoreTopBar adminMode={adminMode} />
       <main className={storeContainerClassName}>{content}</main>
     </div>
   );

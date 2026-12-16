@@ -8,7 +8,7 @@ import { BusinessTile } from './BusinessTile.tsx';
 interface FeaturedSectionProps {
   /** Businesses with a store, already chosen by featuredBusinesses(). */
   businesses: readonly Business[];
-  /** In admin mode every tile opens the detail dialog. Off unless the directory says so. */
+  /** In admin mode a tile opens its store page in admin mode. Off unless the directory says so. */
   adminMode?: boolean;
   onOpen: (business: Business, trigger: HTMLElement) => void;
   /** The directory's one clock, for the status of each tile (add-store-open-status design D-7, D-12). */

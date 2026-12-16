@@ -194,18 +194,29 @@ describe('BusinessTile of a business with a catalog', () => {
     expect(router.history.location.pathname).toBe('/');
   });
 
-  it('keeps the "Ver detalles" button in admin mode, and still shows the label', async () => {
+  it('is a link to its store page in admin mode too, which keeps ?admin, and still shows the label', async () => {
     const onOpen = vi.fn();
-    const { router } = renderWithRouter(<BusinessTile business={catalogBakery} adminMode onOpen={onOpen} />);
+    const { router } = renderWithRouter(<BusinessTile business={catalogBakery} adminMode onOpen={onOpen} />, {
+      path: '/?admin',
+    });
 
-    const button = await screen.findByRole('button', { name: 'Ver detalles de Panadería La Esquina' });
+    const link = await screen.findByRole('link', { name: catalogLinkName });
+    expect(link).toHaveAttribute('href', `/store/${bakery.id}?admin`);
     expect(screen.getByText('Catálogo')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver detalles de Panadería La Esquina' })).not.toBeInTheDocument();
+
+    fireEvent.click(link);
+
+    expect(onOpen).toHaveBeenCalledWith(link);
+    await waitFor(() => expect(router.state.location.href).toBe(`/store/${bakery.id}?admin`));
+    expect(isFromDirectory(router.state.location.state)).toBe(true);
+  });
+
+  it('keeps the "Ver detalles" button in admin mode for a business without a catalog', async () => {
+    renderWithRouter(<BusinessTile business={bakery} adminMode onOpen={() => {}} />, { path: '/?admin' });
+
+    expect(await screen.findByRole('button', { name: 'Ver detalles de Panadería La Esquina' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: catalogLinkName })).not.toBeInTheDocument();
-
-    fireEvent.click(button);
-
-    expect(onOpen).toHaveBeenCalledWith(button);
-    expect(router.history.location.pathname).toBe('/');
   });
 
   it('is unchanged for a business without a catalog: the "Ver detalles" button and no label', async () => {
@@ -308,7 +319,7 @@ describe('BusinessTile open status', () => {
   it('shows the status in admin mode too', async () => {
     renderWithRouter(<BusinessTile business={catalogBakery} adminMode openStatus={open} onOpen={() => {}} />);
 
-    await screen.findByRole('button', { name: 'Ver detalles de Panadería La Esquina' });
+    await screen.findByRole('link', { name: catalogLinkName });
     expect(catalogPill()).toHaveTextContent('CatálogoAbierto');
   });
 

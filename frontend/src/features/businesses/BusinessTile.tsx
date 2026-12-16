@@ -15,7 +15,7 @@ interface BusinessTileProps {
   business: Business;
   /** Highlighted in the name and the category (directory spec, "Search", scenario "Highlight"). */
   searchText?: string;
-  /** In admin mode every tile opens the detail dialog (directory spec, "Business tile", scenario "Admin mode"). */
+  /** In admin mode a tile opens its store page in admin mode (directory spec, "Business tile", scenario "Admin mode"). */
   adminMode?: boolean;
   /** Called with the control that was activated (OpenBusinessControl). */
   onOpen: (trigger: HTMLElement) => void;

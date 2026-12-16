@@ -18,7 +18,7 @@ interface BusinessResultsProps {
   isAssistantShown?: boolean;
   /** The product the assistant cites for a business, by business id. */
   citedProducts?: ReadonlyMap<string, AssistantProduct | null>;
-  /** In admin mode every tile opens the detail dialog. Off unless the directory says so. */
+  /** In admin mode a tile opens its store page in admin mode. Off unless the directory says so. */
   adminMode?: boolean;
   onOpen: (business: Business, trigger: HTMLElement) => void;
   /** The directory's one clock, for the status of each tile (add-store-open-status design D-7, D-12). */

@@ -1,10 +1,20 @@
-import type { HistoryState } from '@tanstack/react-router';
+import { stringifySearchWith, type HistoryState } from '@tanstack/react-router';
 
-// The route path and the history state that the directory and the store page share. They live apart from
+// The route path, the way an address is written, and the history state that the directory and the store page share. They live apart from
 // `router.tsx`, which imports both screens, so neither screen imports the router module back.
 
 /** The path of the store page, in the router's syntax (directory spec, "Store page address"). */
 export const STORE_ROUTE_PATH = '/store/$businessId';
+
+const stringifySearchValues = stringifySearchWith(JSON.stringify, JSON.parse);
+
+/**
+ * Writes the query string of an address as the router does by default, but with no `=` after a parameter with an empty
+ * value, so admin mode stays `?admin` (edit-hours-on-store-page design D-3). An `=` inside a value is written `%3D`.
+ */
+export function stringifySearch(search: Record<string, unknown>): string {
+  return stringifySearchValues(search).replace(/=(?=&|$)/g, '');
+}
 
 // add-store-page design D-3: a store page opened from a tile carries this flag in its history entry, so
 // "Volver al directorio" can go back instead of adding an entry. `HistoryState` is meant to be extended

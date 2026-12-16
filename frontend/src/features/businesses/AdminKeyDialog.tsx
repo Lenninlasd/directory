@@ -13,7 +13,7 @@ interface AdminKeyDialogProps {
 }
 
 /**
- * Asks for the admin key in its own modal dialog, over the detail dialog (design D-19). A native
+ * Asks for the admin key in its own modal dialog, over the dialog that holds it (design D-19). A native
  * `<dialog>`: the browser stacks it on top, traps the focus in it, and closes it with Escape.
  */
 export function AdminKeyDialog({ open, rejected, onSubmit, onClose }: AdminKeyDialogProps) {

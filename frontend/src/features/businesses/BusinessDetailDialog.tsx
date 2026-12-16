@@ -1,19 +1,18 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Business } from '../../api/businesses.ts';
 import type { Clock } from '../../clock.ts';
 import { strings } from '../../strings.ts';
-import { useVisibleArea } from '../../useVisibleArea.ts';
+import { useDialogAboveKeyboard } from '../../useVisibleArea.ts';
 import { OpenStatusBadge } from '../store/OpenStatusBadge.tsx';
 import { openStatus, type OpenStatus } from '../store/openStatus.ts';
 import { AdminKeyDialog } from './AdminKeyDialog.tsx';
-import { getAdminKey, setAdminKey } from './adminKey.ts';
 import { CategoryCover } from './CategoryCover.tsx';
-import { ClosedTodaySwitch } from './ClosedTodaySwitch.tsx';
 import { CloseIcon, ExternalLinkIcon, MagicPencilIcon } from './icons.tsx';
 import { instagramLinkText } from './instagram.ts';
 import { formatOpeningHours } from './openingHours.ts';
 import { OpeningHoursEditor } from './OpeningHoursEditor.tsx';
 import { StoreTypeBadge } from './StoreTypeBadge.tsx';
+import { useOpeningHoursEditing } from './useOpeningHoursEditing.ts';
 import { websiteLinkText } from './website.ts';
 import { WhatsAppButton } from './WhatsAppButton.tsx';
 
@@ -24,7 +23,7 @@ interface BusinessDetailDialogProps {
   onClose: () => void;
   /** Admin mode adds the opening hours editing controls (business-editing spec, "Admin mode"). */
   adminMode: boolean;
-  /** Directory's clock: the status line and today's date for "Recibir pedidos hoy" (add-store-open-status D-7, D-9). */
+  /** Directory's clock, for the status line (add-store-open-status design D-7). */
   clock: Clock;
 }
 
@@ -49,17 +48,7 @@ export function BusinessDetailDialog({ business, onClose, adminMode, clock }: Bu
     }
   }, [business]);
 
-  // While the on-screen keyboard is open, the dialog rests on it (business-editing spec, "Hours editor and the
-  // on-screen keyboard"). The smaller dialog can leave the text box out of view, so it is scrolled back into it, only
-  // when the height changes: the admin can then scroll to "Guardar" (fix-hours-editor-keyboard design D-2).
-  const visibleAreaStyle = useVisibleArea();
-  const visibleHeight = visibleAreaStyle?.['--visible-height'];
-  useLayoutEffect(() => {
-    const focused = document.activeElement;
-    if (visibleHeight !== undefined && focused instanceof HTMLTextAreaElement && dialogRef.current?.contains(focused)) {
-      focused.scrollIntoView({ block: 'nearest' });
-    }
-  }, [visibleHeight]);
+  const visibleAreaStyle = useDialogAboveKeyboard(dialogRef);
 
   const close = () => dialogRef.current?.close();
 
@@ -67,12 +56,15 @@ export function BusinessDetailDialog({ business, onClose, adminMode, clock }: Bu
   const status: OpenStatus =
     business === null ? { kind: 'none' } : openStatus(business.openingHours, business.closedOn, clock);
 
-  // Editing state is kept by business id, so it never carries over to another business (design D-14).
-  const [editingBusinessId, setEditingBusinessId] = useState<string | null>(null);
-  const [savedBusinessId, setSavedBusinessId] = useState<string | null>(null);
-  // The business whose "Editar con IA" is waiting for the admin key (design D-19).
-  const [keyRequestBusinessId, setKeyRequestBusinessId] = useState<string | null>(null);
-  const isEditing = business !== null && editingBusinessId === business.id;
+  const {
+    isEditing,
+    editButtonRef,
+    startEditing,
+    keyDialogProps,
+    editorProps,
+    savedMessage,
+    reset: resetEditing,
+  } = useOpeningHoursEditing(business);
 
   // The description shows three lines until "Ver más", kept by business id like the editing state
   // (directory spec, "Business description"; import-businesses design D-10).
@@ -88,39 +80,6 @@ export function BusinessDetailDialog({ business, onClose, adminMode, clock }: Bu
     }
   }, [business, isDescriptionExpanded]);
 
-  // When the panel closes, focus goes back to "Editar con IA", since the focused control was removed.
-  const editButtonRef = useRef<HTMLButtonElement>(null);
-  const returnFocusToEditButtonRef = useRef(false);
-  useEffect(() => {
-    if (!isEditing && returnFocusToEditButtonRef.current) {
-      returnFocusToEditButtonRef.current = false;
-      editButtonRef.current?.focus();
-    }
-  }, [isEditing]);
-
-  const openEditor = (businessId: string) => {
-    setSavedBusinessId(null);
-    setEditingBusinessId(businessId);
-  };
-  // The key is asked for once per tab, in its own dialog, before the panel opens.
-  const startEditing = (businessId: string) => {
-    if (getAdminKey() === null) {
-      setKeyRequestBusinessId(businessId);
-    } else {
-      openEditor(businessId);
-    }
-  };
-  const continueWithKey = (businessId: string, adminKey: string) => {
-    setAdminKey(adminKey);
-    setKeyRequestBusinessId(null);
-    openEditor(businessId);
-  };
-  const closeEditor = (savedBusinessIdOrNull: string | null) => {
-    returnFocusToEditButtonRef.current = true;
-    setEditingBusinessId(null);
-    setSavedBusinessId(savedBusinessIdOrNull);
-  };
-
   return (
     <dialog
       ref={dialogRef}
@@ -128,10 +87,7 @@ export function BusinessDetailDialog({ business, onClose, adminMode, clock }: Bu
       // React passes `close` events up through the component tree, so only act on this dialog's own (D-4).
       onClose={(event) => {
         if (event.target === event.currentTarget) {
-          // Closing the dialog closes the panel and stores nothing (business-editing spec, "Canceling").
-          setEditingBusinessId(null);
-          setSavedBusinessId(null);
-          setKeyRequestBusinessId(null);
+          resetEditing();
           setExpandedDescriptionId(null);
           onClose();
         }
@@ -221,7 +177,7 @@ export function BusinessDetailDialog({ business, onClose, adminMode, clock }: Bu
                         <button
                           ref={editButtonRef}
                           type="button"
-                          onClick={() => startEditing(business.id)}
+                          onClick={startEditing}
                           className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                         >
                           <MagicPencilIcon className="size-4 text-ai-to" />
@@ -247,29 +203,13 @@ export function BusinessDetailDialog({ business, onClose, adminMode, clock }: Bu
                     )}
                     {adminMode && (
                       <dd className="col-span-2 flex flex-col items-start gap-2 empty:hidden">
-                        <AdminKeyDialog
-                          open={keyRequestBusinessId === business.id}
-                          rejected={false}
-                          onSubmit={(adminKey) => continueWithKey(business.id, adminKey)}
-                          onClose={() => setKeyRequestBusinessId(null)}
-                        />
+                        <AdminKeyDialog {...keyDialogProps} />
                         {isEditing && (
-                          <OpeningHoursEditor
-                            business={business}
-                            onCancel={() => closeEditor(null)}
-                            onSaved={() => closeEditor(business.id)}
-                          />
+                          <OpeningHoursEditor business={business} {...editorProps} />
                         )}
                         <p role="status" className="mt-2 text-ink empty:hidden">
-                          {savedBusinessId === business.id ? strings.saved : ''}
+                          {savedMessage}
                         </p>
-                      </dd>
-                    )}
-                    {/* Under the hours, for a business that takes orders (business-editing spec, "Closed today control").
-                        Keyed by business, so its state never carries over to another business. */}
-                    {adminMode && business.hasCatalog && (
-                      <dd className="col-span-2 mt-2 border-t border-border pt-2">
-                        <ClosedTodaySwitch key={business.id} business={business} today={clock.date} />
                       </dd>
                     )}
                   </div>

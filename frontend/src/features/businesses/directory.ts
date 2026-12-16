@@ -100,10 +100,10 @@ export function resolveSelectedCategory(
 }
 
 /**
- * Whether a tile opens the store page of its business rather than the detail dialog: only with a published catalog,
- * and never in admin mode, where every tile opens the dialog so opening hours can still be edited (directory spec,
- * "Business tile", scenarios "Opening the store page" and "Admin mode"; add-store-page design D-6).
+ * Whether a tile opens the store page of its business rather than the detail dialog: only with a published catalog, in
+ * admin mode as well (directory spec, "Business tile", scenarios "Opening the store page" and "Admin mode";
+ * edit-hours-on-store-page design D-2).
  */
-export function opensStorePage(business: Pick<Business, 'hasCatalog'>, adminMode: boolean): boolean {
-  return business.hasCatalog && !adminMode;
+export function opensStorePage(business: Pick<Business, 'hasCatalog'>): boolean {
+  return business.hasCatalog;
 }

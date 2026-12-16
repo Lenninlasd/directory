@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchBusinesses, type Business, type OpeningHoursRange } from '../../../src/api/businesses.ts';
 import {
@@ -11,6 +11,7 @@ import {
 import { getAdminKey, setAdminKey } from '../../../src/features/businesses/adminKey.ts';
 import { Directory } from '../../../src/features/businesses/Directory.tsx';
 import { createQueryClient } from '../../../src/queryClient.ts';
+import { renderWithRouter } from '../../renderWithRouter.tsx';
 
 // Business-editing spec, "Admin mode" and "Opening hours edit flow", through the Directory in admin
 // mode with a mocked API layer. The border's motion, its glow, and the width of the text box cannot
@@ -66,12 +67,12 @@ function deferred<T>() {
 }
 
 async function renderAdminDirectory(businesses: Business[] = [shop, bakery]) {
-  window.history.replaceState(null, '', '/?admin');
   fetchBusinessesMock.mockResolvedValue(businesses);
-  render(
+  renderWithRouter(
     <QueryClientProvider client={createQueryClient()}>
       <Directory />
     </QueryClientProvider>,
+    { path: '/?admin' },
   );
   await screen.findByRole('region', { name: 'Todos los negocios' });
 }
@@ -133,7 +134,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  window.history.replaceState(null, '', '/');
   sessionStorage.clear();
 });
 

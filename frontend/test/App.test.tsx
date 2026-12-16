@@ -224,4 +224,62 @@ describe('App: from a tile to the store page and back', () => {
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Todos' })).toHaveAttribute('aria-pressed', 'true');
   });
+
+  // business-editing spec, "Admin mode"; directory spec, "Store page address" and "Leaving the store page", in admin
+  // mode; edit-hours-on-store-page design D-2.
+  it('keeps admin mode on the way to the store page and back, with the same search, category, and tile focus', async () => {
+    vi.mocked(fetchBusinesses).mockResolvedValue([storeBusiness(), cafe]);
+    vi.mocked(fetchCatalog).mockResolvedValue(storeCatalog);
+    const router = renderApp('/?admin');
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'Esquina' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Panadería' }));
+    const link = screen.getByRole('link', { name: catalogLinkName });
+
+    fireEvent.click(link);
+
+    await screen.findByRole('heading', storeHeading);
+    expect(router.history.location.href).toBe(`/store/${BUSINESS_ID}?admin`);
+    const [openInfo] = screen.getAllByRole('button', { name: 'Información del negocio' });
+    fireEvent.click(openInfo as HTMLElement);
+    const dialog = screen.getByRole('dialog', { name: 'Panadería La Esquina' });
+    expect(within(dialog).getByRole('button', { name: 'Editar con IA' })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+
+    await goBack(router);
+
+    expect(router.history.location.href).toBe('/?admin');
+    expect(screen.getByRole('searchbox')).toHaveValue('Esquina');
+    expect(screen.getByRole('button', { name: 'Panadería' })).toHaveAttribute('aria-pressed', 'true');
+    expect(link).toHaveFocus();
+  });
+
+  it('opens /?admin from "Volver al directorio" after a direct visit in admin mode', async () => {
+    vi.mocked(fetchBusinesses).mockResolvedValue([storeBusiness(), cafe]);
+    vi.mocked(fetchCatalog).mockResolvedValue(storeCatalog);
+    const router = renderApp(`/store/${BUSINESS_ID}?admin`);
+    await screen.findByRole('heading', storeHeading);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Volver al directorio' }));
+
+    await screen.findByRole('heading', directoryHeading);
+    expect(router.history.location.href).toBe('/?admin');
+    const section = screen.getByRole('region', { name: 'Todos los negocios' });
+    fireEvent.click(within(section).getByRole('button', { name: 'Ver detalles de Café del Río' }));
+    const dialog = screen.getByRole('dialog', { name: 'Café del Río' });
+    expect(within(dialog).getByRole('button', { name: 'Editar con IA' })).toBeInTheDocument();
+  });
+
+  it('adds nothing to the addresses outside admin mode', async () => {
+    vi.mocked(fetchBusinesses).mockResolvedValue([storeBusiness(), cafe]);
+    vi.mocked(fetchCatalog).mockResolvedValue(storeCatalog);
+    const router = renderApp();
+
+    fireEvent.click(await catalogLinkInResults());
+    await screen.findByRole('heading', storeHeading);
+    expect(router.history.location.href).toBe(`/store/${BUSINESS_ID}`);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Volver al directorio' }));
+    await screen.findByRole('heading', directoryHeading);
+    expect(router.history.location.href).toBe('/');
+  });
 });

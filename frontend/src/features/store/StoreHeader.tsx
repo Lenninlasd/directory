@@ -3,6 +3,7 @@ import type { Ref } from 'react';
 import type { CatalogCurrency } from '../../api/catalog.ts';
 import { isFromDirectory, isPlainClick } from '../../navigation.ts';
 import { strings } from '../../strings.ts';
+import { adminSearch } from '../businesses/adminMode.ts';
 import { ArrowLeftIcon } from '../businesses/icons.tsx';
 
 /** The small uppercase line above a heading, as in the playground store. */
@@ -13,16 +14,18 @@ export const storeContainerClassName = 'mx-auto max-w-2xl px-5 md:max-w-6xl xl:m
 
 // The bar that stays visible while scrolling, 3.5 rem tall (directory spec, "Store page layout"; design D-14). It is
 // shown in every state, so the way back is always there.
-export function StoreTopBar() {
+export function StoreTopBar({ adminMode }: { adminMode: boolean }) {
   const router = useRouter();
 
   return (
     <header className="sticky top-0 z-20 h-14 border-b border-hairline bg-cream/90 backdrop-blur-md">
       <div className={`flex h-full items-center ${storeContainerClassName}`}>
         {/* directory spec, "Leaving the store page"; design D-3. After a tile, the link goes back in the history, as the
-            browser's button does, so it adds no entry. After a direct visit, it opens `/`. */}
+            browser's button does, so it adds no entry. After a direct visit, it opens `/`, or `/?admin` in admin mode
+            (edit-hours-on-store-page design D-2). */}
         <Link
           to="/"
+          search={adminSearch(adminMode)}
           onClick={(event) => {
             if (isPlainClick(event) && isFromDirectory(router.state.location.state)) {
               // Stops the router's own navigation, which runs after this handler.
