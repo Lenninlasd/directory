@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Business tile
-The system SHALL display each business as a tile with a cover in the category color and icon, the business name, and a line with its category and location summary. The tile SHALL NOT display any other business attribute, apart from the store type badge, the catalog label, and the WhatsApp button.
+The system SHALL display each business as a tile with a cover in the category color and icon, the business name, and a line with its category and location summary. The tile SHALL NOT display any other business attribute, apart from the store type badge, the catalog label, the open status, the WhatsApp button, and, in search results, the product the assistant cites for that business.
 
 #### Scenario: Tile content (003 AC-5.1, 001 AC-2.1)
 - **WHEN** a business is listed
@@ -9,7 +9,12 @@ The system SHALL display each business as a tile with a cover in the category co
 
 #### Scenario: No other attributes (003 AC-5.8, 001 AC-2.4)
 - **WHEN** a tile is shown
-- **THEN** it shows no attribute beyond the name, category, location summary, store type, catalog label, and WhatsApp button
+- **THEN** it shows no attribute beyond the name, category, location summary, store type, catalog label, open status, WhatsApp button, and cited product
+
+#### Scenario: Cited product
+- **WHEN** the assistant's final event carries a business's card with a product, whether or not the search text also matches that business
+- **THEN** its tile shows a line "{producto} · {precio}" under the category and location line, where `{precio}` follows "Store page prices" and a variant follows the product's name as on the store page
+- **AND** a business whose card has no product, or with no card, shows no such line
 
 #### Scenario: Long text (003 AC-5.5, 003 EC-5, 001 EC-4)
 - **WHEN** a name or a category and location line is too long for the tile
@@ -31,9 +36,14 @@ The system SHALL display each business as a tile with a cover in the category co
 - **WHEN** a business has `hasCatalog` `true`
 - **THEN** its tile cover shows the label "Catálogo" in ink on a light pill, like the store type badge, in admin mode as well
 
+#### Scenario: Open status
+- **WHEN** a business has a status, as defined by "Store open status"
+- **THEN** its tile shows "Abierto" or "Cerrado" with its dot, in admin mode as well: inside the "Catálogo" pill on a tile with a catalog, and in a light pill of its own, in the same place, on a tile without one
+- **AND** a closed business's tile opens the same as an open one
+
 #### Scenario: Admin mode
 - **WHEN** the directory is in admin mode
-- **THEN** a tile of a business with `hasCatalog` `false` opens the detail dialog, and a tile of a business with `hasCatalog` `true` opens its store page in admin mode, where opening hours are edited from "Información del negocio"
+- **THEN** a tile of a business with `hasCatalog` `false` opens the detail dialog, and a tile of a business with `hasCatalog` `true` opens its store page in admin mode, where "Información del negocio" holds the hours editor and the "Recibir pedidos hoy" switch
 
 #### Scenario: Keyboard (003 AC-5.7)
 - **WHEN** the user moves through the page with the keyboard
@@ -162,6 +172,7 @@ Leaving a store page with the browser's back button or the "Volver al directorio
 #### Scenario: Admin mode controls
 - **WHEN** the dialog is open in admin mode
 - **THEN** the "Horario" row also shows the "Editar con IA" button and, while editing, the key dialog of "Admin mode" and the panel of "Opening hours edit flow" in the business-editing spec, as in the detail dialog
+- **AND** the "Recibir pedidos hoy" switch is shown under the row, as defined by "Closed today control" in the business-editing spec
 
 #### Scenario: No hours in admin mode
 - **WHEN** the business has no hours and the dialog is open in admin mode
@@ -173,7 +184,7 @@ Leaving a store page with the browser's back button or the "Volver al directorio
 
 #### Scenario: Editing with the on-screen keyboard
 - **WHEN** the admin edits hours in the dialog and the on-screen keyboard opens
-- **THEN** the dialog behaves as the detail dialog does in "Editing dialogs and the on-screen keyboard" in the business-editing spec
+- **THEN** the dialog behaves as the detail dialog does in "Hours editor and the on-screen keyboard" in the business-editing spec: it rests on top of the keyboard with the text box in view, and shows neither "Escribir por WhatsApp" nor "Este negocio no tiene WhatsApp registrado" until the keyboard closes
 
 #### Scenario: WhatsApp
 - **WHEN** the user activates "Escribir por WhatsApp" in the dialog
