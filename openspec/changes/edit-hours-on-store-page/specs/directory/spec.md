@@ -205,3 +205,30 @@ Leaving a store page with the browser's back button or the "Volver al directorio
 #### Scenario: While open
 - **WHEN** the dialog is open
 - **THEN** keyboard focus stays inside it, the page behind it does not scroll, and the page address does not change
+
+### Requirement: Store page states
+The store page SHALL always show one of: the page, "Cargando…", the not-found message, or the load error with "Reintentar". A load SHALL be retried automatically like the directory's list, except when the business is not found.
+
+#### Scenario: Loading
+- **WHEN** the business list or the catalog has not arrived yet
+- **THEN** "Cargando…" is shown
+
+#### Scenario: Load error
+- **WHEN** the business list or the catalog fails after its automatic retries
+- **THEN** "No pudimos cargar el catálogo. Inténtalo de nuevo." and a "Reintentar" button are shown, with no technical detail, and "Reintentar" loads both again
+
+#### Scenario: Not found
+- **WHEN** the id is not a UUID, the list has no active business with it, or the catalog route answers `404`
+- **THEN** "No encontramos este negocio" and the link "Ver todos los negocios" to `/` are shown at once, with no automatic retry
+
+#### Scenario: Not found in admin mode
+- **WHEN** the not-found message is shown in admin mode
+- **THEN** the link "Ver todos los negocios" leads to `/?admin`, and the directory is shown in admin mode
+
+#### Scenario: No catalog
+- **WHEN** the business is active and its catalog has no products
+- **THEN** its header, with only the name ("Store page header"), and its summary are shown, "Información del negocio" still opens the dialog, and "Este negocio aún no tiene catálogo." takes the place of the catalog, with no category bar, no order panel, and no bar at the bottom
+
+#### Scenario: Data freshness
+- **WHEN** a catalog is published or a business changes
+- **THEN** the change is visible the next time a person loads the store page
