@@ -82,22 +82,22 @@ These tasks start only after the owner approves the whole change in chat and the
   - Tests first, in a new `frontend/test/features/store/ProductItem.test.tsx`: a product with a photo, one without in the same catalog, and sizes that share one square; a catalog with no photos has no square and no image, and every existing store page test passes unchanged; images are lazy; a failed image becomes the initial, hidden from assistive technology.
   - Verify: the tests pass, and by hand at 320, 390, 768, and 1280 px nothing overflows with units in the order.
 
-- [ ] 4.3 Add `ProductDialog`, the photo button, `showsAddText` in `QuantityControl`, and the new texts in `strings.ts` (directory spec, "Store page product dialog" and "Store page text"; design D-16 to D-18).
+- [ ] 4.3 Add `ProductDialog`, the photo button, `showsAddText` in `QuantityControl`, and the new texts in `strings.ts`, following `ProductDialog.tsx` and `QuantityControl.tsx` of the playground (directory spec, "Store page product dialog" and "Store page text"; design D-16 to D-18, D-28).
   - Tests first:
     - `frontend/test/features/store/ProductDialog.test.tsx`: it opens from "Ver foto de {nombre}" with the photo, the texts, and a row per size; "Agregar" adds one unit, becomes "−", "1", "+", and keeps the focus; the order panel shows the same units; the status message is in the dialog; closing with "Cerrar", Escape, and the backdrop gives the focus back to the photo; while closed the store's add buttons are `aria-disabled` and "−" works; without WhatsApp there are no controls;
     - `frontend/test/strings.test.ts`: the new texts of the wording table.
   - Verify: the tests pass, no more than one product dialog is ever in the page, and with reduced motion nothing moves.
 
-- [ ] 4.4 Add `preparePhoto.ts` and the API calls: `uploadPhoto` and `saveProductPhoto` in `frontend/src/api/productPhoto.ts`, and their mutation hook (business-editing spec, "Product photo control"; design D-21, D-26, D-27).
+- [ ] 4.4 Add `preparePhoto.ts`, following the one of the playground, and the API calls: `uploadPhoto` and `saveProductPhoto` in `frontend/src/api/productPhoto.ts`, and their mutation hook (business-editing spec, "Product photo control"; design D-21, D-26, D-27).
   - Tests first: `frontend/test/features/store/preparePhoto.test.ts`, with a fake canvas: the centered square of a wide and of a tall image, no enlarging, lower qualities until it fits, and an unreadable file. `frontend/test/api/productPhoto.test.ts`: the two requests with their key, type, and body, and the errors `401` and `409`. The hook puts the returned catalog in the cache.
   - Verify: the tests pass, and no component calls `fetch`.
 
-- [ ] 4.5 Add `PhotoPicker` to the squares and to the product dialog in admin mode, with the key dialog, the texts, and `VITE_PHOTO_UPLOADS` in `infra/deploy.sh` for `dev` only (business-editing spec, "Product photo control", "Admin mode", and "Editing interface text"; directory spec, "Store page product photos"; design D-24, D-27).
+- [ ] 4.5 Add `PhotoPicker` to the squares and to the product dialog in admin mode, following `PhotoPicker.tsx` and `ProductItem.tsx` of the playground, with the key dialog, the texts, and `VITE_PHOTO_UPLOADS` in `infra/deploy.sh` for `dev` only (business-editing spec, "Product photo control", "Admin mode", and "Editing interface text"; directory spec, "Store page product photos"; design D-24, D-27, D-28).
   - Tests first:
     - `frontend/test/features/store/PhotoPicker.test.tsx`: a product without a photo, whose square picks; one with a photo, where the camera picks and the photo opens the dialog; changing it from the dialog, which stays open, shows the error, and updates the square; "Subiendo…", the new photo without a reload, both error texts with the previous photo kept, no key, a wrong key and the same photo sent again, `catalog_changed` loading the catalog again, the order kept, and focus on the button;
     - `frontend/test/features/store/StorePage.test.tsx`: without `?admin`, or without the variable, there is no picker; in admin mode a catalog without photos has squares;
     - `frontend/test/strings.test.ts`: the new texts.
-  - Verify: the tests pass, and by hand at 320, 390, and 1280 px nothing overflows with an error shown, and a quick tap on the square is seen.
+  - Verify: the tests pass, and by hand at 320, 390, and 1280 px nothing overflows with an error shown, and a quick tap on the square, the photo, and the camera is seen, and it looks like the playground side by side.
 
 ## 5. Check in `dev`
 

@@ -21,6 +21,10 @@ In the `dev` site, every product of a store page in admin mode SHALL have its sq
 - **WHEN** the admin presses an empty square, a photo, or a camera button with a mouse or a finger
 - **THEN** it sinks slightly at once and comes back slowly, so even a quick tap is seen before the window to choose the image opens, and with reduced motion nothing changes size
 
+#### Scenario: Under the pointer
+- **WHEN** the pointer is over an empty square or a camera button
+- **THEN** the square gets a slightly darker background and border, the camera grows slightly, and neither turns dark
+
 #### Scenario: A catalog with no photos
 - **WHEN** no product of the catalog has a photo
 - **THEN** admin mode still shows the squares, so the first photo can be added

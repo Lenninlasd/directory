@@ -94,7 +94,11 @@ Activating a photo SHALL open a modal dialog in the look of the store page with 
 
 #### Scenario: Reduced motion
 - **WHEN** the system setting for reduced motion is on
-- **THEN** the dialog appears without moving, and photos do not zoom under the pointer
+- **THEN** the dialog appears without moving, and photos change size neither under the pointer nor when pressed
+
+#### Scenario: Pressing a photo
+- **WHEN** the user presses a photo with a mouse or a finger
+- **THEN** it sinks slightly at once and comes back slowly, so even a quick tap is seen
 
 ## MODIFIED Requirements
 
