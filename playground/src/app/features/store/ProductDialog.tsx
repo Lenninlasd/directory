@@ -3,6 +3,7 @@ import type { CatalogCurrency } from '../../api/catalog.ts';
 import { strings } from '../../strings.ts';
 import { CloseIcon } from '../businesses/icons.tsx';
 import type { CatalogItem } from './catalogView.ts';
+import { PhotoPicker, type PhotoUpload } from './PhotoPicker.tsx';
 import { Control, Price, type Ordering } from './ProductItem.tsx';
 
 interface ProductDialogProps {
@@ -11,6 +12,8 @@ interface ProductDialogProps {
   currency: CatalogCurrency;
   /** `null` for a business without a valid WhatsApp number, whose products cannot be ordered. */
   ordering: Ordering | null;
+  /** The upload of the product's photo in admin mode, or `null` for a visitor, who cannot change it. */
+  photoUpload: PhotoUpload | null;
   /** Called once the dialog has closed, by any means. */
   onClose: () => void;
 }
@@ -18,7 +21,7 @@ interface ProductDialogProps {
 // A product with its photo in large, its whole text, and the same quantity controls as its row. A native modal dialog,
 // like the information dialog: a sheet on phones with the photo on top, and centered from `sm` with the photo at the
 // left. Rendered only while it is open, so the catalog does not hold a dialog per product.
-export function ProductDialog({ item, photo, currency, ordering, onClose }: ProductDialogProps) {
+export function ProductDialog({ item, photo, currency, ordering, photoUpload, onClose }: ProductDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -60,17 +63,21 @@ export function ProductDialog({ item, photo, currency, ordering, onClose }: Prod
         >
           <CloseIcon className="size-5" />
         </button>
-        <img
-          src={photo}
-          alt={strings.photoAlt(item.name)}
-          className="aspect-square max-h-[45dvh] w-full shrink-0 bg-espresso/6 object-cover sm:h-full sm:max-h-[92dvh] sm:min-h-0"
-        />
+        <div className="relative aspect-square max-h-[45dvh] w-full shrink-0 bg-espresso/6 sm:h-full sm:max-h-[92dvh] sm:min-h-0">
+          <img src={photo} alt={strings.photoAlt(item.name)} className="absolute inset-0 size-full object-cover" />
+          {photoUpload !== null && <PhotoPicker productName={item.name} hasPhoto isLarge photoUpload={photoUpload} />}
+        </div>
         <div className="flex min-h-0 flex-col overflow-y-auto px-6 py-6 sm:px-8 sm:pt-16 sm:pb-8">
           <h2 id={titleId} className="font-display text-3xl leading-tight font-normal tracking-tight break-words">
             {item.name}
           </h2>
           {item.description !== null && (
             <p className="mt-3 text-sm leading-relaxed break-words text-roast">{item.description}</p>
+          )}
+          {photoUpload !== null && photoUpload.error !== null && (
+            <p role="alert" className="mt-3 mb-5 text-sm text-terracotta">
+              {photoUpload.error}
+            </p>
           )}
           <ul className="mt-5 divide-y divide-hairline border-t border-hairline sm:mt-auto">
             {item.rows.map((row) => (
