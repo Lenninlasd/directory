@@ -33,7 +33,7 @@ This change removes "Photos of products" from the "Deliberate exclusions" of the
 |---|---|---|
 | A | Where are the photos stored? | Cloudflare R2, to use Cloudflare's network (2026-12-16). Discarded: Amazon S3, which works in the account but has no CDN there, since AWS declined CloudFront for it. |
 | B | How do photos get in? | A JSON with the catalog and the relative path of each image, loaded together with the images, with no interface (2026-12-16). |
-| C | One file per photo, or a small and a large one? | **Proposed, to confirm with the approval:** one file, used in the list and in the dialog. It needs no image library, and photos load only as the visitor scrolls. The cost is mobile data: a visitor who scrolls through 84 products with photos of 100 KB downloads about 8 MB. Two versions would cut that to about 2 MB, and need a new package (`sharp`) in the import command. |
+| C | One file per photo, or a small and a large one? | One file, used in the list and in the dialog (2026-12-16). It needs no image library, and photos load only as the visitor scrolls. The accepted cost is mobile data: a visitor who scrolls through 84 products with photos of 100 KB downloads about 8 MB. Discarded: two versions, which would cut that to about 2 MB but need a new package (`sharp`) in the import command. |
 | D | Which photos are allowed? | Only the business's own, used with its permission, as the spec already said. The stock photos of the playground never reach the site. |
 
 ## Capabilities
