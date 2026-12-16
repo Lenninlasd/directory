@@ -25,7 +25,7 @@ const agua = catalogProduct('agua', null, 'Agua de la casa', { price: 0 });
 const products: CatalogProduct[] = [limonada, tinto, mora, sopa, agua];
 
 /** The panel over a real order, so its changes and the focus after them can be seen. */
-function Harness({ initialOrder }: { initialOrder: Order }) {
+function Harness({ initialOrder, canOrder = true }: { initialOrder: Order; canOrder?: boolean }) {
   const [order, setOrder] = useState<Order>(initialOrder);
   const lines = orderLines(order, products);
   return (
@@ -39,12 +39,13 @@ function Harness({ initialOrder }: { initialOrder: Order }) {
       onRemove={(id) => setOrder((current) => removeUnit(current, id))}
       onRemoveLine={(id) => setOrder((current) => removeLine(current, id))}
       onClear={() => setOrder({})}
+      canOrder={canOrder}
     />
   );
 }
 
-function renderPanel(initialOrder: Order) {
-  return render(<Harness initialOrder={initialOrder} />);
+function renderPanel(initialOrder: Order, { canOrder = true }: { canOrder?: boolean } = {}) {
+  return render(<Harness initialOrder={initialOrder} canOrder={canOrder} />);
 }
 
 function lineItems(): HTMLElement[] {
@@ -193,5 +194,60 @@ describe('OrderPanel focus after a line leaves', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar Tinto del pedido' }));
 
     expect(heading()).toHaveFocus();
+  });
+});
+
+// directory spec, "Store page while closed"; add-store-open-status design D-8.
+describe('OrderPanel while the store is closed', () => {
+  const SEND = 'Enviar pedido por WhatsApp';
+  const CLOSED_NOTICE = 'La tienda está cerrada. Podrás enviar tu pedido cuando abra.';
+
+  it('replaces the send link with a disabled button of the same name, under the notice', () => {
+    renderPanel({ limonada: 2, sopa: 1 }, { canOrder: false });
+
+    expect(screen.queryByRole('link', { name: SEND })).not.toBeInTheDocument();
+    const send = screen.getByRole('button', { name: SEND });
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    expect(send).not.toHaveAttribute('href');
+    const notice = screen.getByText(CLOSED_NOTICE);
+    expect(notice.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(send).toHaveAccessibleDescription(CLOSED_NOTICE);
+  });
+
+  it('does nothing when the disabled send button is activated', () => {
+    renderPanel({ limonada: 2 }, { canOrder: false });
+
+    fireEvent.click(screen.getByRole('button', { name: SEND }));
+
+    expect(lineItems()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: SEND })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('disables the "+" of each line, which keeps its name and adds nothing', () => {
+    renderPanel({ limonada: 2 }, { canOrder: false });
+
+    const add = screen.getByRole('button', { name: 'Agregar Limonada' });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(add);
+
+    expect(lineItems()[0]).toHaveTextContent('$ 16.000');
+  });
+
+  it('keeps "−", the remove buttons, and "Vaciar" working', () => {
+    renderPanel({ limonada: 2, tinto: 1, mora: 1 }, { canOrder: false });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar uno: Limonada' }));
+    expect(lineItems()[0]).toHaveTextContent('$ 8.000');
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar Tinto del pedido' }));
+    expect(lineItems()).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Vaciar' }));
+    expect(screen.getByText('Aún no has elegido nada.')).toBeInTheDocument();
+  });
+
+  it('shows no notice while the store takes orders', () => {
+    renderPanel({ limonada: 1 });
+
+    expect(screen.queryByText(CLOSED_NOTICE)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: SEND })).not.toHaveAttribute('aria-disabled');
   });
 });

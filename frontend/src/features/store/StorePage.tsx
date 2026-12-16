@@ -1,8 +1,10 @@
 import { Link, useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CatalogNotFoundError, type CatalogProduct } from '../../api/catalog.ts';
+import { DIRECTORY_TIME_ZONE } from '../../clock.ts';
 import { isFromDirectory } from '../../navigation.ts';
 import { strings } from '../../strings.ts';
+import { useClock } from '../../useClock.ts';
 import { useBusinesses } from '../businesses/useBusinesses.ts';
 import { BusinessInfoDialog } from './BusinessInfoDialog.tsx';
 import { BusinessSummary } from './BusinessSummary.tsx';
@@ -15,6 +17,7 @@ import { buildCatalogView } from './catalogView.ts';
 import { CatalogSection } from './CatalogSection.tsx';
 import { CategoryBar } from './CategoryBar.tsx';
 import { StoreHeader, storeContainerClassName, StoreTopBar, type CatalogFacts } from './StoreHeader.tsx';
+import { openStatus } from './openStatus.ts';
 import { todayHours } from './todayHours.ts';
 import { useActiveSection } from './useActiveSection.ts';
 import { useOrder } from './useOrder.ts';
@@ -72,8 +75,9 @@ export function StorePage({ businessId }: StorePageProps) {
   );
   const activeSectionIndex = useActiveSection(sectionIds);
   const order = useOrder(businessId, catalog.data?.products ?? NO_PRODUCTS);
-  // The day of the visit, read once: the page does not change its hours while it stays open (design D-16).
-  const [visitDate] = useState(() => new Date());
+  // One clock for the page, in the directory's time zone: the status and the hours of today follow it within one
+  // minute (directory spec, "Store open status"; add-store-open-status design D-7).
+  const clock = useClock(DIRECTORY_TIME_ZONE);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   // The summary is rendered twice, so the button that opened the dialog is kept to give focus back to it.
   const infoOpenerRef = useRef<HTMLButtonElement | null>(null);
@@ -180,12 +184,18 @@ export function StorePage({ businessId }: StorePageProps) {
       currency !== null && products.length > 0
         ? { productCount: products.length, sectionCount: sections.length, currency }
         : null;
-    const today = todayHours(business.openingHours, visitDate);
+    const status = openStatus(business.openingHours, business.closedOn, clock);
+    const today = todayHours(business.openingHours, business.closedOn, clock);
+    // add-store-open-status design D-8: while closed, nothing is added and the order is not sent. A business with
+    // no status orders as before.
+    const canOrder = status.kind === 'open' || status.kind === 'none';
     const { whatsappNumber } = business;
     // Orders reach the business only through WhatsApp: without a valid number there are no controls, no panel, and
     // no bar (directory spec, "Store page quantities", scenario "No WhatsApp number").
     const ordering: Ordering | null =
-      whatsappNumber === null ? null : { order: order.order, onAdd: order.add, onRemove: order.remove };
+      whatsappNumber === null
+        ? null
+        : { order: order.order, onAdd: order.add, onRemove: order.remove, canAdd: canOrder };
     const orderPanelProps =
       whatsappNumber === null || facts === null
         ? null
@@ -199,6 +209,7 @@ export function StorePage({ businessId }: StorePageProps) {
             onRemove: order.remove,
             onRemoveLine: order.removeLine,
             onClear: order.clear,
+            canOrder,
           };
     // design D-22: only changes are announced; an order that becomes empty says so.
     let orderAnnouncement = '';
@@ -210,7 +221,7 @@ export function StorePage({ businessId }: StorePageProps) {
     }
     const categoryBarProps = { sections, sectionIds, activeIndex: activeSectionIndex, todayHours: today };
     // design D-14: rendered twice, in the left column from `md` and under the header on phones. CSS shows one.
-    const summary = <BusinessSummary business={business} todayHours={today} onOpenInfo={openInfo} />;
+    const summary = <BusinessSummary business={business} openStatus={status} todayHours={today} onOpenInfo={openInfo} />;
 
     content = (
       <>

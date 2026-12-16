@@ -3,11 +3,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchBusinesses, type Business } from '../../../src/api/businesses.ts';
 import { Directory } from '../../../src/features/businesses/Directory.tsx';
+import { setAdminKey } from '../../../src/features/businesses/adminKey.ts';
 import { createQueryClient } from '../../../src/queryClient.ts';
+import { stubVisualViewport } from '../../fakeVisualViewport.ts';
 
 // Spec 003 FR-8, through the Directory that owns the dialog. Uses the test/setup.ts stand-ins for
 // showModal() and close() (plan R-1); Escape and the focus trap are native and checked by hand.
 vi.mock('../../../src/api/businesses.ts', () => ({ fetchBusinesses: vi.fn() }));
+vi.mock('../../../src/api/assistant.ts', () => ({ streamAssistant: vi.fn() }));
 
 const fetchBusinessesMock = vi.mocked(fetchBusinesses);
 
@@ -26,6 +29,7 @@ const cafe: Business = {
   description: null,
   instagramUrl: null,
   hasCatalog: false,
+  closedOn: null,
 };
 
 const desserts: Business = {
@@ -41,6 +45,7 @@ const desserts: Business = {
   description: null,
   instagramUrl: null,
   hasCatalog: false,
+  closedOn: null,
 };
 
 // Directory spec, "Detail dialog hours and website rows": a business with both, and one with a website only.
@@ -57,6 +62,7 @@ const bakery: Business = {
   description: null,
   instagramUrl: null,
   hasCatalog: false,
+  closedOn: null,
 };
 
 const tutoring: Business = {
@@ -72,6 +78,7 @@ const tutoring: Business = {
   description: null,
   instagramUrl: null,
   hasCatalog: false,
+  closedOn: null,
 };
 
 // Directory spec, "Maps link": a business with a link to its Google Maps listing and no WhatsApp,
@@ -117,8 +124,12 @@ function openDialog(): HTMLDialogElement | null {
   return document.querySelector('dialog[open]');
 }
 
+// Monday 09:00 in Colombia: the bakery is open (add-store-open-status, directory spec "Store open status").
+const MONDAY_NINE = new Date('2026-12-07T14:00:00Z');
+
 afterEach(() => {
   fetchBusinessesMock.mockReset();
+  vi.useRealTimers();
 });
 
 describe('BusinessDetailDialog: content', () => {
@@ -172,6 +183,10 @@ describe('BusinessDetailDialog: content', () => {
 
 describe('BusinessDetailDialog: opening hours and website rows', () => {
   it('shows "Horario" and then "Página web" below "Ubicación", and nothing else', async () => {
+    // A fixed clock, since the "Horario" row starts with the status now (directory spec, "Detail dialog hours and
+    // website rows", scenario "Status in the hours row").
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(MONDAY_NINE);
     await renderDirectory(createQueryClient(), [bakery]);
 
     openTile(bakery);
@@ -184,6 +199,7 @@ describe('BusinessDetailDialog: opening hours and website rows', () => {
         'Ubicación',
         'Local 12',
         'Horario',
+        'Abierto · cierra a las 6:00 p. m.',
         'Lunes a viernes · 8:00 a. m. – 6:00 p. m.',
         'Sábado y domingo · Cerrado',
         'Página web',
@@ -273,6 +289,10 @@ describe('BusinessDetailDialog: Maps link', () => {
 
 describe('BusinessDetailDialog: Instagram row', () => {
   it('shows "Instagram" after "Página web", with "@" and the handle as the link text', async () => {
+    // A fixed clock, since the "Horario" row starts with the status now (directory spec, "Detail dialog hours and
+    // website rows", scenario "Status in the hours row").
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(MONDAY_NINE);
     await renderDirectory(createQueryClient(), [bakeryOnInstagram]);
 
     openTile(bakeryOnInstagram);
@@ -285,6 +305,7 @@ describe('BusinessDetailDialog: Instagram row', () => {
         'Ubicación',
         'Local 12',
         'Horario',
+        'Abierto · cierra a las 6:00 p. m.',
         'Lunes a viernes · 8:00 a. m. – 6:00 p. m.',
         'Sábado y domingo · Cerrado',
         'Página web',
@@ -589,13 +610,233 @@ describe('BusinessDetailDialog: admin mode', () => {
     expect(within(dialog).getByRole('button', { name: 'Editar con IA' })).toBeInTheDocument();
   });
 
+  // Business-editing spec, "Closed today control", scenarios "Where it is shown" and "No switch".
+  it('shows "Recibir pedidos hoy" under the "Horario" row for a business with a catalog, with its hint below', async () => {
+    window.history.replaceState(null, '', '/?admin');
+    const store: Business = { ...bakery, id: 'store', name: 'Panadería con catálogo', hasCatalog: true };
+    await renderDirectory(createQueryClient(), [store]);
+
+    openTile(store);
+
+    const dialog = screen.getByRole('dialog', { name: store.name });
+    const toggle = within(dialog).getByRole('switch', { name: 'Recibir pedidos hoy' });
+    const lastLine = within(dialog).getByText('Lunes a viernes · 8:00 a. m. – 6:00 p. m.');
+    const hint = within(dialog).getByText('Según el horario');
+    expect(lastLine.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(toggle.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(dialog).getByText('Horario').closest('div')).toContainElement(toggle);
+  });
+
+  it('shows no switch in admin mode for a business without a catalog', async () => {
+    window.history.replaceState(null, '', '/?admin');
+    await renderDirectory(createQueryClient(), [bakery]);
+
+    openTile(bakery);
+
+    const dialog = screen.getByRole('dialog', { name: bakery.name });
+    expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Recibir pedidos hoy')).not.toBeInTheDocument();
+  });
+
+  it('shows no switch outside admin mode', async () => {
+    await renderDirectory(createQueryClient(), [bakery]);
+
+    openTile(bakery);
+
+    const dialog = screen.getByRole('dialog', { name: bakery.name });
+    expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument();
+  });
+
   it('keeps the list and search working as usual', async () => {
     window.history.replaceState(null, '', '/?admin');
     await renderDirectory(createQueryClient(), [bakery, tutoring]);
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar negocios' }), { target: { value: 'tutorías' } });
 
-    const results = screen.getByRole('region', { name: 'Todos los negocios' });
+    const results = screen.getByRole('region', { name: 'Resultados' });
     expect(within(results).getByText('1 negocio')).toBeInTheDocument();
+  });
+});
+
+// directory spec, "Detail dialog hours and website rows", scenarios "Status in the hours row" and "No status in the
+// hours row", and "Store open status"; add-store-open-status design D-7, D-10.
+describe('BusinessDetailDialog: status line', () => {
+  const OPEN_LINE = 'Abierto · cierra a las 6:00 p. m.';
+  const FIRST_HOURS_LINE = 'Lunes a viernes · 8:00 a. m. – 6:00 p. m.';
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  function isBefore(first: Element, second: Element): boolean {
+    return (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  }
+
+  it('shows the status first in the "Horario" row, above the hours, with its dot hidden', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(MONDAY_NINE);
+    await renderDirectory(createQueryClient(), [bakery]);
+
+    openTile(bakery);
+
+    const dialog = screen.getByRole('dialog', { name: bakery.name });
+    const label = within(dialog).getByText('Horario');
+    const line = within(dialog).getByText(OPEN_LINE);
+    expect(label.closest('div')).toContainElement(line);
+    expect(isBefore(label, line)).toBe(true);
+    expect(isBefore(line, within(dialog).getByText(FIRST_HOURS_LINE))).toBe(true);
+    const hidden = (line.parentElement as HTMLElement).querySelectorAll('[aria-hidden="true"]');
+    expect(hidden).toHaveLength(1);
+    expect(hidden[0]).toHaveTextContent('');
+  });
+
+  it('puts the line after "Editar con IA" in admin mode, so the Tab order does not change', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(MONDAY_NINE);
+    window.history.replaceState(null, '', '/?admin');
+    await renderDirectory(createQueryClient(), [bakery]);
+
+    openTile(bakery);
+
+    const dialog = screen.getByRole('dialog', { name: bakery.name });
+    const editButton = within(dialog).getByRole('button', { name: 'Editar con IA' });
+    const line = within(dialog).getByText(OPEN_LINE);
+    expect(isBefore(editButton, line)).toBe(true);
+    expect(isBefore(line, within(dialog).getByText(FIRST_HOURS_LINE))).toBe(true);
+  });
+
+  it('shows "Cerrado hoy · abre …" for a business closed today', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(MONDAY_NINE);
+    const closedToday: Business = { ...bakery, closedOn: '2026-12-07' };
+    await renderDirectory(createQueryClient(), [closedToday]);
+
+    openTile(closedToday);
+
+    const dialog = screen.getByRole('dialog', { name: bakery.name });
+    expect(within(dialog).getByText('Cerrado hoy · abre mañana a las 8:00 a. m.')).toBeInTheDocument();
+    expect(within(dialog).queryByText(OPEN_LINE)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['outside admin mode', '/'],
+    ['in admin mode', '/?admin'],
+  ])('shows no line for a business without hours, %s', async (_case, address) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(MONDAY_NINE);
+    window.history.replaceState(null, '', address);
+    await renderDirectory(createQueryClient(), [tutoring]);
+
+    openTile(tutoring);
+
+    const dialog = screen.getByRole('dialog', { name: tutoring.name });
+    expect(within(dialog).queryByText(/^(Abierto|Cerrado)/)).not.toBeInTheDocument();
+  });
+
+  it('changes the line within one minute when the business closes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    // Monday 17:59:30 in Colombia.
+    vi.setSystemTime(new Date('2026-12-07T22:59:30Z'));
+    await renderDirectory(createQueryClient(), [bakery]);
+
+    openTile(bakery);
+    const dialog = screen.getByRole('dialog', { name: bakery.name });
+    expect(within(dialog).getByText(OPEN_LINE)).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(within(dialog).getByText('Cerrado · abre mañana a las 8:00 a. m.')).toBeInTheDocument();
+    expect(within(dialog).queryByText(OPEN_LINE)).not.toBeInTheDocument();
+  });
+});
+
+// business-editing spec, "Hours editor and the on-screen keyboard"; fix-hours-editor-keyboard design D-2. jsdom has no
+// layout, so these check what the dialog asks for; the place itself is checked on a phone.
+describe('BusinessDetailDialog: on-screen keyboard', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** Opens the hours editor of a business, with a key kept for the tab. */
+  async function openEditor(business: Business = bakery) {
+    window.history.replaceState(null, '', '/?admin');
+    setAdminKey('test-key');
+    await renderDirectory(createQueryClient(), [business]);
+    openTile(business);
+    const dialog = screen.getByRole('dialog', { name: business.name });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Editar con IA' }));
+    return { dialog, textBox: within(dialog).getByLabelText('¿Qué cambia en el horario?') };
+  }
+
+  it('moves above the keyboard and scrolls the focused text box into view', async () => {
+    const { openKeyboard } = stubVisualViewport();
+    const { dialog, textBox } = await openEditor();
+    expect(textBox).toHaveFocus();
+    expect(dialog).not.toHaveAttribute('style');
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    openKeyboard();
+
+    expect(dialog.style.getPropertyValue('--visible-bottom')).toBe('300px');
+    expect(dialog.style.getPropertyValue('--visible-height')).toBe('468px');
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+    expect(scrollIntoView.mock.contexts).toEqual([textBox]);
+  });
+
+  it('does not scroll back to the text box when only the place of the visible area changes', async () => {
+    const { openKeyboard, change } = stubVisualViewport();
+    const { dialog } = await openEditor();
+    openKeyboard();
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    change({ offsetTop: 100 }, 'scroll');
+
+    expect(dialog.style.getPropertyValue('--visible-bottom')).toBe('200px');
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('returns to its place without scrolling when the keyboard closes', async () => {
+    const { openKeyboard, closeKeyboard } = stubVisualViewport();
+    const { dialog } = await openEditor();
+    openKeyboard();
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    closeKeyboard();
+
+    expect(dialog.style.getPropertyValue('--visible-bottom')).toBe('');
+    expect(dialog.style.getPropertyValue('--visible-height')).toBe('');
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('scrolls nothing when the focus is not in the text box', async () => {
+    const { openKeyboard } = stubVisualViewport();
+    const { dialog } = await openEditor();
+    within(dialog).getByRole('button', { name: 'Cancelar' }).focus();
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    openKeyboard();
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  // Scenario "The WhatsApp area"; design D-4.
+  it.each([
+    ['"Escribir por WhatsApp"', cafe, 'Escribir por WhatsApp'],
+    ['the no-WhatsApp message', bakery, 'Este negocio no tiene WhatsApp registrado'],
+  ])('hides %s while the keyboard is open, and shows it again when it closes', async (_case, business, text) => {
+    const { openKeyboard, closeKeyboard } = stubVisualViewport();
+    const { dialog } = await openEditor(business);
+    expect(within(dialog).getByText(text)).toBeInTheDocument();
+
+    openKeyboard();
+    expect(within(dialog).queryByText(text)).not.toBeInTheDocument();
+
+    closeKeyboard();
+    expect(within(dialog).getByText(text)).toBeInTheDocument();
   });
 });

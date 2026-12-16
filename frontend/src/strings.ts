@@ -5,6 +5,11 @@ function productCount(count: number): string {
   return `${count} ${count === 1 ? 'producto' : 'productos'}`;
 }
 
+/** "a la 1:00 p. m." / "a las 2:00 p. m.": the time of the open status (directory spec, "Store open status"). */
+function atTime(time: string): string {
+  return `${time.startsWith('1:') ? 'a la' : 'a las'} ${time}`;
+}
+
 export const strings = {
   loading: 'Cargando…',
   loadError: 'No pudimos cargar los negocios. Inténtalo de nuevo.',
@@ -16,7 +21,15 @@ export const strings = {
   whatsappButtonLabel: (businessName: string): string => `Contactar a ${businessName} por WhatsApp`,
 
   directoryTitle: 'Negocios en Alameda del Río',
+  /** Shown instead of the example questions while the system asks for reduced motion. */
   searchPlaceholder: 'Buscar negocios o categorías',
+  /** Questions for the assistant, typed one after another in the search field's placeholder. */
+  searchExamples: [
+    '¿Quién vende pizza hawaiana?',
+    '¿Qué barbería está abierta ahora?',
+    '¿Dónde hay comida rápida?',
+    '¿Quién corta la barba más barato?',
+  ],
   searchLabel: 'Buscar negocios',
   clearSearchLabel: 'Borrar búsqueda',
   categoryFilterLabel: 'Categorías',
@@ -27,11 +40,30 @@ export const strings = {
   resultCount: (count: number): string => `${count} ${count === 1 ? 'negocio' : 'negocios'}`,
   noResultsTitle: 'No encontramos negocios',
   noResultsHint: 'Prueba con otra búsqueda o categoría.',
+  /** Title of the full list while searching. */
+  resultsTitle: 'Resultados',
   viewDetailsLabel: (businessName: string): string => `Ver detalles de ${businessName}`,
   closeDialogLabel: 'Cerrar',
   locationLabel: 'Ubicación',
   dialogWhatsappButtonText: 'Escribir por WhatsApp',
   noWhatsapp: 'Este negocio no tiene WhatsApp registrado',
+
+  // Directory-assistant spec, "Assistant text".
+  /** Accessible name of the section, which shows no title. */
+  assistantLabel: 'Asistente',
+  /** Before a run starts. */
+  assistantInvitation: 'Buscar con el asistente ↵',
+  /** What the assistant is doing while no text has arrived. */
+  assistantActivities: {
+    searching: 'Buscando en el directorio…',
+    checking_hours: 'Revisando horarios…',
+    reading_business: 'Revisando los datos del negocio…',
+  },
+  /** Above the results, with the retrieved businesses in them. */
+  assistantFallback: 'El asistente no está disponible en este momento. Estos negocios pueden servirte:',
+  assistantError: 'No pudimos consultar al asistente. Presiona Enter o Buscar para intentarlo de nuevo.',
+  /** The cited product on a tile. `price` comes from the price format of "Store page prices". */
+  assistantProduct: (product: string, price: string): string => `${product} · ${price}`,
 
   // Directory spec, "Interface text" and "Opening hours display" (add-business-hours-and-website).
   openingHoursLabel: 'Horario',
@@ -131,6 +163,32 @@ export const strings = {
   storeNotFound: 'No encontramos este negocio',
   viewAllBusinesses: 'Ver todos los negocios',
   noCatalog: 'Este negocio aún no tiene catálogo.',
+
+  // Directory spec, "Store open status" (add-store-open-status). The tile shows only the status word.
+  openNow: 'Abierto',
+  closedNow: 'Cerrado',
+  closedForToday: 'Cerrado hoy',
+  /** "Abierto · cierra a las 12:00 p. m.": `status` is one of the words above. */
+  openStatusLine: (status: string, detail: string): string => `${status} · ${detail}`,
+  /** `time` comes from the time format of "Opening hours display". */
+  closesAt: (time: string): string => `cierra ${atTime(time)}`,
+  /** `day` is `opensToday`, `opensTomorrow`, or `opensOnDay(...)`. */
+  opensAt: (day: string, time: string): string => `abre ${day} ${atTime(time)}`,
+  opensToday: 'hoy',
+  opensTomorrow: 'mañana',
+  /** `dayName` is a lowercase day name: "el lunes". */
+  opensOnDay: (dayName: string): string => `el ${dayName}`,
+  /** Above the disabled send button while the store is closed (directory spec, "Store page while closed"). */
+  storeClosedNotice: 'La tienda está cerrada. Podrás enviar tu pedido cuando abra.',
+
+  // Business-editing spec, "Closed today control" (add-store-open-status). Admin mode only; "Guardando…" is `saving`.
+  receiveOrdersToday: 'Recibir pedidos hoy',
+  /** The hint while the switch is on. */
+  receiveOrdersByHours: 'Según el horario',
+  /** The hint while the switch is off. */
+  closedForTheDay: 'Cerrada por hoy',
+  closedTodaySaved: 'Estado actualizado',
+  closedTodayError: 'No pudimos cambiar el estado. Inténtalo de nuevo.',
 
   // Directory spec, "Store page order message": the lines of the WhatsApp message of an order.
   orderMessageGreeting: (businessName: string): string => `Hola, quiero hacer este pedido en *${businessName}*:`,

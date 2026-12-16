@@ -20,6 +20,8 @@ export interface BusinessRow {
   instagramUrl: string | null;
   /** Whether the business has published products (add-store-page design D-1). */
   hasCatalog: boolean;
+  /** Raw text of the `closed_on` date column; validated by the service (add-store-open-status design D-2). */
+  closedOn: string | null;
 }
 
 /** A business as returned by `GET /businesses` (plan 001 section 3). */
@@ -43,4 +45,9 @@ export interface Business {
   instagramUrl: string | null;
   /** Whether the business has a published catalog, so its tile opens the store page (directory spec, "Business list API"). */
   hasCatalog: boolean;
+  /**
+   * The date the business was last closed for the day, as `YYYY-MM-DD`, or `null` when never closed, reopened, or
+   * invalid. Past dates are returned too; readers compare it with today (add-store-open-status design D-2).
+   */
+  closedOn: string | null;
 }

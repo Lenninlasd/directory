@@ -1,13 +1,14 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { RDSDataClient } from '@aws-sdk/client-rds-data';
-import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
+import { SSMClient } from '@aws-sdk/client-ssm';
 import serverless from 'serverless-http';
 import { createApp, type CatalogRouteDependencies, type EditingDependencies } from '../app.ts';
-import { createDataApi, readDataApiConfig, requireVariable, type Execute } from '../db/dataApi.ts';
+import { createDataApi, readDataApiConfig, type Execute } from '../db/dataApi.ts';
 import type { CallModel } from '../interpretation/openingHoursInterpretation.ts';
 import {
   findActiveBusinessOpeningHours,
   findActiveBusinessRows,
+  updateActiveBusinessClosedOn,
   updateActiveBusinessOpeningHours,
 } from '../repositories/businessRepository.ts';
 import {
@@ -18,6 +19,7 @@ import {
   saveDraftItem,
 } from '../repositories/catalogRepository.ts';
 import { listActiveBusinesses, type FindActiveBusinessRows } from '../services/businessService.ts';
+import { saveBusinessClosedToday } from '../services/closedTodayService.ts';
 import {
   publishCatalogDraft,
   readCatalogDraft,
@@ -26,6 +28,7 @@ import {
   type CatalogDependencies,
 } from '../services/catalogService.ts';
 import { interpretBusinessOpeningHours, saveBusinessOpeningHours } from '../services/openingHoursService.ts';
+import { readSecureParameter } from './secureParameter.ts';
 
 export interface HandlerDependencies {
   findRows: FindActiveBusinessRows;
@@ -44,29 +47,6 @@ export function createHandler({ findRows, logError, editing, catalog }: HandlerD
     ...(catalog === undefined ? {} : { catalog }),
   });
   return serverless(app);
-}
-
-/** The part of `SSMClient` this module uses, so tests can pass a fake. */
-export interface ParameterClient {
-  send(command: GetParameterCommand): Promise<{ Parameter?: { Value?: string } }>;
-}
-
-/**
- * Reads the `SecureString` parameter whose name is in the environment variable `variableName`,
- * decrypted (design D-8). It is called on each request that needs it, so nothing is cached and a
- * rotated key is used by the next request. Errors name the parameter, never its value.
- */
-export async function readSecureParameter(
-  client: ParameterClient,
-  environment: Record<string, string | undefined>,
-  variableName: string,
-): Promise<string> {
-  const name = requireVariable(environment, variableName);
-  const { Parameter } = await client.send(new GetParameterCommand({ Name: name, WithDecryption: true }));
-  if (Parameter?.Value === undefined) {
-    throw new Error(`Parameter ${name} has no value`);
-  }
-  return Parameter.Value;
 }
 
 /**
@@ -122,6 +102,11 @@ export const handler = createHandler({
       saveBusinessOpeningHours(input, {
         updateOpeningHours: (id, openingHoursJson) =>
           updateActiveBusinessOpeningHours(executeThroughDataApi, id, openingHoursJson),
+      }),
+    saveBusinessClosedToday: (input) =>
+      saveBusinessClosedToday(input, {
+        updateClosedOn: (id, closedOn) => updateActiveBusinessClosedOn(executeThroughDataApi, id, closedOn),
+        now: () => new Date(),
       }),
     // One JSON line per editing request, for CloudWatch Logs Insights (design D-12).
     logRequest: (entry) => console.log(JSON.stringify(entry)),

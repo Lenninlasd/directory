@@ -2,12 +2,8 @@ import { GetParameterCommand } from '@aws-sdk/client-ssm';
 import { describe, expect, it, vi } from 'vitest';
 import type { CatalogRouteDependencies, EditingDependencies } from '../../src/app.ts';
 import type { BusinessRow } from '../../src/domain/business.ts';
-import {
-  createAnthropicClient,
-  createHandler,
-  readSecureParameter,
-  type ParameterClient,
-} from '../../src/handlers/lambda.ts';
+import { createAnthropicClient, createHandler } from '../../src/handlers/lambda.ts';
+import { readSecureParameter, type ParameterClient } from '../../src/handlers/secureParameter.ts';
 
 /** Editing dependencies that are never reached by the GET /businesses tests. */
 function fakeEditing(overrides: Partial<EditingDependencies> = {}): EditingDependencies {
@@ -15,6 +11,7 @@ function fakeEditing(overrides: Partial<EditingDependencies> = {}): EditingDepen
     readAdminKey: async () => 'test-admin-key',
     interpretBusinessOpeningHours: async () => ({ status: 'not_found' }),
     saveBusinessOpeningHours: async () => ({ status: 'not_found' }),
+    saveBusinessClosedToday: async () => ({ status: 'not_found' }),
     logRequest: () => {},
     ...overrides,
   };
@@ -70,6 +67,7 @@ function row(overrides: Partial<BusinessRow> & Pick<BusinessRow, 'id'>): Busines
     description: null,
     instagramUrl: null,
     hasCatalog: false,
+    closedOn: null,
     ...overrides,
   };
 }
@@ -124,6 +122,7 @@ describe('GET /businesses handler', () => {
           description: 'Pan artesanal y tortas por encargo.',
           instagramUrl: 'https://www.instagram.com/example.panaderia/',
           hasCatalog: false,
+          closedOn: null,
         },
         {
           id: '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22',
@@ -138,9 +137,14 @@ describe('GET /businesses handler', () => {
           description: null,
           instagramUrl: null,
           hasCatalog: true,
+          closedOn: null,
         },
       ],
     });
+    // Directory spec, "Business list API": each business has exactly the thirteen fields.
+    for (const business of JSON.parse(response.body).businesses as object[]) {
+      expect(Object.keys(business)).toHaveLength(13);
+    }
   });
 
   it('returns 200 with an empty list when there are no businesses (FR-7, EC-1)', async () => {

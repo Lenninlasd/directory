@@ -29,6 +29,11 @@ export interface Business {
   instagramUrl: string | null;
   /** Whether the business has a published catalog, so its tile opens the store page (directory spec, "Business list API"). */
   hasCatalog: boolean;
+  /**
+   * The date the business was last closed for the day, as `YYYY-MM-DD`, or `null`. Past dates come too: only a date
+   * equal to today in the directory's time zone closes the store (directory spec, "Store open status").
+   */
+  closedOn: string | null;
 }
 
 interface BusinessesResponse {

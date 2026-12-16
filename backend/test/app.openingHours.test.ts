@@ -46,6 +46,7 @@ function fakes(overrides: Partial<EditingDependencies> = {}) {
     saveBusinessOpeningHours: vi.fn<EditingDependencies['saveBusinessOpeningHours']>(
       async (): Promise<SaveBusinessOpeningHoursOutcome> => ({ status: 'saved', openingHours: WEEK }),
     ),
+    saveBusinessClosedToday: vi.fn<EditingDependencies['saveBusinessClosedToday']>(),
     logRequest: vi.fn<EditingDependencies['logRequest']>(),
   };
   const logError = vi.fn<(error: unknown) => void>();

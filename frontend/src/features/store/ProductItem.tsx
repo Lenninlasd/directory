@@ -9,6 +9,8 @@ export interface Ordering {
   order: Order;
   onAdd: (productId: string) => void;
   onRemove: (productId: string) => void;
+  /** `false` while the store is closed: no "+" adds (directory spec, "Store page while closed"). */
+  canAdd: boolean;
 }
 
 interface ProductItemProps {
@@ -28,6 +30,7 @@ function Control({ product, ordering }: { product: CatalogProduct; ordering: Ord
       units={ordering.order[product.id] ?? 0}
       onAdd={() => ordering.onAdd(product.id)}
       onRemove={() => ordering.onRemove(product.id)}
+      canAdd={ordering.canAdd}
     />
   );
 }

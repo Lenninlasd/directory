@@ -25,6 +25,7 @@ Version ranges live in each `package.json` and exact versions in `pnpm-lock.yaml
 | `@fission-ai/openspec` | root (dev), exact version `1.16.1` | The OpenSpec CLI: validates specs and changes, and merges a finished change into the current specs (adopt-openspec, design D-1). Sends anonymous usage statistics unless turned off; see AGENTS.md. | 2026-11-10, owner in chat |
 | `@anthropic-ai/sdk` | backend | The official SDK for the Claude API, which interprets opening hours requests (edit-opening-hours-with-natural-language, design D-17) | 2026-11-11, owner in chat |
 | `@aws-sdk/client-ssm` | backend | Reads the admin key and the Anthropic API key from SSM Parameter Store. Kept on the same version as `@aws-sdk/client-rds-data`, so both share their internal packages (edit-opening-hours-with-natural-language, design D-17) | 2026-11-11, owner in chat |
+| `zod` | backend | Defines each tool of the directory assistant once: the JSON Schema sent to Claude, the validation of its input, and its TypeScript type (add-directory-assistant, design D-12). Version 4.6.7 was already in the lockfile through development tools | 2026-12-06, owner in chat |
 
 ## Tools and services outside the lockfile
 
@@ -35,7 +36,10 @@ Version ranges live in each `package.json` and exact versions in `pnpm-lock.yaml
 | GitHub Actions | `.github/workflows/` | CI for pull requests | 2026-10-24, spec 002 section 9 |
 | Cloudflare account (free plan) | external service | Hosts the frontend | 2026-11-02, spec 002 section 9 |
 | Wrangler CLI `4.151.1` | developer machine, run as `pnpm dlx wrangler@4.151.1`, not in `package.json` | Creates the Pages project and deploys the built frontend | 2026-11-02, spec 002 section 9 |
-| Anthropic API (Claude Haiku 5.5) | external paid service, called by the backend | Interprets opening hours requests written in Spanish (edit-opening-hours-with-natural-language) | 2026-11-11, owner in chat |
+| Anthropic API (Claude Haiku 5.5, Claude Sonnet 5.5) | external paid service, called by the backend | Haiku interprets opening hours requests written in Spanish (edit-opening-hours-with-natural-language). Sonnet writes the answers of the directory assistant (add-directory-assistant, design D-12). | Haiku: 2026-11-11, owner in chat. Sonnet: 2026-12-08, owner in chat |
+| pgvector `0.8.2` (PostgreSQL extension `vector`) | Aurora PostgreSQL 17.11, created by migration `011` | Stores the embeddings of businesses and products in their own rows and computes the cosine distance of the hybrid search (add-directory-assistant, design D-1) | 2026-12-08, owner in chat |
+| `unaccent` `1.1` (PostgreSQL extension) | Aurora PostgreSQL 17.11, created by migration `012` | Makes the word search and the category filter ignore accents (add-directory-assistant, design D-4) | 2026-12-08, owner in chat |
+| Voyage AI (`voyage-4`, 1024 dimensions) | external service with free tokens, called by the backend with Node's `fetch`, no SDK package | Embeds the text of businesses and published products, and what the visitor types (add-directory-assistant, design D-6). The account does not opt out of training, so Voyage AI may use the text it receives to train its models (proposal, owner decision) | 2026-12-08, owner in chat |
 
 Tools outside the lockfile are documented with their required version in `infra/README.md`.
 

@@ -6,7 +6,7 @@ A public directory where residents and visitors of Alameda del Río (Barranquill
 ## Requirements
 
 ### Requirement: Public access without an account
-The directory SHALL be open to anyone without an account or login, and SHALL NOT collect personal data from visitors. It shows only public information of active businesses, never their private fields (business-import spec).
+The directory SHALL be open to anyone without an account or login, and SHALL NOT collect personal data from visitors. It shows only public information of active businesses, never their private fields (business-import spec). What a visitor types SHALL leave the browser only to ask the assistant, as defined by "Assistant privacy" of the directory-assistant spec.
 
 #### Scenario: Opening the directory (001 section 3)
 - **WHEN** a person opens the directory for the first time
@@ -16,12 +16,21 @@ The directory SHALL be open to anyone without an account or login, and SHALL NOT
 - **WHEN** the API handles a request
 - **THEN** its logs contain no request headers and no client IP address
 
+#### Scenario: What the visitor types leaves the site
+- **WHEN** the search field has 3 characters or more and the visitor stops typing for 750 ms or presses Enter
+- **THEN** the text is sent to the assistant route, which sends it to Voyage AI and to Anthropic, and Voyage AI may use it to train its models
+- **AND** this includes half-typed text and names that the local filter already found
+
+#### Scenario: Short text stays in the browser
+- **WHEN** the search field has fewer than 3 characters after trimming
+- **THEN** its text is not sent anywhere
+
 ### Requirement: Business list API
-The API SHALL expose `GET /businesses`, with no parameters and no authentication, and return every active business in one JSON response. Each business SHALL have exactly these fields: `id`, `name`, `category`, `locationSummary`, `hasPhysicalStore`, `whatsappNumber`, `websiteUrl`, `openingHours`, `mapsUrl`, `description`, `instagramUrl`, and `hasCatalog`.
+The API SHALL expose `GET /businesses`, with no parameters and no authentication, and return every active business in one JSON response. Each business SHALL have exactly these fields: `id`, `name`, `category`, `locationSummary`, `hasPhysicalStore`, `whatsappNumber`, `websiteUrl`, `openingHours`, `mapsUrl`, `description`, `instagramUrl`, `hasCatalog`, and `closedOn`.
 
 #### Scenario: Active businesses are returned in one request (001 AC-1.1)
 - **WHEN** a client calls `GET /businesses`
-- **THEN** the response is `200` with a body of the form `{ "businesses": [ { "id": "0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10", "name": "Panadería La Esquina", "category": "Panadería", "locationSummary": "Centro Comercial Plaza, local 12", "hasPhysicalStore": true, "whatsappNumber": "573001234567", "websiteUrl": "https://example.com/panaderia", "openingHours": [ { "dayOfWeek": 1, "opens": "07:00", "closes": "19:00" } ], "mapsUrl": "https://www.google.com/maps/search/?api=1&query=Panader%C3%ADa%20La%20Esquina&query_place_id=EXAMPLE_PLACE_ID", "description": "Pan artesanal y tortas por encargo.", "instagramUrl": "https://www.instagram.com/example.panaderia/", "hasCatalog": false } ] }`
+- **THEN** the response is `200` with a body of the form `{ "businesses": [ { "id": "0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10", "name": "Panadería La Esquina", "category": "Panadería", "locationSummary": "Centro Comercial Plaza, local 12", "hasPhysicalStore": true, "whatsappNumber": "573001234567", "websiteUrl": "https://example.com/panaderia", "openingHours": [ { "dayOfWeek": 1, "opens": "07:00", "closes": "19:00" } ], "mapsUrl": "https://www.google.com/maps/search/?api=1&query=Panader%C3%ADa%20La%20Esquina&query_place_id=EXAMPLE_PLACE_ID", "description": "Pan artesanal y tortas por encargo.", "instagramUrl": "https://www.instagram.com/example.panaderia/", "hasCatalog": false, "closedOn": null } ] }`
 - **AND** it contains every active business
 
 #### Scenario: Inactive businesses are never returned (001 AC-1.2)
@@ -34,7 +43,7 @@ The API SHALL expose `GET /businesses`, with no parameters and no authentication
 
 #### Scenario: No other attributes are returned (001 AC-2.4)
 - **WHEN** a client reads a business from the response
-- **THEN** it has only the twelve fields of this requirement, and no active flag, creation time, private field of the business-import spec, or other attribute
+- **THEN** it has only the thirteen fields of this requirement, and no active flag, creation time, private field of the business-import spec, or other attribute
 
 #### Scenario: A business with a published catalog
 - **WHEN** an active business has a published catalog, as defined by "Public catalog" of the business-catalog spec
@@ -43,6 +52,14 @@ The API SHALL expose `GET /businesses`, with no parameters and no authentication
 #### Scenario: A business without a published catalog
 - **WHEN** an active business has never published a catalog, even if it has an open draft
 - **THEN** its `hasCatalog` is `false`, and `GET /businesses/{id}/catalog` returns `{ "currency": null, "products": [] }` for it
+
+#### Scenario: Closed for a day
+- **WHEN** a business was last closed through "Closed today update" of the business-editing spec on 2026-12-06
+- **THEN** its `closedOn` is `"2026-12-06"`, on that date and after it, until it is closed on another day or reopened
+
+#### Scenario: Never closed
+- **WHEN** a business has never been closed for a day, or was reopened
+- **THEN** its `closedOn` is `null`
 
 #### Scenario: Server failure (001 AC-6.4, 002 EC-1)
 - **WHEN** the API cannot read the businesses
@@ -65,7 +82,7 @@ A WhatsApp number SHALL be valid when, after removing spaces, dashes, parenthese
 - **THEN** the API returns `"whatsappNumber": null`
 
 ### Requirement: Business order
-The system SHALL order businesses from the most recently created to the least recently created. Ties SHALL be ordered alphabetically by name with Spanish rules, and then by id, so the order is always the same. The screen SHALL keep the order the API returns.
+The system SHALL order businesses from the most recently created to the least recently created. Ties SHALL be ordered alphabetically by name with Spanish rules, and then by id, so the order is always the same. The screen SHALL keep the order the API returns, except for the businesses the assistant adds at the end of the results ("Full list").
 
 #### Scenario: Newest first (001 AC-5.1)
 - **WHEN** two businesses were created at different times
@@ -76,7 +93,7 @@ The system SHALL order businesses from the most recently created to the least re
 - **THEN** they are ordered alphabetically by name, and by id if the names are equal
 
 #### Scenario: Lists on the screen keep the order (003 AC-6.3, 003 AC-7.1)
-- **WHEN** the featured section or the full list shows businesses
+- **WHEN** the featured section shows businesses, or the full list shows the businesses that match
 - **THEN** they appear in the order the API returned them
 
 ### Requirement: Loading state
@@ -124,7 +141,7 @@ Temporary failures SHALL NOT leave the user on a blank screen. The user SHALL al
 - **THEN** exactly one of these is shown: the businesses, "Cargando…", the empty message, or the error with "Reintentar"
 
 ### Requirement: Screen layout
-The screen SHALL have a header that stays visible while scrolling, with the title "Negocios en Alameda del Río" as plain text. While the list is loaded and not empty, the header SHALL also hold the search field, and below it the screen SHALL show, in this order, the category filter, the featured section, and the full list.
+The screen SHALL have a header that stays visible while scrolling, with the title "Negocios en Alameda del Río" as plain text. While the list is loaded and not empty, the header SHALL also hold the search field, and below it the screen SHALL show, in this order, the category filter, the featured section, the assistant section of the directory-assistant spec, and the full list.
 
 #### Scenario: Header (003 AC-1.1)
 - **WHEN** the user scrolls the page
@@ -136,6 +153,10 @@ The screen SHALL have a header that stays visible while scrolling, with the titl
 - **THEN** the header contains the search field
 - **AND** the category filter, the featured section, and the full list follow in that order
 
+#### Scenario: Searching with 3 characters or more
+- **WHEN** the search field has 3 characters or more after trimming
+- **THEN** the assistant section is shown between the category filter and the full list
+
 #### Scenario: Loading, failed, or empty (003 AC-1.3)
 - **WHEN** the list is loading, has failed, or is empty
 - **THEN** the header title and the matching state are shown, without the search field, the category filter, or the sections
@@ -143,10 +164,11 @@ The screen SHALL have a header that stays visible while scrolling, with the titl
 #### Scenario: Headings and landmark (003 AC-1.4)
 - **WHEN** assistive technology reads the page
 - **THEN** the title is the main heading, section titles are second-level headings, and business names on tiles are third-level headings
+- **AND** the assistant section, which shows no title, is a region named as in "Assistant accessibility" of the directory-assistant spec
 - **AND** the content below the header is the main landmark
 
 ### Requirement: Search
-The system SHALL let the user filter businesses by typing in a search field. It SHALL match the typed text against the business name and category, ignoring letter case, accents, and leading and trailing spaces, and SHALL filter the list already loaded in the browser.
+The system SHALL let the user filter businesses by typing in a search field. It SHALL match the typed text against the business name and category, ignoring letter case, accents, and leading and trailing spaces, SHALL filter the list already loaded in the browser, and SHALL highlight the matched text. Until the field first gets focus, its placeholder SHALL show example questions for the assistant. A pause or Enter SHALL ask the assistant (directory-assistant spec, "Assistant runs").
 
 #### Scenario: Match by name (003 AC-2.1, 003 AC-2.2)
 - **WHEN** the user types "cafe"
@@ -166,7 +188,27 @@ The system SHALL let the user filter businesses by typing in a search field. It 
 
 #### Scenario: No request while typing (003 AC-2.3)
 - **WHEN** the user types in the search field
-- **THEN** no request is sent to the API
+- **THEN** the list is filtered in the browser on every key, and the only request sent is the assistant's, after a pause or on Enter
+
+#### Scenario: Asking the assistant
+- **WHEN** the search field has 3 characters or more and the user stops typing for 750 ms or presses Enter
+- **THEN** the assistant is asked, as defined by "Assistant runs" of the directory-assistant spec
+
+#### Scenario: Search key on phones
+- **WHEN** the search field has focus on a phone
+- **THEN** the keyboard shows a search key, and pressing it acts as Enter
+
+#### Scenario: Highlight
+- **WHEN** the user types "cafe"
+- **THEN** in the tile of "Café del Río" the letters "Café" are highlighted, as they appear in the name, and a match in the category is highlighted the same way
+
+#### Scenario: Highlight with accents and ñ
+- **WHEN** the user types "pena"
+- **THEN** the letters "Peña" of a business named "Peña" are highlighted
+
+#### Scenario: Highlight and assistive technology
+- **WHEN** a tile has highlighted text
+- **THEN** its accessible name is the same as without the highlight, and the highlighted text meets the AA contrast ratio
 
 #### Scenario: Empty search (003 AC-2.4)
 - **WHEN** the search field is empty or has only spaces
@@ -177,8 +219,24 @@ The system SHALL let the user filter businesses by typing in a search field. It 
 - **THEN** a button with the accessible name "Borrar búsqueda" is shown, and activating it empties the field
 - **AND** the field has the accessible name "Buscar negocios"
 
+#### Scenario: Example questions
+- **WHEN** the directory loads and the user has not focused the search field yet
+- **THEN** its placeholder types the first example question of "Interface text" one character at a time, keeps it complete for 3 seconds, types the next one, and starts again after the last
+
+#### Scenario: Example questions start nothing
+- **WHEN** an example question is shown
+- **THEN** the search field is still empty: the list is not filtered, and the assistant is not asked
+
+#### Scenario: Example questions stop
+- **WHEN** the search field gets focus for the first time
+- **THEN** the placeholder shows the current example question, complete, and stops changing until the page is loaded again
+
+#### Scenario: Example questions with reduced motion
+- **WHEN** the system setting for reduced motion is on as the directory loads
+- **THEN** the placeholder is the fixed text of "Interface text", and nothing is typed
+
 ### Requirement: Category filter
-The system SHALL display one filter option per category among the loaded businesses, preceded by the option "Todos". Selecting an option SHALL show only the businesses of that category. Only one option is selected at a time.
+The system SHALL display one filter option per category among the loaded businesses, preceded by the option "Todos". Selecting an option SHALL show only the businesses of that category in the full list. Only one option is selected at a time. While the search field has text, the options of categories with no business in the results of "Full list" SHALL be disabled. The selected category SHALL NOT be sent to the assistant.
 
 #### Scenario: One option per category (003 AC-3.1, 003 EC-4)
 - **WHEN** businesses use the categories "Cafetería", "cafeteria", and " Cafeteria "
@@ -201,8 +259,28 @@ The system SHALL display one filter option per category among the loaded busines
 - **THEN** businesses of every category are shown
 
 #### Scenario: Category and search together (003 AC-3.7)
-- **WHEN** a category is selected and the search field has text
-- **THEN** only businesses that match both are shown
+- **WHEN** the search field has text and the user then selects a category
+- **THEN** only the results of that category are shown, whether the text matched them or the assistant cited them
+
+#### Scenario: Typing returns to all
+- **WHEN** a category is selected and the user changes the text of the search field, or clears it
+- **THEN** "Todos" is selected, so a search always starts over every category
+
+#### Scenario: Categories without results
+- **WHEN** the user types "barberia" and every result is a business of the category "Barbería"
+- **THEN** only "Todos" and "Barbería" can be selected, and the other options stay in their place, dimmed and disabled, for assistive technology too
+
+#### Scenario: The assistant adds a category
+- **WHEN** the assistant's answer adds a business of a category that had no result
+- **THEN** the option of that category can be selected, and no option that could be selected is disabled by the answer
+
+#### Scenario: What is never disabled
+- **WHEN** the search field is empty, or an option is "Todos" or the selected one
+- **THEN** that option can be activated
+
+#### Scenario: The assistant ignores the category
+- **WHEN** the user selects a category while the assistant is answering, or after it answered
+- **THEN** the assistant receives no category, the run neither starts again nor is canceled, its text stays as it is, and only the tiles are filtered
 
 #### Scenario: Option content and state (003 AC-3.8)
 - **WHEN** an option is shown
@@ -264,7 +342,7 @@ The system SHALL give each supported category its own icon and color, matching a
 - **THEN** a strong shade fills the tile and dialog cover, and a light shade sits behind the icon of its filter option
 
 ### Requirement: Business tile
-The system SHALL display each business as a tile with a cover in the category color and icon, the business name, and a line with its category and location summary. The tile SHALL NOT display any other business attribute, apart from the store type badge, the catalog label, and the WhatsApp button.
+The system SHALL display each business as a tile with a cover in the category color and icon, the business name, and a line with its category and location summary. The tile SHALL NOT display any other business attribute, apart from the store type badge, the catalog label, the open status, the WhatsApp button, and, in search results, the product the assistant cites for that business.
 
 #### Scenario: Tile content (003 AC-5.1, 001 AC-2.1)
 - **WHEN** a business is listed
@@ -272,7 +350,12 @@ The system SHALL display each business as a tile with a cover in the category co
 
 #### Scenario: No other attributes (003 AC-5.8, 001 AC-2.4)
 - **WHEN** a tile is shown
-- **THEN** it shows no attribute beyond the name, category, location summary, store type, catalog label, and WhatsApp button
+- **THEN** it shows no attribute beyond the name, category, location summary, store type, catalog label, open status, WhatsApp button, and cited product
+
+#### Scenario: Cited product
+- **WHEN** the assistant's final event carries a business's card with a product, whether or not the search text also matches that business
+- **THEN** its tile shows a line "{producto} · {precio}" under the category and location line, where `{precio}` follows "Store page prices" and a variant follows the product's name as on the store page
+- **AND** a business whose card has no product, or with no card, shows no such line
 
 #### Scenario: Long text (003 AC-5.5, 003 EC-5, 001 EC-4)
 - **WHEN** a name or a category and location line is too long for the tile
@@ -293,6 +376,11 @@ The system SHALL display each business as a tile with a cover in the category co
 #### Scenario: Catalog label
 - **WHEN** a business has `hasCatalog` `true`
 - **THEN** its tile cover shows the label "Catálogo" in ink on a light pill, like the store type badge, in admin mode as well
+
+#### Scenario: Open status
+- **WHEN** a business has a status, as defined by "Store open status"
+- **THEN** its tile shows "Abierto" or "Cerrado" with its dot, in admin mode as well: inside the "Catálogo" pill on a tile with a catalog, and in a light pill of its own, in the same place, on a tile without one
+- **AND** a closed business's tile opens the same as an open one
 
 #### Scenario: Admin mode
 - **WHEN** the directory is in admin mode
@@ -359,18 +447,42 @@ While "Todos" is selected, the search field is empty, and at least one loaded bu
 - **THEN** the featured section is not shown
 
 ### Requirement: Full list
-The system SHALL display every business that matches the current search and category as tiles, under a title and a count of matching businesses. If nothing matches, it SHALL display a no-results message in place of the featured section and the list.
+The system SHALL display the results of the current search and category as one list of tiles, under a title and a count. The results SHALL be the businesses that match the search text, followed by the businesses the assistant cites that are not among them, and the selected category SHALL filter both. With no results, it SHALL display a no-results message in place of the featured section and the list, except while the assistant section is shown.
 
 #### Scenario: Matching businesses (003 AC-7.1)
 - **WHEN** a search or a category is active
 - **THEN** every business that matches is shown as a tile
 
+#### Scenario: The assistant adds businesses
+- **WHEN** the text matches two businesses and the assistant's final event carries the cards of one of them and of a third business
+- **THEN** the list shows the two that match, in their order, and then the third, so no tile already shown changes its place in the list
+
+#### Scenario: The same business from both
+- **WHEN** the assistant cites a business that the text already matches
+- **THEN** the business has one tile and counts once
+
+#### Scenario: Several businesses added
+- **WHEN** the assistant adds more than one business
+- **THEN** they follow the matches in the order the assistant cited them
+
+#### Scenario: A cited business that is not loaded
+- **WHEN** the assistant cites a business that is not in the list the browser loaded
+- **THEN** it gets no tile
+
+#### Scenario: Typing again removes what the assistant added
+- **WHEN** the user changes the text while the list shows businesses the assistant added
+- **THEN** they leave the list at once, with the answer, and the businesses that match the new text are shown
+
 #### Scenario: Section title (003 AC-7.2)
-- **WHEN** "Todos" is selected
+- **WHEN** the search field is empty and "Todos" is selected
 - **THEN** the title is "Todos los negocios", and while a category is selected the title is the category name
 
+#### Scenario: Section title while searching
+- **WHEN** the search field has text
+- **THEN** the title is "Resultados", whether or not a category is selected
+
 #### Scenario: Count (003 AC-7.3)
-- **WHEN** the number of matching businesses changes
+- **WHEN** the number of businesses in the list changes, by typing, by a category, or by the assistant's answer
 - **THEN** the text under the title reads "1 negocio" or "{n} negocios", and the change is announced to screen readers
 
 #### Scenario: Columns (003 AC-7.4)
@@ -378,9 +490,14 @@ The system SHALL display every business that matches the current search and cate
 - **THEN** it has one column, and it has more columns on wider screens
 
 #### Scenario: Nothing matches (003 AC-7.5, 003 EC-1, 003 EC-2)
-- **WHEN** no business matches the current search and category
+- **WHEN** no business matches the current search and category, and the assistant section is not shown
 - **THEN** "No encontramos negocios" and "Prueba con otra búsqueda o categoría." are shown
 - **AND** the search field and the category filter stay visible, and a selected category stays selected
+
+#### Scenario: Nothing matches while the assistant is shown
+- **WHEN** the list has no results and the assistant section is shown
+- **THEN** no list, title, count, or no-results message is shown, since the assistant section says what is happening or what was found
+- **AND** the search field and the category filter stay visible
 
 #### Scenario: Only one business (003 EC-10)
 - **WHEN** only one business is loaded
@@ -434,7 +551,7 @@ When the user opens the tile of a business with `hasCatalog` `false`, or any til
 - **THEN** the dialog closes
 
 ### Requirement: Interface text
-All interface text SHALL be in Spanish, with the exact wording of the table in the first scenario. Everything else (specs, code, and API field names) is in English. Admin mode text is defined in the business-editing spec.
+All interface text SHALL be in Spanish, with the exact wording of the table in the first scenario. Everything else (specs, code, and API field names) is in English. Admin mode text is defined in the business-editing spec, and the assistant's text in "Assistant text" of the directory-assistant spec.
 
 #### Scenario: Wording table (001 section 3, 003 section 6)
 - **WHEN** the directory shows a text for one of the places in this table
@@ -446,13 +563,15 @@ All interface text SHALL be in Spanish, with the exact wording of the table in t
 | Loading | "Cargando…" |
 | Load error and its button | "No pudimos cargar los negocios. Inténtalo de nuevo." / "Reintentar" |
 | No businesses at all | "Aún no hay negocios disponibles" |
-| Search field placeholder | "Buscar negocios o categorías" |
+| Search field example questions, in order | "¿Quién vende pizza hawaiana?" / "¿Qué barbería está abierta ahora?" / "¿Dónde hay comida rápida?" / "¿Quién corta la barba más barato?" |
+| Search field placeholder, with reduced motion | "Buscar negocios o categorías" |
 | Search field accessible name | "Buscar negocios" |
 | Search clear button accessible name | "Borrar búsqueda" |
 | Category filter accessible name | "Categorías" |
 | "All categories" option | "Todos" |
 | Featured section title and subtitle | "Visítalos en su tienda" / "Negocios con local físico" |
-| Full list title | "Todos los negocios", or the selected category name |
+| Full list title | "Todos los negocios", or the selected category name, while the search field is empty |
+| Full list title while searching | "Resultados" |
 | Result count | "1 negocio" / "{n} negocios" |
 | No matching businesses | "No encontramos negocios" / "Prueba con otra búsqueda o categoría." |
 | Store type badge | "En tienda" / "Solo domicilios" |
@@ -533,9 +652,9 @@ The directory SHALL NOT include the features in the table of the first scenario.
 |---|---|
 | Pagination, "load more", infinite scroll | All active businesses come in one request. To be revisited when the number of businesses requires it. |
 | Other filters, selecting several categories, sort options | Only the single category filter and the fixed order exist. |
-| Search on the server, typo-tolerant search, search by location summary or description | Search runs in the browser over name and category. |
+| Typo-tolerant search, or search by location summary or description, in the browser | The local filter matches name and category. The assistant searches on the server, by meaning and by words, over names, categories, descriptions, and published products (directory-assistant spec). |
 | A page or URL for a business without a published catalog, readable addresses (slugs), search or category kept in the URL | Those businesses open in a dialog. A business with a catalog has its store page at `/store/{id}` ("Store page address"). |
-| Extended business attributes | Logo, cover image, photos, exact address, coordinates, email, catalog link, home delivery flag, payment methods, verification status. They need API and data model changes. Coordinates are stored by the import but never shown (business-import spec). Products and prices are shown only on the store page ("Store page catalog"). |
+| Extended business attributes | Logo, cover image, photos, exact address, coordinates, email, catalog link, home delivery flag, payment methods, verification status. They need API and data model changes. Coordinates are stored by the import but never shown (business-import spec). Products and prices are shown on the store page ("Store page catalog"), and on a tile only for the product the assistant cites ("Business tile"). |
 | Online payment, order tracking, or orders received or stored by the site | An order is a WhatsApp message the visitor sends ("Store page order message"). The site keeps the order only in the visitor's browser tab ("Store page order memory"). |
 | Searching or filtering inside a catalog | The category bar only scrolls to a section. |
 | A confirmation dialog for leaving the site | |
@@ -544,7 +663,7 @@ The directory SHALL NOT include the features in the table of the first scenario.
 | User accounts, login, favorites, reviews, ratings | Admin mode uses one shared key, not an account. |
 | Embedded maps, directions, choosing a delivery address | The header only names the area. The dialog and the store page only link to the business's own Google Maps listing ("Maps link"). |
 | Interface languages other than Spanish | |
-| Analytics and usage tracking | |
+| Analytics and usage tracking | The assistant's log line holds only counts, never what a visitor typed ("Assistant log line" of the directory-assistant spec). |
 | Dark mode | |
 
 #### Scenario: A change proposes an excluded feature
@@ -552,11 +671,19 @@ The directory SHALL NOT include the features in the table of the first scenario.
 - **THEN** the same change removes its row from the table and specifies the new behavior as requirements
 
 ### Requirement: Detail dialog hours and website rows
-Below "Ubicación", the detail dialog SHALL display a "Horario" row when the business has opening hours, then a "Página web" row when it has a website, and then an "Instagram" row when it has an Instagram link. A row without data SHALL NOT be displayed, except the "Horario" row in admin mode.
+Below "Ubicación", the detail dialog SHALL display a "Horario" row when the business has opening hours, then a "Página web" row when it has a website, and then an "Instagram" row when it has an Instagram link. A row without data SHALL NOT be displayed, except the "Horario" row in admin mode. When the business has a status, as defined by "Store open status", the "Horario" row SHALL show its full status line above the hours.
 
 #### Scenario: Opening hours row
 - **WHEN** the business has opening hours
 - **THEN** the dialog shows a "Horario" row below "Ubicación", as defined in "Opening hours display"
+
+#### Scenario: Status in the hours row
+- **WHEN** the dialog of a business with a status shows the "Horario" row
+- **THEN** the row shows the status line of "Store open status", such as "Abierto · cierra a las 6:00 p. m.", with its dot, above the hours, and after "Editar con IA" in admin mode
+
+#### Scenario: No status in the hours row
+- **WHEN** the business has no status, or the dialog shows no "Horario" row
+- **THEN** the dialog shows no status line
 
 #### Scenario: Website row
 - **WHEN** the business has a website
@@ -809,26 +936,30 @@ Under the top bar, the store page SHALL show a header with the line "Pedidos en 
 - **THEN** the header shows only the business name, and leaves out "Pedidos en línea", the text about WhatsApp, the counts, and the currency
 
 ### Requirement: Store page business summary
-The store page SHALL show a summary of the business: its category and store type, its location summary, today's hours, its description limited to three lines with "Más" and "Menos", and the button "Información del negocio". A field without data SHALL be left out.
+The store page SHALL show a summary of the business: its category and store type, its location summary, its status as defined by "Store open status", today's hours, its description limited to three lines with "Más" and "Menos", and the button "Información del negocio". A field without data SHALL be left out. "Today" SHALL be the date in Colombia.
 
 #### Scenario: Summary content
 - **WHEN** the store page of a "Panadería" with a physical store, a location summary, hours, and a description is shown
-- **THEN** the summary shows "Panadería · En tienda", the location summary, the hours of today, the description, and "Información del negocio"
+- **THEN** the summary shows "Panadería · En tienda", the location summary, the status, the hours of today, the description, and "Información del negocio"
 
 #### Scenario: Hours of today
-- **WHEN** the business opens from 08:00 to 14:00 on the visitor's current day of the week
+- **WHEN** the business opens from 08:00 to 14:00 on the current day of the week in Colombia
 - **THEN** the summary shows "Hoy · 8:00 a. m. – 2:00 p. m.", with the format of "Opening hours display"
 
 #### Scenario: Closed today
-- **WHEN** the business has hours, but none on the visitor's current day of the week
+- **WHEN** the business has hours, but none on the current day of the week in Colombia
 - **THEN** the summary shows "Hoy · Cerrado"
+
+#### Scenario: Closed for the day by the admin
+- **WHEN** the business's `closedOn` is today, as defined by "Store open status"
+- **THEN** the hours of today read "Hoy · Cerrado", in the summary and wherever the store page repeats them
 
 #### Scenario: A long description
 - **WHEN** the description needs more than three lines
 - **THEN** it shows three lines and "Más", "Más" shows it whole with its line breaks and turns into "Menos", and a description that fits shows neither
 
 #### Scenario: Missing fields
-- **WHEN** a business has no description or no hours
+- **WHEN** a business has no description, no hours, or no status
 - **THEN** the summary shows no line and no text for that field
 
 ### Requirement: Store page information dialog
@@ -1190,3 +1321,78 @@ The texts of the store page and of the tiles that open it SHALL be in Spanish, w
 | Load error and its button | "No pudimos cargar el catálogo. Inténtalo de nuevo." / "Reintentar" |
 | Not found and its link | "No encontramos este negocio" / "Ver todos los negocios" |
 | No catalog | "Este negocio aún no tiene catálogo." |
+
+### Requirement: Store open status
+For a business with hours, or closed today, its tile and the "Horario" row of its detail dialog, and the store page of a business with a catalog, SHALL show whether it is open or closed now. It is open inside a range of its hours, unless its `closedOn` is today. "Now" and "today" SHALL be the time and date in Colombia (`America/Bogota`), whatever the device's clock or time zone. A business with neither SHALL show no status.
+
+#### Scenario: Status text
+- **GIVEN** a business open Monday to Friday 08:00–12:00 and 14:00–18:00, Saturday 07:00–13:00, and closed on Sunday
+- **WHEN** the store page, the detail dialog, and the tile are shown at a time of this table, in Colombia
+- **THEN** they show the text of its row, where a range includes its opening time and excludes its closing time
+
+| Now | `closedOn` | Store page and dialog | Tile |
+|---|---|---|---|
+| Monday 09:00 | `null` | "Abierto · cierra a las 12:00 p. m." | "Abierto" |
+| Saturday 08:00 | `null` | "Abierto · cierra a la 1:00 p. m." | "Abierto" |
+| Monday 12:00 | `null` | "Cerrado · abre hoy a las 2:00 p. m." | "Cerrado" |
+| Monday 19:00 | `null` | "Cerrado · abre mañana a las 8:00 a. m." | "Cerrado" |
+| Saturday 14:00 | `null` | "Cerrado · abre el lunes a las 8:00 a. m." | "Cerrado" |
+| Sunday 10:00 | `null` | "Cerrado · abre mañana a las 8:00 a. m." | "Cerrado" |
+| Monday 09:00 | That Monday | "Cerrado hoy · abre mañana a las 8:00 a. m." | "Cerrado" |
+| Monday 19:00 | That Monday | "Cerrado hoy · abre mañana a las 8:00 a. m." | "Cerrado" |
+| Monday 09:00 | The Friday before | "Abierto · cierra a las 12:00 p. m." | "Abierto" |
+
+#### Scenario: Closed today expires by itself
+- **WHEN** a business's `closedOn` is not today in Colombia
+- **THEN** it is ignored, and the status follows the hours
+
+#### Scenario: Only closing
+- **WHEN** a business is outside its hours
+- **THEN** it is closed, and no mark or action of the admin opens it
+
+#### Scenario: Another time zone
+- **WHEN** the device is set to another time zone or to a wrong date
+- **THEN** the status is the same as on a device set to Colombia time
+
+#### Scenario: No hours
+- **WHEN** a business has no hours and is not closed today
+- **THEN** its tile, detail dialog, and store page show no status, and its store page takes orders as usual
+
+#### Scenario: No hours and closed today
+- **WHEN** a business has no hours and its `closedOn` is today
+- **THEN** it shows "Cerrado hoy" with no next opening, and its store page takes no orders until the next day
+
+#### Scenario: Time passes
+- **WHEN** a store page or the directory stays open while a range starts or ends, or while the date changes in Colombia
+- **THEN** the status, and what "Store page while closed" allows, change within one minute
+
+#### Scenario: Look
+- **WHEN** a status is shown
+- **THEN** an open status has a green dot before its text and a closed one a gray dot, the dot is hidden from assistive technology, and the text alone says the status
+
+#### Scenario: Businesses without a catalog
+- **WHEN** a business with `hasCatalog` `false` has hours
+- **THEN** its tile and detail dialog show its status as for any business, and nothing else changes for it: it has no store page and no "Recibir pedidos hoy" switch
+
+### Requirement: Store page while closed
+While a business is closed, as defined by "Store open status", its store page SHALL keep showing the catalog and the order, but SHALL NOT let products be added or the order be sent. The rest of the page SHALL work as usual.
+
+#### Scenario: Adding
+- **WHEN** the store is closed
+- **THEN** every "+" of the catalog and of the order is disabled, and keeps its accessible name
+
+#### Scenario: An order already built
+- **WHEN** the store closes, or is closed when the user comes back, with an order of two lines
+- **THEN** the order keeps its two lines, its "−", remove buttons, and "Vaciar" still work, and the bar at the bottom still opens it
+
+#### Scenario: Sending
+- **WHEN** the order panel is shown while the store is closed and the order has units
+- **THEN** "Enviar pedido por WhatsApp" is disabled, and above it the panel shows "La tienda está cerrada. Podrás enviar tu pedido cuando abra."
+
+#### Scenario: Contact
+- **WHEN** the store is closed and the business has a valid WhatsApp number
+- **THEN** "Escribir por WhatsApp" in "Información del negocio" works as usual
+
+#### Scenario: Opening again
+- **WHEN** the store opens while the page is shown
+- **THEN** within one minute every "+" and "Enviar pedido por WhatsApp" work again, and the notice is gone

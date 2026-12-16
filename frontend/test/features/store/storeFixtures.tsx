@@ -11,8 +11,11 @@ import { renderWithRouter } from '../../renderWithRouter.tsx';
 
 export const BUSINESS_ID = '0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10';
 
-/** A Saturday morning, local time: the hours of today are those of day 6 (add-store-page design D-16). */
-export const SATURDAY = new Date(2026, 11, 5, 10, 0);
+/**
+ * Saturday 2026-12-05 at 10:00 in Colombia, given in UTC so it is Saturday in Colombia whatever the time zone the
+ * tests run in: the hours of today are those of day 6 (add-store-open-status design D-6).
+ */
+export const SATURDAY = new Date('2026-12-05T15:00:00Z');
 
 export function storeBusiness(overrides: Partial<Business> = {}): Business {
   return {
@@ -31,6 +34,7 @@ export function storeBusiness(overrides: Partial<Business> = {}): Business {
     description: 'Pan artesanal todos los días.\nTortas por encargo.',
     instagramUrl: 'https://www.instagram.com/laesquina',
     hasCatalog: true,
+    closedOn: null,
     ...overrides,
   };
 }

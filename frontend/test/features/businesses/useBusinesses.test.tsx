@@ -24,6 +24,7 @@ const businesses: Business[] = [
     description: null,
     instagramUrl: null,
     hasCatalog: false,
+    closedOn: null,
   },
 ];
 

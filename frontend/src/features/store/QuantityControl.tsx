@@ -9,17 +9,33 @@ interface QuantityControlProps {
   onRemove: () => void;
   /** 36 px buttons with a fine pointer, for the order panel; 44 px with a coarse one (design D-15). */
   compact?: boolean;
+  /**
+   * `false` while the store is closed: the "+" stays focusable with its name, but is `aria-disabled` and ignores
+   * activation, so a focused "+" keeps the focus when the store closes (add-store-open-status design D-8).
+   */
+  canAdd?: boolean;
 }
 
 // directory spec, "Store page quantities": a round "+" while the row is not in the order, and "−", the units, and "+"
 // once it is. The "+" is the same element in both states, so focus can stay on it.
-export function QuantityControl({ productTitle, units, onAdd, onRemove, compact = false }: QuantityControlProps) {
+export function QuantityControl({
+  productTitle,
+  units,
+  onAdd,
+  onRemove,
+  compact = false,
+  canAdd = true,
+}: QuantityControlProps) {
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const isInOrder = units > 0;
   const size = compact ? 'size-9 text-lg pointer-coarse:size-11 pointer-coarse:text-xl' : 'size-11 text-xl';
   const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso';
-  const pillButton = `grid ${size} place-items-center rounded-full leading-none transition-colors hover:bg-cream/15 ${focusRing}`;
-  const roundButton = `grid ${size} place-items-center rounded-full border border-espresso/30 bg-paper leading-none text-espresso transition-colors hover:border-espresso hover:bg-espresso hover:text-cream ${focusRing}`;
+  // Hover effects apart, so a disabled "+" has none instead of two that conflict.
+  const pillButton = `grid ${size} place-items-center rounded-full leading-none transition-colors ${focusRing}`;
+  const pillHover = 'hover:bg-cream/15';
+  const roundButton = `grid ${size} place-items-center rounded-full border border-espresso/30 bg-paper leading-none text-espresso transition-colors ${focusRing}`;
+  const roundHover = 'hover:border-espresso hover:bg-espresso hover:text-cream';
+  const addHover = isInOrder ? pillHover : roundHover;
 
   // design D-24: the "−" that takes the units to zero disappears, so focus goes to the round "+" first.
   const removeOne = () => {
@@ -35,7 +51,7 @@ export function QuantityControl({ productTitle, units, onAdd, onRemove, compact 
     >
       {isInOrder && (
         <>
-          <button type="button" onClick={removeOne} aria-label={strings.removeUnitLabel(productTitle)} className={pillButton}>
+          <button type="button" onClick={removeOne} aria-label={strings.removeUnitLabel(productTitle)} className={`${pillButton} ${pillHover}`}>
             −
           </button>
           {/* Read as text. The key replays the pop each time the units change. */}
@@ -47,9 +63,10 @@ export function QuantityControl({ productTitle, units, onAdd, onRemove, compact 
       <button
         ref={addButtonRef}
         type="button"
-        onClick={onAdd}
+        onClick={canAdd ? onAdd : undefined}
+        aria-disabled={canAdd ? undefined : true}
         aria-label={strings.addUnitLabel(productTitle)}
-        className={isInOrder ? pillButton : roundButton}
+        className={`${isInOrder ? pillButton : roundButton} ${canAdd ? addHover : 'cursor-not-allowed opacity-40'}`}
       >
         +
       </button>

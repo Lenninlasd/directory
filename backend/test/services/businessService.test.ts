@@ -16,6 +16,7 @@ function row(overrides: Partial<BusinessRow> & Pick<BusinessRow, 'id'>): Busines
     description: null,
     instagramUrl: null,
     hasCatalog: false,
+    closedOn: null,
     ...overrides,
   };
 }
@@ -177,7 +178,36 @@ describe('listActiveBusinesses', () => {
     expect(result.map((business) => business.hasCatalog)).toEqual([true, false]);
   });
 
-  it('returns exactly the twelve API fields (AC-2.4)', async () => {
+  // add-store-open-status design D-2: past dates pass through too; readers compare the date with today.
+  it('returns a valid closing date unchanged (directory spec, "Business list API")', async () => {
+    const rows = [
+      row({ id: 'a', name: 'A', closedOn: '2026-12-06' }),
+      row({ id: 'b', name: 'B', closedOn: '2024-02-29' }),
+    ];
+
+    const result = await listActiveBusinesses(findRowsReturning(rows));
+
+    expect(result.map((business) => business.closedOn)).toEqual(['2026-12-06', '2024-02-29']);
+  });
+
+  it('returns null for a missing, malformed, or impossible closing date', async () => {
+    const rows = [
+      row({ id: 'a', name: 'A', closedOn: null }),
+      row({ id: 'b', name: 'B', closedOn: '2026-12-6' }),
+      row({ id: 'c', name: 'C', closedOn: '06/12/2026' }),
+      row({ id: 'd', name: 'D', closedOn: '2026-12-06T00:00:00Z' }),
+      row({ id: 'e', name: 'E', closedOn: ' 2026-12-06' }),
+      row({ id: 'f', name: 'F', closedOn: '2026-02-30' }),
+      row({ id: 'g', name: 'G', closedOn: '2026-13-01' }),
+      row({ id: 'h', name: 'H', closedOn: '2025-02-29' }),
+    ];
+
+    const result = await listActiveBusinesses(findRowsReturning(rows));
+
+    expect(result.map((business) => business.closedOn)).toEqual([null, null, null, null, null, null, null, null]);
+  });
+
+  it('returns exactly the thirteen API fields (AC-2.4)', async () => {
     const result = await listActiveBusinesses(findRowsReturning([row({ id: 'a' })]));
 
     expect(result).toEqual([
@@ -194,10 +224,12 @@ describe('listActiveBusinesses', () => {
         description: null,
         instagramUrl: null,
         hasCatalog: false,
+        closedOn: null,
       },
     ]);
     expect(Object.keys(result[0] ?? {}).sort()).toEqual([
       'category',
+      'closedOn',
       'description',
       'hasCatalog',
       'hasPhysicalStore',

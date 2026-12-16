@@ -94,7 +94,8 @@ function KeyForm({ titleId, rejected, onSubmit, onDismiss }: KeyFormProps) {
         value={keyText}
         onChange={(event) => setKeyText(event.target.value)}
         // The outline is the field's border, 2 px and drawn inside: the focus only changes its color to brand.
-        className="block min-h-11 w-full rounded-md bg-surface px-3.5 text-ink outline-2 -outline-offset-2 outline-border focus:outline-brand"
+        // 16 px text, so iOS does not zoom the page on focus (business-editing spec, "Hours editor and the on-screen keyboard").
+        className="block min-h-11 w-full rounded-md bg-surface px-3.5 text-base text-ink outline-2 -outline-offset-2 outline-border focus:outline-brand"
       />
       <p role="status" className="text-sm text-danger empty:hidden">
         {rejected ? strings.wrongAdminKey : ''}

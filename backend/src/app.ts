@@ -11,6 +11,7 @@ import {
   type ReadPublicCatalog,
   type SaveCatalogDraftItem,
 } from './http/catalogHandlers.ts';
+import { saveClosedTodayHandler, type SaveBusinessClosedToday } from './http/closedTodayHandlers.ts';
 import { logEditingRequest, readJsonBody, type LogEditingRequest } from './http/editingRequest.ts';
 import {
   interpretOpeningHoursHandler,
@@ -23,6 +24,7 @@ export interface EditingDependencies {
   readAdminKey: ReadAdminKey;
   interpretBusinessOpeningHours: InterpretBusinessOpeningHours;
   saveBusinessOpeningHours: SaveBusinessOpeningHours;
+  saveBusinessClosedToday: SaveBusinessClosedToday;
   logRequest: LogEditingRequest;
 }
 
@@ -75,6 +77,14 @@ export function createApp({ listBusinesses, logError, editing, catalog }: AppDep
     checkAdminKey,
     readJsonBody('invalid_opening_hours'),
     saveOpeningHoursHandler(editing.saveBusinessOpeningHours),
+  );
+
+  app.put(
+    '/businesses/:id/closed-today',
+    logEditingRequest('PUT /businesses/{id}/closed-today', editing.logRequest),
+    checkAdminKey,
+    readJsonBody('invalid_closed_today'),
+    saveClosedTodayHandler(editing.saveBusinessClosedToday),
   );
 
   if (catalog !== undefined) {

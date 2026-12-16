@@ -91,8 +91,13 @@ export function readJsonBody(invalidBodyError: string): RequestHandler {
   };
 }
 
+/** A JSON object body. Any other body (none, a list, or raw bytes of another content type) is `undefined`. */
+export function bodyObject(body: unknown): Record<string, unknown> | undefined {
+  const isObject = typeof body === 'object' && body !== null && !Array.isArray(body) && !Buffer.isBuffer(body);
+  return isObject ? (body as Record<string, unknown>) : undefined;
+}
+
 /** A field of a JSON object body. Any other body (none, a list, or raw bytes of another content type) has none. */
 export function bodyField(body: unknown, name: string): unknown {
-  const isObject = typeof body === 'object' && body !== null && !Array.isArray(body) && !Buffer.isBuffer(body);
-  return isObject ? (body as Record<string, unknown>)[name] : undefined;
+  return bodyObject(body)?.[name];
 }
