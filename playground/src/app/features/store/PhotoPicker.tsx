@@ -13,6 +13,13 @@ interface PhotoPickerProps {
   frameClassName: string;
 }
 
+// The square sinks and darkens at once when pressed, and comes back slowly: the window to choose a file takes a moment
+// to open, so even a quick tap must be seen. Phones have no hover, so this is their only sign.
+const pressClassName =
+  'cursor-pointer active:brightness-95 active:duration-0 motion-safe:active:scale-92';
+const emptyHoverClassName =
+  'hover:border-roast hover:bg-espresso/9 active:border-roast active:bg-espresso/12';
+
 type PickerState = 'idle' | 'uploading' | 'unreadable' | 'failed';
 
 // The square of a product in admin mode: it picks a photo, or replaces the one it has. The browser crops and reduces
@@ -59,19 +66,19 @@ export function PhotoPicker({ productName, productIds, photo, frameClassName }: 
           }
         }}
         aria-label={photo === null ? strings.addPhotoLabel(productName) : strings.changePhotoLabel(productName)}
-        className={`relative overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso ${frameClassName} ${
-          photo === null ? 'border border-dashed border-roast/60 hover:bg-espresso/10' : ''
-        }`}
+        className={`group relative overflow-hidden transition duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-espresso ${frameClassName} ${
+          photo === null ? 'border border-dashed border-roast/60 text-roast' : ''
+        } ${isUploading ? 'cursor-progress' : `${pressClassName} ${photo === null ? emptyHoverClassName : ''}`}`}
       >
         {photo === null ? (
-          <span className="flex h-full flex-col items-center justify-center gap-1 text-xs text-roast">
+          <span className="flex h-full flex-col items-center justify-center gap-1 text-xs">
             <CameraIcon className="size-6" />
             {strings.addPhoto}
           </span>
         ) : (
           <>
             <img src={photo} alt="" width={112} height={112} loading="lazy" decoding="async" className="size-full object-cover" />
-            <span className="absolute right-1.5 bottom-1.5 grid size-8 place-items-center rounded-full bg-paper/95 text-espresso shadow-md">
+            <span className="absolute right-1.5 bottom-1.5 grid size-8 place-items-center rounded-full bg-paper/95 text-espresso shadow-md transition-transform duration-300 motion-safe:group-hover:scale-110">
               <CameraIcon className="size-4.5" />
             </span>
           </>
