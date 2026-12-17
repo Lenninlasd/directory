@@ -750,3 +750,14 @@ The file stays outside the repository: `node backend/scripts/import-businesses.t
 | `pnpm dlx wrangler@4.151.1 r2 bucket domain list alameda-dev-photos` | No custom domain | Passed (2026-12-17): none connected |
 | `alameda-dev` → **Settings** → **Bindings** (Production) | The R2 binding `PHOTOS` to `alameda-dev-photos` | Passed (2026-12-17), checked by the owner |
 | `pnpm dlx wrangler@4.151.1 pages secret list --project-name alameda-dev` | `ADMIN_KEY` in the production environment, encrypted; only its name is shown | Passed (2026-12-17): "ADMIN_KEY: Value Encrypted" |
+
+#### Photo serving (task 1.2, infrastructure spec, "Photo storage" and "Frontend hosting")
+
+Checked on the deployment of commit `3f4a492` to `alameda-dev`, with one invented 800 × 800 px JPEG of 11,167 bytes (a flat colour square, no real photo) uploaded by hand with `pnpm dlx wrangler@4.151.1 r2 object put alameda-dev-photos/<name> --file <file> --content-type image/jpeg --remote`. Its name is `7164fcc33d879f1fb1750b05dee80bc402f69febaeee71b4dd24b01afa510271.jpg`.
+
+| Check | Expected | Result |
+|---|---|---|
+| `pnpm dlx wrangler@4.151.1 pages functions build` from `frontend/`, with stdin from `/dev/null` as in `infra/deploy.sh` | Wrangler bundles the function through `pnpm dlx` (design risk) | Passed (2026-12-17): "Compiled Worker successfully"; the generated `_routes.json` includes only `/photos/*` |
+| `curl -i "$FRONTEND_URL/photos/<name>"` | `200`, `Content-Type: image/jpeg`, `X-Content-Type-Options: nosniff`, `Cache-Control: public, max-age=604800, immutable`, and the uploaded bytes | Passed (2026-12-17): the bytes are identical to the file |
+| `curl -i` for an unknown name of the right form, `/photos`, `/photos/`, `/photos/a/b`, and `/photos/x/<name>` | `404`, no body, `Cache-Control: no-store`, never the app's page | Passed (2026-12-17) |
+| `curl -i "$FRONTEND_URL/store/x"` and `curl -i "$FRONTEND_URL/"` | `200` with the app's page | Passed (2026-12-17) |
