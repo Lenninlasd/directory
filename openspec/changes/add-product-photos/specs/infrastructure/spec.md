@@ -3,11 +3,11 @@
 ## ADDED Requirements
 
 ### Requirement: Photo storage
-Each environment SHALL keep the photos of its catalogs in its own private Cloudflare R2 bucket, and serve them only through `/photos/{name}` of that environment's site. Photos SHALL be added only by the commands of the business-catalog spec, with the developer's `wrangler login`, and by `POST /photos` of the `dev` site. No photo of a real business SHALL be committed to the repository.
+Each environment SHALL keep the photos of its catalogs in its own private Cloudflare R2 bucket, and serve them only through `/photos/{name}` of that environment's site. Photos SHALL be added only by `POST /photos` of the `dev` site, and copied to `prod` only by the promotion command of the business-catalog spec, with the developer's `wrangler login`. No photo of a real business SHALL be committed to the repository.
 
 #### Scenario: One bucket per environment
 - **WHEN** the photo storage of an environment is inspected
-- **THEN** it is the bucket `alameda-{env}-photos`, with no public address of its own, reached only by that environment's Pages project and the commands
+- **THEN** it is the bucket `alameda-{env}-photos`, with no public address of its own, reached only by that environment's Pages project and the promotion command
 
 #### Scenario: A stored photo
 - **WHEN** a browser requests `/photos/{name}` with the name of a stored photo
@@ -185,6 +185,12 @@ The system SHALL deploy the backend as two Lambda functions: the API function be
 #### Scenario: The assistant function's limits
 - **WHEN** the assistant function is inspected
 - **THEN** its timeout is longer than a run's time budget, while the API function keeps its own timeout
+- **AND** 5 simultaneous runs are reserved for it in each environment, which is also the most it can use, and the API function has no reservation
+
+#### Scenario: The assistant is busy
+- **WHEN** a question arrives at `POST /assistant` while the 5 reserved runs are in use
+- **THEN** it is refused with an error status that the frontend origin can read, without running the assistant function, and the directory shows the error text of "Assistant failures" of the directory-assistant spec
+- **AND** the routes of the HTTP API are not affected
 
 #### Scenario: Throttling of the assistant route
 - **WHEN** requests to `POST /assistant` exceed the rate or the burst set in the template, counting all visitors together

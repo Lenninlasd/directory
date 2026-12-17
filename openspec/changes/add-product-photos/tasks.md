@@ -49,28 +49,18 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 3. The commands
 
-- [ ] 3.1 Accept `photo` in the catalog file, and check the photo files: `catalogFile.ts` and a new `backend/src/import/photoFiles.ts` (business-catalog spec, "Catalog file" and "Product photo files"; design D-3, D-14).
-  - Tests first:
-    - `backend/test/import/catalogFile.test.ts`: `photo` left out, `null`, and a relative path are valid; an empty text, 201 characters, an absolute path, one with `..`, one with a backslash, and a number are problems of the field `photo` at the product's position; other unknown fields are still refused;
-    - `backend/test/import/photoFiles.test.ts`: JPEG and WebP by their first bytes whatever the name; PNG, an empty file, and 153,601 bytes refused, and 153,600 accepted; the same bytes under two paths give one name; no message holds a path.
-  - Verify: the tests pass, and both modules are pure, with no file access.
-
-- [ ] 3.2 Upload the photos in `import-catalog`, with `backend/scripts/photoStorage.ts` (business-catalog spec, "Catalog import command" and "Photo upload"; design D-3, D-8, D-9).
-  - Tests first, in `backend/test/scripts/importCatalog.test.ts`, with an injected storage: a dry run uploads nothing and prints how many products have a photo and how many photos are new; applying uploads each new photo once and only then opens the transaction; names the database knows are not uploaded; a failed upload opens no transaction and exits with 1; problems of the file and of its photos are listed together; a missing file and a link outside the folder are problems; no output holds a path or a menu value. In `backend/test/scripts/photoStorage.test.ts`, with an injected process runner: the exact arguments, with `--remote` and the content type, and a failed process is an error that names no path.
-  - Document the folder, the `photo` field, the 800 × 800 px recommendation with its `sips` command, and the permission of the business in `infra/README.md`.
-  - Verify: the tests pass. With an invented catalog of 10 photos, the owner runs the dry run and `--apply` in `dev`, and the time per photo is recorded.
-
-- [ ] 3.3 Keep the published photos in `import-catalog` (business-catalog spec, "Photos kept by an import"; design D-25).
-  - Tests first, in a new `backend/test/domain/keptPhotos.test.ts` for the pure rule: same category and name keeps the photo for every size; another name or category does not; one size with a `photo` field, path or `null`, decides for all. In `backend/test/scripts/importCatalog.test.ts`: the draft gets the kept photos, they are not uploaded, and the summary prints how many.
+- [ ] 3.1 Keep the published photos in `import-catalog` (business-catalog spec, "Photos kept by an import"; design D-25).
+  - Tests first, in a new `backend/test/domain/keptPhotos.test.ts` for the pure rule: same category and name keeps the photo for every size, also a size that is not published; the first published row by position that has a photo decides; another name or category gets none. In `backend/test/scripts/importCatalog.test.ts`: the draft gets the kept photos, the dry run prints how many and writes nothing, and a file with a `photo` field is still refused.
   - Document in `infra/README.md` how a new menu keeps the photos, and when it does not.
-  - Verify: the tests pass, and the dry run writes nothing.
+  - Verify: the tests pass, and `catalogFile.ts` has no change.
 
-- [ ] 3.4 Copy the photos in `promote-catalog` (business-catalog spec, "Catalog promotion"; design D-12, D-13).
+- [ ] 3.2 Copy the photos in `promote-catalog`, with `backend/scripts/photoStorage.ts` (business-catalog spec, "Catalog promotion"; design D-8, D-12, D-13).
   - Tests first:
+    - `backend/test/scripts/photoStorage.test.ts`, with an injected process runner: the exact arguments of the download and the upload, with `--remote` and the content type, and a failed process is an error that names no path;
     - `backend/test/repositories/catalogPromotionRepository.test.ts`: products are read and written with their photo;
-    - `backend/test/scripts/promoteCatalog.test.ts`: the dry run prints how many photos would be copied and copies none; after `prod` is typed, the missing photos are copied before the transaction; a photo whose content does not match its name, or that cannot be read or stored, stops everything before the transaction; another answer copies nothing; the temporary folder is deleted in every case; a catalog published without photos is still promoted.
+    - `backend/test/scripts/promoteCatalog.test.ts`, with an injected storage: the dry run prints how many photos would be copied and copies none; after `prod` is typed, the missing photos are copied before the transaction; a photo whose content does not match its name, or that cannot be read or stored, stops everything before the transaction; another answer copies nothing; the temporary folder is deleted in every case; a catalog published without photos is still promoted.
   - Document it in the promotion steps of `infra/README.md`.
-  - Verify: the tests pass. `prod` does not exist yet, so its first real run is under "Workflow follow-up".
+  - Verify: the tests pass. `prod` does not exist yet, so its first real run, and the time per photo, are under "Workflow follow-up".
 
 ## 4. The store page
 
@@ -101,17 +91,17 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 5. Check in `dev`
 
-- [ ] 5.1 Apply the migrations, deploy to `dev` as the migration plan of the design says, import a catalog with photos, publish it, and recompute its embeddings. Use the team's own photos, or a business's with its permission. Check by hand on an iPhone with Safari, on Android with Chrome, and on desktop:
+- [ ] 5.1 Apply the migrations, deploy to `dev` as the migration plan of the design says, import and publish an invented catalog, add its photos from the store page, and recompute its embeddings. Use the team's own photos, or a business's with its permission. Check by hand on an iPhone with Safari, on Android with Chrome, and on desktop:
   - the photos, the initials, and a catalog without photos, which looks as before;
   - the dialog on each device: opening, adding, closing with the back gesture where the browser supports it, and scrolling on a short screen;
   - adding and replacing photos in admin mode from each device, with a photo taken at that moment, one of the gallery, an upright one, and a HEIC file;
-  - a file without photos imported and published again, which keeps them;
+  - the same file imported and published again, which keeps the photos;
   - the whole order sent through WhatsApp to a test number;
   - a second visit loads the photos from the browser's cache, and the page is visible within about 3 seconds on a mobile connection.
   - Verify: the results, the data downloaded by a full scroll, and the requests counted by Cloudflare for it are recorded in `design.md`, "Check in dev", with counts only.
 
 ## Workflow follow-up
 
-- Create `alameda-prod-photos` and its binding when `finish-mvp-rollout` creates `prod`, before promoting a catalog with photos. The first real run of the copy happens then.
+- Create `alameda-prod-photos` and its binding when `finish-mvp-rollout` creates `prod`, before promoting a catalog with photos. The first real run of the copy happens then; record the time per photo.
 - If a custom domain is bought, propose a change that connects the bucket to it and removes the function (design D-4).
 - Archive this change when the owner says so, after every task is done.

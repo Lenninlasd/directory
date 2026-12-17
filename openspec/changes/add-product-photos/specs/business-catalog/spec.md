@@ -2,89 +2,43 @@
 
 ## ADDED Requirements
 
-### Requirement: Product photo files
-A product of the catalog file MAY name one photo, as a path relative to the folder of the file. Before anything is uploaded or written, the import command SHALL check every photo with the rules of the first scenario, and refuse the whole file if one breaks a rule. Photos SHALL be the business's own, used with its permission.
-
-#### Scenario: Rules of a photo
-- **WHEN** the command checks a photo
-- **THEN** it follows every rule of this table
-
-| Subject | Rule |
-|---|---|
-| Path | Text of 1 to 200 characters, relative, with `/` between folders, and leading to a file inside the folder of the catalog file, also after following links |
-| File | It exists, can be read, and is not empty |
-| Format | JPEG or WebP, recognized by its content and not by its name |
-| Size | At most 150 KB (153,600 bytes) |
-
-#### Scenario: A file without photos
-- **WHEN** no product of the file has a `photo` field
-- **THEN** the file is valid, and its products get photos only by "Photos kept by an import"
-
-#### Scenario: One photo breaks a rule
-- **WHEN** a photo is missing, is a PNG, or weighs 200 KB, and the rest of the file is valid
-- **THEN** nothing is uploaded or written, and the problem is listed with the product's position, the field `photo`, and the rule, without the path
-
-#### Scenario: A path outside the folder
-- **WHEN** a path is absolute, has a `..` part, or is a link to a file outside the folder of the catalog file
-- **THEN** the file is refused, and that file is not read
-
-#### Scenario: The same photo in several products
-- **WHEN** the sizes "1 Libra" and "1/2 Libra" of a product name the same path, or two paths hold the same image
-- **THEN** every one of those products has that photo, and it is stored once
-
-#### Scenario: Whose photos
-- **WHEN** a photo is added to the catalog file of a real business
-- **THEN** it is the business's own photo, used with its permission, and never a stock photo or one taken from another site
-
 ### Requirement: Photo upload
-With the apply option, the import command SHALL upload the photos to the photo storage of `dev` before it writes the draft. A photo SHALL be stored under a name made from its content: its SHA-256 as 64 lowercase hexadecimal characters, then `.jpg` or `.webp`. The draft SHALL keep only that name.
+A photo SHALL be stored under a name made from its content: its SHA-256 as 64 lowercase hexadecimal characters, then `.jpg` or `.webp`. The database SHALL keep only that name. Photos come in only from the store page in admin mode ("Product photo control" of the business-editing spec), and SHALL be the business's own, used with its permission.
 
-#### Scenario: Applying a file with photos
-- **WHEN** a valid file whose products name 3 different photos is applied
-- **THEN** the 3 photos are uploaded, then the draft is opened in one transaction, and each product under review has the stored name of its photo
-
-#### Scenario: An upload fails
-- **WHEN** a photo cannot be uploaded
-- **THEN** the command stops, the database is as it was, the message says that no draft was written, and the command exits with a non-zero code
-
-#### Scenario: Writing fails after the upload
-- **WHEN** the photos are uploaded and the database then refuses the draft
-- **THEN** the open draft and the published catalog are as they were, and the uploaded photos stay stored with no product using them
-
-#### Scenario: Photos already stored
-- **WHEN** a file is applied again, or a new file names photos that products of `dev` already use or used
-- **THEN** those photos are not uploaded again
+#### Scenario: The same photo twice
+- **WHEN** the same image is stored twice, or for two products
+- **THEN** it has one name, and it is stored once
 
 #### Scenario: A changed photo
-- **WHEN** a photo file is replaced by another image with the same path and the file is applied again
-- **THEN** the new image is stored under its own name, and the published catalog keeps the old one until the new draft is published
+- **WHEN** a product's photo is replaced by another image
+- **THEN** the new image is stored under its own name, and the old one stays stored with no product of `dev` using it
+
+#### Scenario: Whose photos
+- **WHEN** a photo is added to the catalog of a real business
+- **THEN** it is the business's own photo, used with its permission, and never a stock photo or one taken from another site
 
 ### Requirement: Photos kept by an import
-When no product of the file with a given category and name has a `photo` field, the import command SHALL give those products the photo that the business's published catalog has for that same category and name, if it has one. When one of them has the field, the file SHALL decide the photo of all of them, and `null` SHALL mean no photo.
+The import command SHALL give each product of the file the photo of the business's published product with the same category and name, the first by position that has one. The catalog file SHALL have no photos: a photo changes or is removed only with "Product photo update".
 
 #### Scenario: A new menu over a catalog with photos
-- **WHEN** a photo was added to "Napoleón" from the store page, and a new file without `photo` fields has "Napoleón" in the same category with another price
+- **WHEN** a photo was added to "Napoleón" from the store page, and a new file has "Napoleón" in the same category with another price
 - **THEN** the draft has the new price and the same photo
 
-#### Scenario: The file has a photo
-- **WHEN** the file names a photo for a product whose published one has another photo
-- **THEN** the draft has the photo of the file
-
-#### Scenario: One size names the photo
-- **WHEN** the file has "Napoleón" with the sizes "1 Libra", with no `photo` field, and "1/2 Libra", with a photo
-- **THEN** "1 Libra" has no photo in the draft, and the store page shows the photo of the file for both sizes
-
-#### Scenario: Removing a photo with the file
-- **WHEN** the file has `"photo": null` for a product whose published one has a photo
-- **THEN** the product has no photo in the draft
+#### Scenario: A new size of the same product
+- **WHEN** the published "Napoleón" has a photo and only the size "1 Libra", and the new file has "1 Libra" and "1/2 Libra"
+- **THEN** both sizes have that photo in the draft
 
 #### Scenario: A renamed or moved product
 - **WHEN** the file has the product with another name or in another category
-- **THEN** it has no photo in the draft, unless the file names one
+- **THEN** it has no photo in the draft
+
+#### Scenario: A file with a photo field
+- **WHEN** a product of the file has a `photo` field
+- **THEN** the file is refused as in "Catalog file", since that field is not listed
 
 #### Scenario: What the dry run says
 - **WHEN** the command runs without the apply option
-- **THEN** its summary also has how many products would keep a published photo
+- **THEN** its summary also has how many products would keep a published photo, and nothing is written
 
 ### Requirement: Product photo update
 `PUT /businesses/{id}/catalog/photo` SHALL take `{ "productIds", "photo" }`, with 1 to 50 ids of published products and a stored name in the form of "Photo upload", or `null` to remove the photo. It SHALL set the photo of those products, in the published catalog and in the open draft, all at once, and return `200` with the published catalog. It SHALL follow "Admin key" and "Editing an inactive or unknown business" of the business-editing spec.
@@ -127,75 +81,6 @@ When no product of the file with a given category and name has a `photo` field, 
 
 ## MODIFIED Requirements
 
-### Requirement: Catalog file
-The import command SHALL accept only a JSON file of the form `{ "model", "promptVersion", "source", "extraction" }`, holding one menu's extraction. Every field SHALL follow the rules of the first scenario. A file of any other shape SHALL be refused.
-
-#### Scenario: Fields of the file
-- **WHEN** a catalog file is checked
-- **THEN** it has exactly the fields of this table, and each value follows its rule. A text is trimmed, and the trimmed text is what is checked and stored. Its length is counted in Unicode characters
-
-| Field | Rule |
-|---|---|
-| `model`, `promptVersion` | Text of 1 to 100 characters |
-| `source` | An object with exactly `kind` and `sha256` |
-| `source.kind` | `pdf`, `image`, or `text` |
-| `source.sha256` | The SHA-256 of the menu file, as 64 lowercase hexadecimal characters |
-| `extraction` | An object with exactly `isMenu`, `currency`, and `categories` |
-| `extraction.isMenu` | `true` |
-| `extraction.currency` | `COP` or `EUR` |
-| `extraction.categories` | A list of objects with exactly `name` and `products`, holding 1 to 300 products in total |
-| `categories[].name` | `null`, or text of 1 to 120 characters |
-| `products[]` | An object with exactly `name`, `variant`, `priceText`, `price`, and `description`, and optionally `photo` |
-| `name` | Text of 1 to 120 characters |
-| `variant`, `priceText` | `null`, or text of 1 to 120 characters |
-| `price` | `null`, or a number from 0 to 9999999999.99 with at most two decimals |
-| `description` | `null`, or text of 1 to 500 characters |
-| `photo` | Left out, `null`, or the path of a photo ("Product photo files") |
-
-#### Scenario: Not a menu
-- **WHEN** `extraction.isMenu` is `false`
-- **THEN** the file is refused, since the model found no menu in it
-
-#### Scenario: No currency
-- **WHEN** `extraction.currency` is `null` or any value other than `COP` or `EUR`
-- **THEN** the file is refused
-
-#### Scenario: An unknown or missing field
-- **WHEN** the file, its `source`, its `extraction`, a category, or a product has a field that is not listed, or lacks one that is, apart from `photo`
-- **THEN** the file is refused
-
-#### Scenario: Too many or no products
-- **WHEN** the file has no product, or more than 300
-- **THEN** the file is refused
-
-### Requirement: Catalog import command
-A person SHALL store a catalog file as the draft of one active business of `dev` with a command run from their machine, through the RDS Data API with their AWS credentials. The command SHALL refuse `prod`, since catalogs reach `prod` only by promotion. Without the apply option, it SHALL only check the file and print its summary, and SHALL write nothing.
-
-#### Scenario: Dry run
-- **WHEN** the command runs for `dev` with a business id and a file, without the apply option
-- **THEN** it prints the business's name, the number of products, how many have each doubt ("Price doubts"), how many have a photo and how many photos would be uploaded, and whether an open draft would be replaced
-- **AND** nothing is uploaded, and nothing is written to the database
-
-#### Scenario: Applying a valid file
-- **WHEN** the command runs with the apply option and the file passes every check
-- **THEN** the file's products become the products under review of a new open draft of that business, in the order of the file, and the command prints the same summary as the dry run
-
-#### Scenario: Importing into `prod`
-- **WHEN** the command runs for `prod`
-- **THEN** it refuses before reading the file or the database, says that catalogs reach `prod` with the promotion command, and exits with a non-zero code
-
-#### Scenario: Wrong arguments
-- **WHEN** the environment is missing or is neither `dev` nor `prod`, the business id or the file path is missing, or the file cannot be read
-- **THEN** the command prints the usage or the reason, exits with a non-zero code, and reads and writes nothing in any environment
-
-#### Scenario: An unknown or inactive business
-- **WHEN** the business id is not a UUID, or matches no active business of `dev`
-- **THEN** the command refuses before writing anything, and exits with a non-zero code
-
-#### Scenario: What the command prints
-- **WHEN** the command prints a summary or a list of problems
-- **THEN** it shows no product name, price, price text, price note, description, or photo path, only the business's name, counts, positions, field names, and whether an open draft would be replaced
-
 ### Requirement: Reading the draft
 `GET /businesses/{id}/catalog/draft` SHALL return the open draft of an active business: its currency, the time it was imported, its revision, whether it can be published, and every product under review in file order with its position, values, price text, price note, its photo name, whether it is excluded or was saved by the admin, and its doubts.
 
@@ -216,7 +101,7 @@ A person SHALL store a catalog file as the draft of one active business of `dev`
 
 #### Scenario: The photo is kept
 - **WHEN** an authorized client saves a product that has a photo
-- **THEN** the product keeps its photo, and a body with a `photo` field is refused with `invalid_item`, since a photo changes with a new file or with "Product photo update"
+- **THEN** the product keeps its photo, and a body with a `photo` field is refused with `invalid_item`, since a photo changes only with "Product photo update"
 
 #### Scenario: Excluding a product
 - **WHEN** an authorized client saves a product with `"excluded": true`
@@ -353,8 +238,8 @@ The business catalog SHALL NOT include the items in the table of the first scena
 | Keeping product ids across publishes | The store page addresses a business, never a product. An order kept in a browser tab drops the products a new publish replaced ("Store page order memory" of the directory spec). |
 | Drops, reservations, stock, "Agotado", and changes by prompt | Later steps of the store. The store page orders only from the published products. |
 | Undoing a publish | The previous file is imported, published, and promoted again. |
-| Photos uploaded by the owners of the businesses or by visitors | The team adds them, with the catalog file or in admin mode. |
-| Several photos per product, and resizing or converting photos in the import command | One photo per product. Photos of the file are prepared before the import; admin mode reduces its own. |
+| Photos uploaded by the owners of the businesses or by visitors | The team adds them in admin mode. |
+| Several photos per product, and photos in the catalog file | One photo per product, added in admin mode, which reduces it. An import keeps the published ones ("Photos kept by an import"). |
 | Currencies other than `COP` and `EUR` | |
 
 #### Scenario: A change proposes an excluded item
