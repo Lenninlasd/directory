@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { onRequestGet } from '../../functions/photos/[name].ts';
+import { onRequestGet } from '../../functions/photos/[[path]].ts';
 
 // Tests of `GET /photos/{name}` (infrastructure spec, "Photo storage"; add-product-photos design D-5, D-6).
 // They run in Node, with a fake bucket and a fake Cloudflare cache: nothing calls Cloudflare.
@@ -27,13 +27,17 @@ function fakeCache(entries: Record<string, Response> = {}) {
   };
 }
 
-function call(name: string | string[], bucket: ReturnType<typeof fakeBucket>, cache = fakeCache()) {
+/**
+ * Calls the function as Pages does for `/photos/...`: the catch-all gives the segments after `/photos/` as a list,
+ * and no list for `/photos` and `/photos/` (checked with `wrangler pages dev`, design D-5).
+ */
+function call(path: string[] | undefined, bucket: ReturnType<typeof fakeBucket>, cache = fakeCache()) {
   vi.stubGlobal('caches', { default: cache });
   const pending: Promise<unknown>[] = [];
   const response = onRequestGet({
-    request: new Request(`https://alameda-dev.pages.dev/photos/${Array.isArray(name) ? name.join('/') : name}`),
+    request: new Request(`https://alameda-dev.pages.dev/photos/${(path ?? []).join('/')}`),
     env: { PHOTOS: bucket },
-    params: { name },
+    params: path ? { path } : {},
     waitUntil: (promise: Promise<unknown>) => {
       pending.push(promise);
     },
@@ -58,7 +62,7 @@ describe('GET /photos/{name}', () => {
   ])('answers 200 with the stored photo %s, its type, and the exact headers', async (name, bytes, type) => {
     const bucket = fakeBucket({ [name]: bytes });
 
-    const response = await call(name, bucket).response;
+    const response = await call([name], bucket).response;
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toBe(type);
@@ -70,7 +74,7 @@ describe('GET /photos/{name}', () => {
 
   it('answers 404 with no-store for a name with the right form that is not stored', async () => {
     const bucket = fakeBucket({});
-    const { response, cache, settled } = call(JPEG_NAME, bucket);
+    const { response, cache, settled } = call([JPEG_NAME], bucket);
 
     await expectNotFound(await response);
     await settled();
@@ -83,24 +87,30 @@ describe('GET /photos/{name}', () => {
     ['63 characters', `${'a'.repeat(63)}.jpg`],
     ['another extension', `${'a'.repeat(64)}.png`],
     ['an uppercase extension', `${'a'.repeat(64)}.JPG`],
-    ['a path', `x/${'a'.repeat(64)}.jpg`],
-    ['a parent folder', `..%2F${'a'.repeat(64)}.jpg`],
-    ['no name', ''],
+    ['an encoded parent folder', `..%2F${'a'.repeat(64)}.jpg`],
+    ['an empty segment', ''],
   ])('answers 404 with no-store and never reads the bucket or the cache for %s', async (_case, name) => {
     const bucket = fakeBucket({ [name]: JPEG_BYTES });
-    const { response, cache } = call(name, bucket);
+    const { response, cache } = call([name], bucket);
 
     await expectNotFound(await response);
     expect(bucket.get).not.toHaveBeenCalled();
     expect(cache.match).not.toHaveBeenCalled();
   });
 
-  it('answers 404 for several path segments, which the router gives as a list', async () => {
-    const bucket = fakeBucket({});
-    const { response } = call(['x', JPEG_NAME], bucket);
+  it.each([
+    ['/photos and /photos/, with no list', undefined],
+    ['an empty list', []],
+    ['a folder before the name', ['x', JPEG_NAME]],
+    ['a parent folder before the name', ['..', JPEG_NAME]],
+    ['a segment after the name', [JPEG_NAME, 'x']],
+  ])('answers 404 with no-store, never the app page, for %s', async (_case, path) => {
+    const bucket = fakeBucket({ [JPEG_NAME]: JPEG_BYTES });
+    const { response, cache } = call(path, bucket);
 
     await expectNotFound(await response);
     expect(bucket.get).not.toHaveBeenCalled();
+    expect(cache.match).not.toHaveBeenCalled();
   });
 
   it('answers a cached photo from the cache without reading the bucket', async () => {
@@ -108,7 +118,7 @@ describe('GET /photos/{name}', () => {
     const cached = new Response(JPEG_BYTES, { headers: { 'Content-Type': 'image/jpeg' } });
     const cache = fakeCache({ [`https://alameda-dev.pages.dev/photos/${JPEG_NAME}`]: cached });
 
-    const response = await call(JPEG_NAME, bucket, cache).response;
+    const response = await call([JPEG_NAME], bucket, cache).response;
 
     expect(response.status).toBe(200);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(JPEG_BYTES);
@@ -117,7 +127,7 @@ describe('GET /photos/{name}', () => {
 
   it('puts a photo read from the bucket in the cache, with the same headers and bytes', async () => {
     const bucket = fakeBucket({ [JPEG_NAME]: JPEG_BYTES });
-    const { response, cache, settled } = call(JPEG_NAME, bucket);
+    const { response, cache, settled } = call([JPEG_NAME], bucket);
 
     const answered = await response;
     await settled();

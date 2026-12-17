@@ -22,8 +22,11 @@ interface PhotoCache {
 export interface PhotoRequestContext {
   request: Request;
   env: { PHOTOS: PhotoBucket };
-  /** `[name].ts` gives one segment as text; a list never matches the form below. */
-  params: { name?: string | string[] };
+  /**
+   * The catch-all `[[path]].ts` gives the segments after `/photos/` as a list, and none for `/photos` and
+   * `/photos/`, so every photo address reaches this function and none gets the app's page (design D-5).
+   */
+  params: { path?: string | string[] };
   waitUntil(promise: Promise<unknown>): void;
 }
 
@@ -43,8 +46,9 @@ function notFound(): Response {
 }
 
 export async function onRequestGet(context: PhotoRequestContext): Promise<Response> {
-  const name = context.params.name;
-  const match = typeof name === 'string' ? PHOTO_NAME.exec(name) : null;
+  const path = context.params.path;
+  const segment = Array.isArray(path) && path.length === 1 ? path[0] : undefined;
+  const match = segment === undefined ? null : PHOTO_NAME.exec(segment);
   if (!match) {
     return notFound();
   }
