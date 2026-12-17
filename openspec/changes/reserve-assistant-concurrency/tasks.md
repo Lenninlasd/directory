@@ -4,7 +4,7 @@ Start only after the owner approves the change. Every task ends with `pnpm -r li
 
 ## 1. Reserve the assistant's runs
 
-- [ ] 1.1 Set `ReservedConcurrentExecutions: 5` on `AssistantFunction` in `infra/template.yaml`, and update `infra/README.md` (infrastructure spec, "Backend deployment"; design D-1 to D-3).
+- [x] 1.1 Set `ReservedConcurrentExecutions: 5` on `AssistantFunction` in `infra/template.yaml`, and update `infra/README.md` (infrastructure spec, "Backend deployment"; design D-1 to D-3).
   - In the README: the assistant's limit in its diagram, and, next to the steps before the first deploy with the assistant, that the account's Lambda quota must be 110 or more for both environments, with `aws lambda get-account-settings --region us-east-1` to check it.
   - Tests first: none, since the template has no automated tests. Before the change, `aws lambda get-function-concurrency --region us-east-1 --function-name alameda-dev-assistant` prints no value.
   - Verify: `sam validate --lint` passes in `infra/`, and the only change to the template is in `AssistantFunction`.
