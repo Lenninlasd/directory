@@ -376,6 +376,45 @@ pnpm dlx wrangler@4.151.1 pages project create alameda-dev --production-branch m
 2. Put that URL in `FrontendOrigin` in the `dev` section of `infra/samconfig.toml` (`parameter_overrides`), then run `sam deploy --config-env dev` so the API allows it (CORS).
 3. For `prod`, do the same with `alameda-prod` when the directory launches (002-T10).
 
+### Photo storage per environment (add-product-photos, design D-1, D-7, D-22)
+
+Product photos live in one private Cloudflare R2 bucket per environment, read by the Pages Functions of `frontend/functions/photos/` through the binding `PHOTOS` (infrastructure spec, "Photo storage"). SAM cannot create them, so they are set up once by hand, after the Cloudflare login. No key of R2 exists: the functions use the binding, and the commands use your `wrangler login`.
+
+**1. Enable R2, once for the account.** Cloudflare dashboard → **R2 Object Storage** → enable it. Cloudflare may ask for a payment method even for the free tier (10 GB, 1 million writes, and 10 million reads a month, with free downloads). Until then Wrangler answers `Please enable R2 through the Cloudflare Dashboard. [code: 10042]`.
+
+**2. Create the bucket.**
+
+```
+pnpm dlx wrangler@4.151.1 r2 bucket create alameda-dev-photos
+```
+
+A new bucket is private. Leave it so: do not turn on its `r2.dev` address and do not connect a custom domain (design D-4).
+
+**3. Connect it to the Pages project.** Dashboard → **Workers & Pages** → `alameda-dev` → **Settings** → **Bindings** → **Add** → **R2 bucket**: variable name `PHOTOS`, bucket `alameda-dev-photos`. It takes effect on the next deployment (`infra/deploy.sh dev`).
+
+**4. Store the admin key of `dev` in the Pages project (`dev` only).** `POST /photos` compares the key a browser sends with this secret (design D-22). Copy the key from SSM without showing it:
+
+```
+aws ssm get-parameter --name /alameda/dev/admin-key --with-decryption --query Parameter.Value --output text | pbcopy
+```
+
+Then dashboard → `alameda-dev` → **Settings** → **Variables and Secrets** → **Add** → type **Secret** (encrypted), name `ADMIN_KEY`, paste the value, and save. Clear the clipboard afterwards (`pbcopy < /dev/null`). The value never goes into a file, the chat, or the repository. It takes effect on the next deployment.
+
+**`prod`.** When `finish-mvp-rollout` creates it, repeat steps 2 and 3 with `alameda-prod-photos` and `alameda-prod`, before the first promotion of a catalog with photos. Skip step 4: without `ADMIN_KEY`, `POST /photos` answers `404`, which is how `prod` refuses uploads.
+
+**Withdrawing a photo.** When a business asks to remove a photo (infrastructure spec, "Withdrawing a photo"):
+
+1. Remove it from its products with `PUT /businesses/{id}/catalog/photo` in `dev`, with the ids of the product's rows and `"photo": null` (business-catalog spec, "Product photo update").
+2. Promote the catalog (`promote-catalog`), so `prod` no longer names it.
+3. Delete the file from both buckets by its name, which is the `photo` value it had:
+
+   ```
+   pnpm dlx wrangler@4.151.1 r2 object delete alameda-dev-photos/<name> --remote
+   pnpm dlx wrangler@4.151.1 r2 object delete alameda-prod-photos/<name> --remote
+   ```
+
+Copies in Cloudflare's cache and in browsers last 7 days at most (design D-6).
+
 ### Secret parameters (edit-opening-hours-with-natural-language, design D-8; add-directory-assistant)
 
 The editing routes need two secrets per environment, and the directory assistant needs the Voyage AI key too. CloudFormation cannot create `SecureString` parameters, so each one is stored once by hand from your terminal. Their values never go into a file, the template, or the Lambda environment variables, which hold only the parameter names (`ADMIN_KEY_PARAMETER`, `ANTHROPIC_API_KEY_PARAMETER`, `VOYAGE_API_KEY_PARAMETER`).
@@ -421,7 +460,7 @@ unset VOYAGE_KEY
 
 The embeddings command reads it with your own credentials, and the assistant's Lambda reads it with its role.
 
-**Rotating a key.** Run the same `put-parameter` command again; `--overwrite` replaces the value. Nothing caches it, so the next request uses the new value, with no deploy (design D-8). After rotating the admin key, the browser gets a `401` on its next request, forgets the old key, and asks for the new one. For the Anthropic key, create the new key first, store it, check one interpretation (see Verification), and only then delete the old key in the Console.
+**Rotating a key.** Run the same `put-parameter` command again; `--overwrite` replaces the value. Nothing caches it, so the next request uses the new value, with no deploy (design D-8). After rotating the admin key, the browser gets a `401` on its next request, forgets the old key, and asks for the new one. The admin key of `dev` has a second copy, the secret `ADMIN_KEY` of the `alameda-dev` Pages project (see "Photo storage per environment"): replace it too, then run `infra/deploy.sh dev` so the photo function reads it. Until both copies match, one of the two steps of a photo upload answers `401` (add-product-photos, design risks). For the Anthropic key, create the new key first, store it, check one interpretation (see Verification), and only then delete the old key in the Console.
 
 ### Spending limits of the providers (add-directory-assistant)
 
