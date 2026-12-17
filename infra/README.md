@@ -61,7 +61,7 @@ The directory assistant has its own path (add-directory-assistant). An HTTP API 
 ```
 Browser
   -> API Gateway REST API                  POST /assistant, 1 request per second and bursts of 5, for all visitors
-  -> Lambda `assistant` (no VPC)           nodejs24.x, arm64, 512 MB, timeout 40 s, streams its answer
+  -> Lambda `assistant` (no VPC)           nodejs24.x, arm64, 512 MB, timeout 40 s, at most 5 runs at once, streams its answer
        -> Voyage AI                        the embedding of the question
        -> RDS Data API                     the search
        -> Anthropic                        the answer
@@ -138,6 +138,12 @@ infra/deploy.sh prod    # asks you to type prod
 `sam deploy` still shows the change set and waits for `y`. See "Deploy script" under Verification for what each step does.
 
 **Before the first deploy with the assistant** in an environment, do the two one-time steps it needs: the Voyage AI key ("Secret parameters") and the spending limits ("Spending limits of the providers").
+
+The assistant also reserves 5 simultaneous Lambda runs in each environment, and AWS keeps 100 that no function can reserve. So the account's quota must be 110 or more for both environments, or the deploy fails. Check `ConcurrentExecutions` with the command below. A new account may have only 10: ask for more in the Service Quotas console, under AWS Lambda, "Concurrent executions".
+
+```
+aws lambda get-account-settings --region us-east-1
+```
 
 **After the deploy,** recompute the embeddings if its migrations added the embedding columns (`013` and `014`), or if businesses or catalogs changed ("Embeddings" below):
 

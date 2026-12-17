@@ -337,6 +337,9 @@ Resources:
       MemorySize: 512
       # Longer than a run's 25-second time budget, so the run ends by itself.
       Timeout: 40
+      # Both the minimum and the maximum of simultaneous runs, so the assistant cannot take the ones that the API
+      # function needs (reserve-assistant-concurrency design D-1).
+      ReservedConcurrentExecutions: 5
       Role: !GetAtt AssistantRole.Arn
       LoggingConfig:
         LogGroup: !Ref AssistantLogGroup
