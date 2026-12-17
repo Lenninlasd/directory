@@ -10,7 +10,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 1. Storage and serving
 
-- [ ] 1.1 **With the owner:** enable R2 in the Cloudflare dashboard, then create the `dev` bucket with `wrangler r2 bucket create alameda-dev-photos` connect it to the `alameda-dev` Pages project as `PHOTOS`, and store the admin key of `dev` there as the encrypted secret `ADMIN_KEY` (infrastructure spec, "Photo storage" and "Least privilege and secrets"; design D-1, D-7, D-22). The owner types the key; it never passes through the chat or a file.
+- [x] 1.1 **With the owner:** enable R2 in the Cloudflare dashboard, then create the `dev` bucket with `wrangler r2 bucket create alameda-dev-photos` connect it to the `alameda-dev` Pages project as `PHOTOS`, and store the admin key of `dev` there as the encrypted secret `ADMIN_KEY` (infrastructure spec, "Photo storage" and "Least privilege and secrets"; design D-1, D-7, D-22). The owner types the key; it never passes through the chat or a file.
   - Document the steps for both environments in `infra/README.md`, next to the Pages projects, with the steps of "Withdrawing a photo", and add the second copy to the steps of rotating the admin key. Add Cloudflare R2 and Pages Functions to `docs/dependencies.md` with the approval date.
   - Verify: `wrangler r2 bucket list` shows the bucket, its public access is off, and the binding and the secret's name are listed in the project's settings. No test: nothing runs yet.
 

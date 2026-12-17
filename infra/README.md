@@ -738,3 +738,15 @@ The file stays outside the repository: `node backend/scripts/import-businesses.t
 | "Ver más" / "Ver menos" and every new link, with the keyboard | Each can be reached with Tab and activated with Enter; focus stays on the button after it toggles | Passed (2026-11-23), checked by the owner |
 | Text contrast of the new texts | AA | Passed (2026-11-23), checked by the owner |
 | The owner's review of the imported businesses in `dev` | The owner says in chat whether they can go to `prod` | Approved for `prod` (2026-11-23): the 52 businesses of the file with SHA-256 `937c0de2a11e10d4e36646a521928028aa34a88b9e6020721dd4225560e59930`. `prod` is loaded in `finish-mvp-rollout`, task 2.1 |
+
+### Product photos in `dev` (add-product-photos)
+
+#### Photo storage (task 1.1, infrastructure spec, "Photo storage" and "Least privilege and secrets")
+
+| Check | Expected | Result |
+|---|---|---|
+| `pnpm dlx wrangler@4.151.1 r2 bucket list` | Lists `alameda-dev-photos` | Passed (2026-12-17): created on 2026-12-17 |
+| `pnpm dlx wrangler@4.151.1 r2 bucket dev-url get alameda-dev-photos` | Public access through `r2.dev` is off | Passed (2026-12-17): "Public access via the r2.dev URL is disabled" |
+| `pnpm dlx wrangler@4.151.1 r2 bucket domain list alameda-dev-photos` | No custom domain | Passed (2026-12-17): none connected |
+| `alameda-dev` → **Settings** → **Bindings** (Production) | The R2 binding `PHOTOS` to `alameda-dev-photos` | Passed (2026-12-17), checked by the owner |
+| `pnpm dlx wrangler@4.151.1 pages secret list --project-name alameda-dev` | `ADMIN_KEY` in the production environment, encrypted; only its name is shown | Passed (2026-12-17): "ADMIN_KEY: Value Encrypted" |
