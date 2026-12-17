@@ -18,8 +18,28 @@ export default defineConfig(({ mode }) => {
       },
     },
     test: {
-      environment: 'jsdom',
-      setupFiles: ['./test/setup.ts'],
+      // Two projects: the app in jsdom with the DOM stand-ins of setup.ts, and the Pages Functions of `functions/`
+      // in Node, where they run on Cloudflare without a DOM (add-product-photos design D-5).
+      projects: [
+        {
+          extends: true,
+          test: {
+            name: 'app',
+            environment: 'jsdom',
+            setupFiles: ['./test/setup.ts'],
+            include: ['test/**/*.test.{ts,tsx}'],
+            exclude: ['test/functions/**'],
+          },
+        },
+        {
+          extends: true,
+          test: {
+            name: 'functions',
+            environment: 'node',
+            include: ['test/functions/**/*.test.ts'],
+          },
+        },
+      ],
     },
   };
 });
