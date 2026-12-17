@@ -49,3 +49,16 @@ On 2026-12-17, in the current AWS documentation:
 1. `infra/deploy.sh dev` updates the function in place, without interruption. Then the check of task 1.2.
 2. `prod` gets it with its first deploy of the template (`finish-mvp-rollout`), so this change should be merged before that.
 3. Rollback: deploy the previous commit, which removes the limit.
+
+## Check in `dev`
+
+Done on 2026-12-17 with commit `9df7d61`. The first `infra/deploy.sh dev` updated the stack and stopped at the migrations, since the paused database was resuming. The second run finished.
+
+| Check | Result |
+|---|---|
+| The change set | Passed. It modified `AssistantFunction`, only in `ReservedConcurrentExecutions`, and `AssistantApi`, only because its definition refers to the function's ARN. `ApiFunction` was not in it |
+| `aws lambda get-function-concurrency` | Passed: 5. The account keeps 995 unreserved |
+| A sixth question, 2 seconds after 5 sent at once to the function | Passed: refused in 0.3 seconds with `500`, `{"message": "Internal server error"}`, and the frontend's origin in `Access-Control-Allow-Origin`. So a refusal by Lambda is a `500`, unlike the `429` of the route's throttling |
+| `GET /businesses` at the same moment | Passed: `200`, with the 60 businesses |
+| CloudWatch, for the assistant function | Passed: `Throttles` 1, and a maximum of 5 `ConcurrentExecutions` |
+| A question asked after the five ended | Passed, on a later try. 3 seconds after, the function ran again but answered with the `fallback` event, since Anthropic refused the model call with a `400`: the account's credit balance was too low. The limit was not the cause. After the owner replaced the Anthropic key of `dev` with one of an account with credit, the same question got an `answer` event in 8.1 seconds, with the limit still at 5 |
