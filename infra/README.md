@@ -761,3 +761,18 @@ Checked on the deployment of commit `3f4a492` to `alameda-dev`, with one invente
 | `curl -i "$FRONTEND_URL/photos/<name>"` | `200`, `Content-Type: image/jpeg`, `X-Content-Type-Options: nosniff`, `Cache-Control: public, max-age=604800, immutable`, and the uploaded bytes | Passed (2026-12-17): the bytes are identical to the file |
 | `curl -i` for an unknown name of the right form, `/photos`, `/photos/`, `/photos/a/b`, and `/photos/x/<name>` | `404`, no body, `Cache-Control: no-store`, never the app's page | Passed (2026-12-17) |
 | `curl -i "$FRONTEND_URL/store/x"` and `curl -i "$FRONTEND_URL/"` | `200` with the app's page | Passed (2026-12-17) |
+
+#### Photo upload route (task 1.3, infrastructure spec, "Photo upload route")
+
+Checked on the deployment of commit `3726c15` to `alameda-dev`, with a second invented 800 × 800 px JPEG of 11,117 bytes (a flat colour square). The admin key was read from SSM into a shell variable and passed to `curl` without being printed: `key=$(aws ssm get-parameter --name /alameda/dev/admin-key --with-decryption --query Parameter.Value --output text)`, then `unset key`.
+
+| Check | Expected | Result |
+|---|---|---|
+| `pnpm dlx wrangler@4.151.1 pages functions build --cwd frontend` | `_routes.json` includes `/photos` and `/photos/*` only | Passed (2026-12-17) |
+| `curl -X POST -H "Authorization: Bearer $key" --data-binary @<file> "$FRONTEND_URL/photos"` | `201` with `{ "photo": "<sha256>.jpg" }`, the SHA-256 of the file | Passed (2026-12-17): `a6fe9caf5cda9ee5a2ea7ed5a7c3e1d3f106e23a93c1c6fff136ae1672d79c6d.jpg` |
+| The same bytes sent again | `201` with the same name | Passed (2026-12-17) |
+| A PNG with the right key | `400` with `{ "error": "invalid_photo" }` | Passed (2026-12-17) |
+| A wrong key, and no key | `401` with `{ "error": "unauthorized" }` | Passed (2026-12-17) |
+| `curl -i "$FRONTEND_URL/photos/<name>"` for the stored name | `200`, `image/jpeg`, and the sent bytes | Passed (2026-12-17): the bytes are identical to the file |
+| `GET /photos` | `404` from the catch-all of task 1.2, not the app's page | Passed (2026-12-17) |
+| `POST /photos` on `wrangler pages dev` without `ADMIN_KEY`, as `prod` | `404` with no body | Passed (2026-12-17) |
