@@ -1,17 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
 import { contentFingerprint } from '../../src/domain/catalogFingerprint.ts';
-import type { CatalogBusiness, PublicCatalog, StoredDraft, StoredDraftItem } from '../../src/repositories/catalogRepository.ts';
+import type {
+  CatalogBusiness,
+  PublicCatalog,
+  PublishedCatalog,
+  PublishedProduct,
+  StoredDraft,
+  StoredDraftItem,
+} from '../../src/repositories/catalogRepository.ts';
 import {
   publishCatalogDraft,
   readCatalogDraft,
   readPublicCatalog,
   saveCatalogDraftItem,
+  updateProductPhoto,
   type CatalogDependencies,
 } from '../../src/services/catalogService.ts';
 
-// business-catalog spec, "Public catalog", "Reading the draft", "Saving a draft product", and "Publishing a
-// catalog"; add-catalog-api design D-3, D-6, D-7, and D-8; add-product-photos design D-10 to D-12. Every product and
-// photo name here is invented.
+// business-catalog spec, "Public catalog", "Reading the draft", "Saving a draft product", "Publishing a catalog",
+// and "Product photo update"; add-catalog-api design D-3, D-6, D-7, and D-8; add-product-photos design D-10 to D-12,
+// D-23, and D-24. Every product and photo name here is invented.
 
 const PHOTO = 'c0535e4be2b79ffd93291305436bf889314e4a3faec05ecffcbb7df31ad9e51a.jpg';
 
@@ -65,16 +73,53 @@ const publicCatalog: PublicCatalog = {
   ],
 };
 
+const PAN_ID = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+const NAPOLEON_SMALL_ID = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a';
+const NAPOLEON_LARGE_ID = '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b';
+const OTHER_PHOTO = '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp';
+
+function publishedProduct(overrides: Partial<PublishedProduct> & Pick<PublishedProduct, 'id' | 'position'>): PublishedProduct {
+  return {
+    category: 'Postres',
+    name: 'Napoleón',
+    variant: null,
+    price: '4500.00',
+    priceNote: null,
+    currency: 'COP',
+    description: null,
+    photo: null,
+    ...overrides,
+  };
+}
+
+/** The fingerprint of these products without their ids, as the repository would compare it. */
+function fingerprintOf(products: PublishedProduct[]): string {
+  return contentFingerprint(products.map(({ id: _id, ...values }) => values));
+}
+
+/** A published catalog of three products: "Pan de bono", and the two sizes of "Napoleón" (spec, "Product photo update"). */
+function publishedCatalog(photos: { pan?: string | null; small?: string | null; large?: string | null } = {}, promoted = false): PublishedCatalog {
+  const products = [
+    publishedProduct({ id: PAN_ID, position: 0, category: 'Panes', name: 'Pan de bono', price: '2500.00', photo: photos.pan ?? null }),
+    publishedProduct({ id: NAPOLEON_SMALL_ID, position: 1, variant: 'Pequeño', photo: photos.small ?? null }),
+    publishedProduct({ id: NAPOLEON_LARGE_ID, position: 2, variant: 'Grande', price: '9000.00', photo: photos.large ?? null }),
+  ];
+  return { importId: IMPORT_ID, contentSha256: fingerprintOf(products), promoted, products };
+}
+
 /** Repository fakes around one stored draft; `draft: null` is an active business with no draft. */
-function fakeDependencies(state: { draft?: StoredDraft | null; active?: boolean } = {}) {
+function fakeDependencies(state: { draft?: StoredDraft | null; active?: boolean; published?: PublishedCatalog | null } = {}) {
   const draft = state.draft === undefined ? storedDraft() : state.draft;
   const active = state.active ?? true;
+  const published = state.published === undefined ? publishedCatalog() : state.published;
   const dependencies = {
     findPublicCatalog: vi.fn<CatalogDependencies['findPublicCatalog']>(async () => (active ? publicCatalog : null)),
     findCatalogBusiness: vi.fn<CatalogDependencies['findCatalogBusiness']>(async () => (active ? business(draft) : null)),
     findDraft: vi.fn<CatalogDependencies['findDraft']>(async () => (active ? draft : null)),
     saveDraftItem: vi.fn<CatalogDependencies['saveDraftItem']>(async () => active && draft !== null),
     publishDraft: vi.fn<CatalogDependencies['publishDraft']>(async () => ({ productCount: 2 })),
+    findPublishedCatalog: vi.fn<CatalogDependencies['findPublishedCatalog']>(async () => (active ? { published } : null)),
+    savePublishedPhoto: vi.fn<CatalogDependencies['savePublishedPhoto']>(async () => true),
   };
   return dependencies;
 }
@@ -321,5 +366,181 @@ describe('publishCatalogDraft', () => {
 
     await expect(publish(dependencies)).resolves.toEqual({ status: 'draft_changed' });
     expect(dependencies.findPublicCatalog).not.toHaveBeenCalled();
+  });
+});
+
+describe('updateProductPhoto', () => {
+  const napoleonIds = [NAPOLEON_SMALL_ID, NAPOLEON_LARGE_ID];
+  const setPhoto = (dependencies: ReturnType<typeof fakeDependencies>, body: unknown, id = BUSINESS_ID) =>
+    updateProductPhoto({ id, body }, dependencies);
+
+  it('sets the photo with the new fingerprint, at the import and fingerprint it read, and returns the public catalog (scenario "Adding a photo to a published product")', async () => {
+    const dependencies = fakeDependencies();
+
+    const outcome = await setPhoto(dependencies, { productIds: napoleonIds, photo: PHOTO });
+
+    const withPhoto = publishedCatalog({ small: PHOTO, large: PHOTO });
+    expect(dependencies.savePublishedPhoto).toHaveBeenCalledExactlyOnceWith({
+      businessId: BUSINESS_ID,
+      importId: IMPORT_ID,
+      previousContentSha256: publishedCatalog().contentSha256,
+      contentSha256: withPhoto.contentSha256,
+      productIds: napoleonIds,
+      photo: PHOTO,
+    });
+    expect(outcome).toEqual({ status: 'updated', catalog: publicCatalog });
+    expect(dependencies.findPublicCatalog).toHaveBeenCalledExactlyOnceWith(BUSINESS_ID);
+  });
+
+  it('covers the photo in the new fingerprint, so it is not the one before (scenario "The fingerprint follows")', async () => {
+    const dependencies = fakeDependencies();
+
+    await setPhoto(dependencies, { productIds: [NAPOLEON_SMALL_ID], photo: PHOTO });
+
+    const [saved] = dependencies.savePublishedPhoto.mock.calls[0] ?? [];
+    expect(saved?.contentSha256).toBe(
+      contentFingerprint([
+        { position: 0, category: 'Panes', name: 'Pan de bono', variant: null, price: '2500.00', priceNote: null, currency: 'COP', description: null },
+        { position: 1, category: 'Postres', name: 'Napoleón', variant: 'Pequeño', price: '4500.00', priceNote: null, currency: 'COP', description: null, photo: PHOTO },
+        { position: 2, category: 'Postres', name: 'Napoleón', variant: 'Grande', price: '9000.00', priceNote: null, currency: 'COP', description: null },
+      ]),
+    );
+    expect(saved?.contentSha256).not.toBe(publishedCatalog().contentSha256);
+  });
+
+  it('removes a photo with null, and the fingerprint is the one without it', async () => {
+    const dependencies = fakeDependencies({ published: publishedCatalog({ small: PHOTO, large: PHOTO }) });
+
+    await setPhoto(dependencies, { productIds: napoleonIds, photo: null });
+
+    expect(dependencies.savePublishedPhoto).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ photo: null, contentSha256: publishedCatalog().contentSha256 }),
+    );
+  });
+
+  it('reads again when the stored fingerprint changed in between, and covers both photos (scenario "Two photos at the same time")', async () => {
+    const dependencies = fakeDependencies();
+    const changedMeanwhile = publishedCatalog({ pan: OTHER_PHOTO });
+    dependencies.findPublishedCatalog
+      .mockResolvedValueOnce({ published: publishedCatalog() })
+      .mockResolvedValueOnce({ published: changedMeanwhile });
+    dependencies.savePublishedPhoto.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+    const outcome = await setPhoto(dependencies, { productIds: napoleonIds, photo: PHOTO });
+
+    expect(outcome.status).toBe('updated');
+    expect(dependencies.savePublishedPhoto).toHaveBeenCalledTimes(2);
+    expect(dependencies.savePublishedPhoto).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        previousContentSha256: changedMeanwhile.contentSha256,
+        contentSha256: publishedCatalog({ pan: OTHER_PHOTO, small: PHOTO, large: PHOTO }).contentSha256,
+      }),
+    );
+  });
+
+  it('fails after three attempts that saved nothing, so the route answers 500', async () => {
+    const dependencies = fakeDependencies();
+    dependencies.savePublishedPhoto.mockResolvedValue(false);
+
+    await expect(setPhoto(dependencies, { productIds: napoleonIds, photo: PHOTO })).rejects.toThrow(Error);
+    expect(dependencies.findPublishedCatalog).toHaveBeenCalledTimes(3);
+    expect(dependencies.savePublishedPhoto).toHaveBeenCalledTimes(3);
+    expect(dependencies.findPublicCatalog).not.toHaveBeenCalled();
+  });
+
+  it('answers catalog_changed when the catalog was published again between two attempts', async () => {
+    const dependencies = fakeDependencies();
+    const republished: PublishedCatalog = {
+      ...publishedCatalog(),
+      importId: 'another-import',
+      products: [publishedProduct({ id: '4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d', position: 0 })],
+    };
+    dependencies.findPublishedCatalog
+      .mockResolvedValueOnce({ published: publishedCatalog() })
+      .mockResolvedValueOnce({ published: republished });
+    dependencies.savePublishedPhoto.mockResolvedValueOnce(false);
+
+    await expect(setPhoto(dependencies, { productIds: napoleonIds, photo: PHOTO })).resolves.toEqual({ status: 'catalog_changed' });
+    expect(dependencies.savePublishedPhoto).toHaveBeenCalledOnce();
+  });
+
+  it('answers promoted_catalog and changes nothing for a catalog written by promote-catalog (scenario "A promoted catalog")', async () => {
+    const dependencies = fakeDependencies({ published: publishedCatalog({}, true) });
+
+    await expect(setPhoto(dependencies, { productIds: napoleonIds, photo: PHOTO })).resolves.toEqual({ status: 'promoted_catalog' });
+    expect(dependencies.savePublishedPhoto).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an id that is not a published product', publishedCatalog(), [NAPOLEON_SMALL_ID, '4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d']],
+    ['a business that never published', null, [NAPOLEON_SMALL_ID]],
+  ])('answers catalog_changed and changes nothing for %s (scenario "Products that are no longer published")', async (_case, published, productIds) => {
+    const dependencies = fakeDependencies({ published });
+
+    await expect(setPhoto(dependencies, { productIds, photo: PHOTO })).resolves.toEqual({ status: 'catalog_changed' });
+    expect(dependencies.savePublishedPhoto).not.toHaveBeenCalled();
+  });
+
+  it('accepts ids written in capitals, and saves them as the database writes them', async () => {
+    const dependencies = fakeDependencies();
+
+    await setPhoto(dependencies, { productIds: napoleonIds.map((id) => id.toUpperCase()), photo: PHOTO });
+
+    expect(dependencies.savePublishedPhoto).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ productIds: napoleonIds }));
+  });
+
+  it('accepts 50 ids', async () => {
+    const fiftyIds = Array.from({ length: 50 }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`);
+
+    await expect(setPhoto(fakeDependencies(), { productIds: fiftyIds, photo: PHOTO })).resolves.toEqual({ status: 'catalog_changed' });
+  });
+
+  const fiftyOneIds = Array.from({ length: 51 }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`);
+  it.each([
+    ['no body', undefined],
+    ['a list', [NAPOLEON_SMALL_ID]],
+    ['another field', { productIds: napoleonIds, photo: PHOTO, position: 1 }],
+    ['no photo field', { productIds: napoleonIds }],
+    ['no ids field', { photo: PHOTO }],
+    ['ids that are not a list', { productIds: NAPOLEON_SMALL_ID, photo: PHOTO }],
+    ['no ids', { productIds: [], photo: PHOTO }],
+    ['more than 50 ids', { productIds: fiftyOneIds, photo: PHOTO }],
+    ['a repeated id', { productIds: [NAPOLEON_SMALL_ID, NAPOLEON_SMALL_ID], photo: PHOTO }],
+    ['a repeated id in capitals', { productIds: [NAPOLEON_SMALL_ID, NAPOLEON_SMALL_ID.toUpperCase()], photo: PHOTO }],
+    ['an id that is not a UUID', { productIds: ['napoleon'], photo: PHOTO }],
+    ['an id that is not text', { productIds: [12], photo: PHOTO }],
+    ['a photo name of another form', { productIds: napoleonIds, photo: 'napoleon.jpg' }],
+    ['a photo name in capitals', { productIds: napoleonIds, photo: PHOTO.toUpperCase() }],
+    ['a photo of another format', { productIds: napoleonIds, photo: PHOTO.replace('.jpg', '.png') }],
+    ['a photo that is not text', { productIds: napoleonIds, photo: 7 }],
+  ])('answers invalid_photo for %s without reaching the repository (scenario "An invalid request")', async (_case, body) => {
+    const dependencies = fakeDependencies();
+
+    await expect(setPhoto(dependencies, body)).resolves.toEqual({ status: 'invalid_photo' });
+    expect(repositoryCalls(dependencies)).toBe(0);
+  });
+
+  it('checks the body before the business (scenario "Order of the checks when changing a photo")', async () => {
+    const dependencies = fakeDependencies({ active: false });
+
+    await expect(setPhoto(dependencies, { productIds: [], photo: PHOTO }, 'not-a-uuid')).resolves.toEqual({ status: 'invalid_photo' });
+  });
+
+  it('answers not_found for a malformed business id without reaching the repository, and for an unknown one', async () => {
+    const malformed = fakeDependencies();
+    await expect(setPhoto(malformed, { productIds: napoleonIds, photo: PHOTO }, 'not-a-uuid')).resolves.toEqual({ status: 'not_found' });
+    expect(repositoryCalls(malformed)).toBe(0);
+
+    const unknown = fakeDependencies({ active: false });
+    await expect(setPhoto(unknown, { productIds: napoleonIds, photo: PHOTO })).resolves.toEqual({ status: 'not_found' });
+    expect(unknown.savePublishedPhoto).not.toHaveBeenCalled();
+  });
+
+  it('checks a promoted catalog before the ids', async () => {
+    const dependencies = fakeDependencies({ published: publishedCatalog({}, true) });
+
+    await expect(setPhoto(dependencies, { productIds: ['4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d'], photo: PHOTO })).resolves.toEqual({
+      status: 'promoted_catalog',
+    });
   });
 });

@@ -9,12 +9,14 @@ import {
   readCatalogDraft,
   readPublicCatalog,
   saveCatalogDraftItem,
+  updateProductPhoto,
   type CatalogDependencies,
 } from '../src/services/catalogService.ts';
 
 // business-catalog spec, "Public catalog", "Admin catalog routes", "Reading the draft", "Saving a draft product",
-// and "Publishing a catalog"; add-catalog-api design D-6, D-7, D-8, and D-13; add-product-photos design D-10 to D-12.
-// The routes run the real service over an in-memory repository. Every product and photo name here is invented.
+// "Publishing a catalog", and "Product photo update"; add-catalog-api design D-6, D-7, D-8, and D-13;
+// add-product-photos design D-10 to D-12, D-23, and D-24. The routes run the real service over an in-memory
+// repository. Every product and photo name here is invented.
 
 /** The photo name of the spec's examples. */
 const PHOTO = 'c0535e4be2b79ffd93291305436bf889314e4a3faec05ecffcbb7df31ad9e51a.jpg';
@@ -29,6 +31,10 @@ const itemPath = (position: string | number) => `${DRAFT_PATH}/items/${position}
 const DRAFT_ROUTE = 'GET /businesses/{id}/catalog/draft';
 const SAVE_ROUTE = 'PUT /businesses/{id}/catalog/draft/items/{position}';
 const PUBLISH_ROUTE = 'POST /businesses/{id}/catalog/draft/publish';
+const PHOTO_PATH = `${CATALOG_PATH}/photo`;
+const PHOTO_ROUTE = 'PUT /businesses/{id}/catalog/photo';
+/** The import that wrote the published catalog of the in-memory repository. */
+const PUBLISHED_IMPORT_ID = 'published-import';
 
 function storedItem(values: Partial<StoredDraftItem> & Pick<StoredDraftItem, 'position' | 'name'>): StoredDraftItem {
   const item = {
@@ -60,6 +66,25 @@ interface Store {
   draft: StoredDraft | null;
   published: PublicCatalog | null;
   publishedFingerprint: string | null;
+  /** The published catalog was written by `promote-catalog`. */
+  promoted: boolean;
+}
+
+/** The fingerprint of a published catalog, with each product's position in the list and its price as the database's text. */
+function fingerprintOfCatalog(catalog: PublicCatalog): string {
+  return contentFingerprint(
+    catalog.products.map((product, position) => ({
+      position,
+      category: product.category,
+      name: product.name,
+      variant: product.variant,
+      price: product.price === null ? null : product.price.toFixed(2),
+      priceNote: product.priceNote,
+      currency: catalog.currency ?? 'COP',
+      description: product.description,
+      photo: product.photo,
+    })),
+  );
 }
 
 /** An in-memory repository for one business, with the behavior of `catalogRepository.ts`. */
@@ -110,14 +135,69 @@ function fakeRepository(store: Store): CatalogDependencies {
         }));
       store.published = { currency: draft.currency, products };
       store.publishedFingerprint = contentSha256;
+      store.promoted = false;
       store.draft = null;
       return { productCount: products.length };
+    },
+    findPublishedCatalog: async (id) => {
+      if (!isActive(id)) {
+        return null;
+      }
+      const { published, publishedFingerprint } = store;
+      if (published === null || published.currency === null || publishedFingerprint === null) {
+        return { published: null };
+      }
+      const { currency } = published;
+      return {
+        published: {
+          importId: PUBLISHED_IMPORT_ID,
+          contentSha256: publishedFingerprint,
+          promoted: store.promoted,
+          products: published.products.map((product, position) => ({
+            id: product.id,
+            position,
+            category: product.category,
+            name: product.name,
+            variant: product.variant,
+            price: product.price === null ? null : product.price.toFixed(2),
+            priceNote: product.priceNote,
+            currency,
+            description: product.description,
+            photo: product.photo,
+          })),
+        },
+      };
+    },
+    // Like the statement: nothing changes unless the import, its fingerprint, and every product are still the ones read.
+    savePublishedPhoto: async ({ businessId, importId, previousContentSha256, contentSha256, productIds, photo }) => {
+      const products = store.published?.products.filter((product) => productIds.includes(product.id)) ?? [];
+      if (
+        !isActive(businessId) ||
+        importId !== PUBLISHED_IMPORT_ID ||
+        store.publishedFingerprint !== previousContentSha256 ||
+        products.length !== productIds.length
+      ) {
+        return false;
+      }
+      for (const product of products) {
+        product.photo = photo;
+      }
+      store.publishedFingerprint = contentSha256;
+      const draftItems =
+        store.draft?.items.filter((item) => products.some((product) => product.category === item.category && product.name === item.name)) ?? [];
+      for (const item of draftItems) {
+        item.photo = photo;
+      }
+      if (store.draft !== null && draftItems.length > 0) {
+        store.draft.revision += 1;
+      }
+      return true;
     },
   };
 }
 
 function fakes(state: Partial<Store> = {}, catalogOverrides: Partial<CatalogRouteDependencies> = {}) {
-  const store: Store = { active: true, draft: draftOf([limonada, jugo]), published: null, publishedFingerprint: null, ...state };
+  const store: Store = { active: true, draft: draftOf([limonada, jugo]), published: null, publishedFingerprint: null, promoted: false, ...state };
   const repository = fakeRepository(store);
   const repositoryCalls = vi.fn();
   // Every repository call is counted, so a test can show that a refused request read nothing.
@@ -135,6 +215,7 @@ function fakes(state: Partial<Store> = {}, catalogOverrides: Partial<CatalogRout
     readCatalogDraft: (input) => readCatalogDraft(input, counted),
     saveCatalogDraftItem: (input) => saveCatalogDraftItem(input, counted),
     publishCatalogDraft: (input) => publishCatalogDraft(input, counted),
+    updateProductPhoto: (input) => updateProductPhoto(input, counted),
     ...catalogOverrides,
   };
   const editing: EditingDependencies = {
@@ -590,5 +671,183 @@ describe('POST /businesses/{id}/catalog/draft/publish (requirement "Publishing a
 
     expect(second.products.map((product) => product.name)).toEqual(['Sopa del día']);
     expect(second.products[0]?.id).not.toBe(first.products[0]?.id);
+  });
+});
+
+describe('PUT /businesses/{id}/catalog/photo (requirement "Product photo update")', () => {
+  const PAN_ID = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+  const SMALL_ID = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a';
+  const LARGE_ID = '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b';
+  const UNKNOWN_ID = '4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d';
+  const napoleonIds = [SMALL_ID, LARGE_ID];
+
+  const catalog: PublicCatalog = {
+    currency: 'COP',
+    products: [
+      { id: PAN_ID, category: 'Panes', name: 'Pan de bono', variant: null, price: 2500, priceNote: null, description: null, photo: null },
+      { id: SMALL_ID, category: 'Postres', name: 'Napoleón', variant: 'Pequeño', price: 4500, priceNote: null, description: 'Hojaldre y crema.', photo: null },
+      { id: LARGE_ID, category: 'Postres', name: 'Napoleón', variant: 'Grande', price: 9000, priceNote: null, description: 'Hojaldre y crema.', photo: null },
+    ],
+  };
+
+  /** The catalog with these photos, by product id. */
+  function catalogWith(photos: Record<string, string | null>): PublicCatalog {
+    return { ...catalog, products: catalog.products.map((product) => ({ ...product, photo: photos[product.id] ?? product.photo })) };
+  }
+
+  function photoFakes(state: Partial<Store> = {}, catalogOverrides: Partial<CatalogRouteDependencies> = {}) {
+    const published = state.published ?? catalog;
+    return fakes(
+      { draft: null, publishedFingerprint: fingerprintOfCatalog(published), ...state, published: structuredClone(published) },
+      catalogOverrides,
+    );
+  }
+
+  const setPhoto = (app: App, body: unknown, options: Partial<CallOptions> = {}) =>
+    call(app, { method: 'PUT', path: PHOTO_PATH, body: typeof body === 'string' ? body : JSON.stringify(body), ...options });
+
+  it('answers 200 with the public catalog, where both sizes have the photo and nothing else changed (scenario "Adding a photo to a published product")', async () => {
+    const app = photoFakes();
+
+    const response = await setPhoto(app, { productIds: napoleonIds, photo: PHOTO });
+
+    const expected = catalogWith({ [SMALL_ID]: PHOTO, [LARGE_ID]: PHOTO });
+    expect(response.status).toBe(200);
+    expect(response.json()).toEqual(expected);
+    expect((await readCatalog(app)).json()).toEqual(expected);
+    expect(lastLogLine(app)).toMatchObject({ route: PHOTO_ROUTE, outcome: 'saved' });
+  });
+
+  it('stores the fingerprint of the products with the new photo (scenario "The fingerprint follows")', async () => {
+    const app = photoFakes();
+
+    await setPhoto(app, { productIds: napoleonIds, photo: PHOTO });
+
+    expect(app.store.publishedFingerprint).toBe(fingerprintOfCatalog(catalogWith({ [SMALL_ID]: PHOTO, [LARGE_ID]: PHOTO })));
+    expect(app.store.publishedFingerprint).not.toBe(fingerprintOfCatalog(catalog));
+  });
+
+  it("gives the photo to the open draft's products of the same category and name, and adds 1 to its revision (scenario \"An open draft\")", async () => {
+    const small = storedItem({ position: 0, category: 'Postres', name: 'Napoleón', variant: 'Pequeño', price: 4500 });
+    const otherCategory = storedItem({ position: 1, category: 'Tortas', name: 'Napoleón', price: 30000 });
+    const app = photoFakes({ draft: draftOf([small, otherCategory, limonada], 3) });
+
+    await setPhoto(app, { productIds: napoleonIds, photo: PHOTO });
+
+    expect(app.store.draft?.revision).toBe(4);
+    expect(app.store.draft?.items.map((item) => item.photo)).toEqual([PHOTO, null, null]);
+  });
+
+  it('removes a photo with null', async () => {
+    const app = photoFakes({ published: catalogWith({ [SMALL_ID]: PHOTO, [LARGE_ID]: PHOTO }) });
+
+    const response = await setPhoto(app, { productIds: napoleonIds, photo: null });
+
+    expect(response.status).toBe(200);
+    expect(response.json()).toEqual(catalog);
+    expect(app.store.publishedFingerprint).toBe(fingerprintOfCatalog(catalog));
+  });
+
+  it.each([
+    ['another field', { productIds: napoleonIds, photo: PHOTO, name: 'Napoleón' }],
+    ['no photo field', { productIds: napoleonIds }],
+    ['no ids', { productIds: [], photo: PHOTO }],
+    ['a repeated id', { productIds: [SMALL_ID, SMALL_ID], photo: PHOTO }],
+    ['an id that is not a UUID', { productIds: ['abc'], photo: PHOTO }],
+    ['a photo of another form', { productIds: napoleonIds, photo: 'https://example.com/napoleon.jpg' }],
+    ['a body that is not JSON', 'photo=napoleon.jpg'],
+  ])('answers 400 invalid_photo for %s, and nothing changes (scenario "An invalid request")', async (_case, body) => {
+    const app = photoFakes();
+
+    const response = await setPhoto(app, body);
+
+    expect(response.status).toBe(400);
+    expect(response.json()).toEqual({ error: 'invalid_photo' });
+    expect(app.store.published).toEqual(catalog);
+    expect(lastLogLine(app)).toMatchObject({ route: PHOTO_ROUTE, outcome: 'invalid' });
+  });
+
+  it('answers 401 unauthorized with no key or a wrong one, and reads nothing', async () => {
+    const app = photoFakes();
+
+    const missing = await setPhoto(app, { productIds: napoleonIds, photo: PHOTO }, { authorization: null });
+    const wrong = await setPhoto(app, { productIds: napoleonIds, photo: PHOTO }, { authorization: 'Bearer wrong-key' });
+
+    expect([missing.status, wrong.status]).toEqual([401, 401]);
+    expect(missing.json()).toEqual({ error: 'unauthorized' });
+    expect(app.repositoryCalls).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an unknown business', `/businesses/${OTHER_ID}/catalog/photo`, {}],
+    ['an inactive business', PHOTO_PATH, { active: false }],
+    ['a malformed id', '/businesses/abc/catalog/photo', {}],
+  ])('answers 404 not_found for %s', async (_case, path, state) => {
+    const response = await setPhoto(photoFakes(state), { productIds: napoleonIds, photo: PHOTO }, { path });
+
+    expect(response.status).toBe(404);
+    expect(response.json()).toEqual({ error: 'not_found' });
+  });
+
+  it('answers 409 promoted_catalog for a catalog written by promote-catalog, and nothing changes (scenario "A promoted catalog")', async () => {
+    const app = photoFakes({ promoted: true });
+
+    const response = await setPhoto(app, { productIds: napoleonIds, photo: PHOTO });
+
+    expect(response.status).toBe(409);
+    expect(response.json()).toEqual({ error: 'promoted_catalog' });
+    expect(app.store.published).toEqual(catalog);
+    expect(lastLogLine(app)).toMatchObject({ route: PHOTO_ROUTE, outcome: 'conflict' });
+  });
+
+  it.each([
+    ['an id that is not published', {}, [SMALL_ID, UNKNOWN_ID]],
+    ['a business that never published', { published: { currency: null, products: [] }, publishedFingerprint: null }, [SMALL_ID]],
+  ])('answers 409 catalog_changed for %s, and nothing changes (scenario "Products that are no longer published")', async (_case, state: Partial<Store>, productIds) => {
+    const app = photoFakes(state);
+
+    const response = await setPhoto(app, { productIds, photo: PHOTO });
+
+    expect(response.status).toBe(409);
+    expect(response.json()).toEqual({ error: 'catalog_changed' });
+    expect(app.store.published?.products.every((product) => product.photo === null)).toBe(true);
+  });
+
+  it('answers in the order of the checks (scenario "Order of the checks when changing a photo")', async () => {
+    const invalidAndUnknown = await setPhoto(photoFakes({ active: false }), { productIds: [], photo: PHOTO });
+    const unknownBusinessAndId = await setPhoto(photoFakes({ active: false }), { productIds: [UNKNOWN_ID], photo: PHOTO });
+    const promotedAndUnknownId = await setPhoto(photoFakes({ promoted: true }), { productIds: [UNKNOWN_ID], photo: PHOTO });
+
+    expect(invalidAndUnknown.json()).toEqual({ error: 'invalid_photo' });
+    expect(unknownBusinessAndId.json()).toEqual({ error: 'not_found' });
+    expect(promotedAndUnknownId.json()).toEqual({ error: 'promoted_catalog' });
+  });
+
+  it('answers 500 internal_error when the database fails, and keeps the details in the logs (scenario "Logs and failures")', async () => {
+    const app = photoFakes({}, {
+      updateProductPhoto: async () => {
+        throw new Error('Data API timeout');
+      },
+    });
+
+    const response = await setPhoto(app, { productIds: napoleonIds, photo: PHOTO });
+
+    expect(response.status).toBe(500);
+    expect(response.body).toBe('{"error":"internal_error"}');
+    expect(app.logError).toHaveBeenCalledOnce();
+    expect(lastLogLine(app)).toMatchObject({ route: PHOTO_ROUTE, outcome: 'error' });
+  });
+
+  it('writes one log line with the route, and no key, header, id, photo name, or product value', async () => {
+    const app = photoFakes();
+
+    await setPhoto(app, { productIds: napoleonIds, photo: PHOTO });
+
+    expect(app.editing.logRequest).toHaveBeenCalledOnce();
+    expect(lastLogLine(app)?.route).toBe(PHOTO_ROUTE);
+    const logged = everythingLogged(app);
+    for (const secret of [ADMIN_KEY, 'Bearer', 'test-agent', '203.0.113.7', SMALL_ID, LARGE_ID, PHOTO, 'Napoleón', 'Pequeño']) {
+      expect(logged).not.toContain(secret);
+    }
   });
 });

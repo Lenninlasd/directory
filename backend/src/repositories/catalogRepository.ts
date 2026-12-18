@@ -1,4 +1,5 @@
 import type { Execute } from '../db/dataApi.ts';
+import type { FingerprintProduct } from '../domain/catalogFingerprint.ts';
 import type { DraftItem, SavedProductFields } from '../domain/catalogItem.ts';
 import type { CatalogCurrency } from '../domain/catalogPrice.ts';
 import type { SourceKind } from '../import/catalogFile.ts';
@@ -14,7 +15,8 @@ import {
 } from './catalogRecords.ts';
 
 /**
- * SQL of the business catalog (business-catalog spec; add-catalog-api design D-1, D-6, D-7, and D-12).
+ * SQL of the business catalog (business-catalog spec; add-catalog-api design D-1, D-6, D-7, and D-12;
+ * add-product-photos design D-23).
  * Every value is a named string parameter, since `dataApi.ts` sends only strings, and every id comes from
  * the caller, never from a request body. Values that may be null travel as one JSON parameter.
  */
@@ -178,6 +180,92 @@ FROM businesses AS business
 LEFT JOIN products AS product ON product.business_id = business.id
 WHERE business.id = CAST(:businessId AS uuid) AND business.is_active = true
 ORDER BY product.position
+`;
+
+// add-product-photos design D-23: the current products of an active business with the import that wrote them, its
+// fingerprint, and whether `promote-catalog` wrote it. One publish writes every product under one import. The price
+// is the database's text, which the fingerprint uses as is (design D-12).
+const FIND_PUBLISHED_CATALOG_SQL = `
+SELECT
+  published.id::text AS import_id,
+  published.content_sha256 AS content_sha256,
+  published.promoted_from IS NOT NULL AS promoted,
+  product.id::text AS id,
+  product.position AS position,
+  product.category AS category,
+  product.name AS name,
+  product.variant AS variant,
+  product.price::text AS price,
+  product.price_note AS price_note,
+  product.currency AS currency,
+  product.description AS description,
+  product.photo AS photo
+FROM businesses AS business
+LEFT JOIN products AS product ON product.business_id = business.id
+LEFT JOIN catalog_imports AS published ON published.id = product.import_id
+WHERE business.id = CAST(:businessId AS uuid) AND business.is_active = true
+ORDER BY product.position
+`;
+
+// add-product-photos design D-23: one statement, since the Lambda cannot open a transaction. The import gets the new
+// fingerprint only while it still has the one the service read and every id is still one of its products, so a
+// photo changed or a catalog published in between writes nothing, and the service reads again. A concurrent
+// request that changed the import's row first makes this one see the new fingerprint, and match nothing. The
+// products and the open draft change only through that RETURNING. The open draft's products of the same category
+// and name get the photo too, and its revision is 1 higher, so a publish of the revision read before does not
+// happen with a fingerprint that misses it. The products and the photo travel as one JSON parameter, since the
+// photo may be null.
+const SAVE_PUBLISHED_PHOTO_SQL = `
+WITH input AS (
+  SELECT
+    ARRAY(
+      SELECT CAST(element.id AS uuid) FROM jsonb_array_elements_text(CAST(:change AS jsonb) -> 'productIds') AS element(id)
+    ) AS ids,
+    CAST(:change AS jsonb) ->> 'photo' AS photo
+),
+fingerprinted AS (
+  UPDATE catalog_imports AS published SET content_sha256 = :contentSha256
+  FROM businesses AS business, input
+  WHERE published.id = CAST(:importId AS uuid)
+    AND published.business_id = CAST(:businessId AS uuid)
+    AND published.content_sha256 = :previousContentSha256
+    AND business.id = published.business_id
+    AND business.is_active = true
+    AND (
+      SELECT count(*) FROM products AS product
+      WHERE product.import_id = published.id
+        AND product.business_id = published.business_id
+        AND product.id = ANY (input.ids)
+    ) = cardinality(input.ids)
+  RETURNING published.id, published.business_id
+),
+changed AS (
+  UPDATE products AS product SET photo = input.photo
+  FROM fingerprinted, input
+  WHERE product.business_id = fingerprinted.business_id
+    AND product.import_id = fingerprinted.id
+    AND product.id = ANY (input.ids)
+  RETURNING product.category, product.name
+),
+draft_items AS (
+  UPDATE catalog_import_items AS item SET photo = input.photo
+  FROM catalog_imports AS draft, fingerprinted, input
+  WHERE draft.business_id = fingerprinted.business_id
+    AND draft.status = 'draft'
+    AND item.import_id = draft.id
+    AND EXISTS (
+      SELECT 1 FROM changed
+      WHERE changed.category IS NOT DISTINCT FROM item.category AND changed.name = item.name
+    )
+  RETURNING item.import_id
+),
+bumped AS (
+  UPDATE catalog_imports AS draft SET revision = draft.revision + 1
+  WHERE draft.id IN (SELECT import_id FROM draft_items)
+  RETURNING draft.id
+)
+SELECT (SELECT count(*) FROM changed)::integer AS product_count
+FROM fingerprinted
 `;
 
 export interface DraftSummary {
@@ -404,4 +492,94 @@ export async function findPublicCatalog(execute: Execute, businessId: string): P
     };
   });
   return { currency, products };
+}
+
+/** A published product as the photo route reads it: its id, and the values the fingerprint covers. */
+export interface PublishedProduct extends FingerprintProduct {
+  id: string;
+  photo: string | null;
+}
+
+/** The current catalog of an active business, with the import that wrote it (add-product-photos design D-23). */
+export interface PublishedCatalog {
+  importId: string;
+  contentSha256: string;
+  /** Written by `promote-catalog`: its `promoted_from` is set (add-product-photos design D-24). */
+  promoted: boolean;
+  /** Ordered by position. */
+  products: PublishedProduct[];
+}
+
+/**
+ * The published catalog of an active business, with its import and fingerprint, or `{ published: null }` when it
+ * never published one. `null` when no active business has that id.
+ */
+export async function findPublishedCatalog(
+  execute: Execute,
+  businessId: string,
+): Promise<{ published: PublishedCatalog | null } | null> {
+  const records = await execute(FIND_PUBLISHED_CATALOG_SQL, { businessId });
+  const [first] = records;
+  if (first === undefined) {
+    return null;
+  }
+  if (first.id === null) {
+    return { published: null };
+  }
+  const importId = readString(first, 'import_id');
+  const products = records.map((record) => {
+    // One publish writes every product of a business under one import.
+    if (readString(record, 'import_id') !== importId) {
+      throw unexpected('import_id');
+    }
+    return {
+      id: readString(record, 'id'),
+      position: readInteger(record, 'position'),
+      category: readNullableString(record, 'category'),
+      name: readString(record, 'name'),
+      variant: readNullableString(record, 'variant'),
+      price: readPrice(record, 'price').text,
+      priceNote: readNullableString(record, 'price_note'),
+      currency: readCurrency(record, 'currency'),
+      description: readNullableString(record, 'description'),
+      photo: readPhoto(record, 'photo'),
+    };
+  });
+  return {
+    published: {
+      importId,
+      contentSha256: readString(first, 'content_sha256'),
+      promoted: readBoolean(first, 'promoted'),
+      products,
+    },
+  };
+}
+
+/** A photo given to published products, with the fingerprint read before and the one computed with it. */
+export interface PublishedPhotoUpdate {
+  businessId: string;
+  importId: string;
+  previousContentSha256: string;
+  contentSha256: string;
+  /** Ids of products of that import, with no repetition. */
+  productIds: string[];
+  /** A stored photo name, or `null` to remove the photo. */
+  photo: string | null;
+}
+
+/**
+ * Gives a photo to published products, stores the new fingerprint, and gives the photo to the open draft's products
+ * of the same category and name, in one statement (business-catalog spec, "Product photo update"; add-product-photos
+ * design D-23). Returns `false` when nothing was written: the import, its fingerprint, or its products are no longer
+ * the ones read, so the service reads again.
+ */
+export async function savePublishedPhoto(execute: Execute, update: PublishedPhotoUpdate): Promise<boolean> {
+  const records = await execute(SAVE_PUBLISHED_PHOTO_SQL, {
+    businessId: update.businessId,
+    importId: update.importId,
+    previousContentSha256: update.previousContentSha256,
+    contentSha256: update.contentSha256,
+    change: JSON.stringify({ productIds: update.productIds, photo: update.photo }),
+  });
+  return records.length > 0;
 }
