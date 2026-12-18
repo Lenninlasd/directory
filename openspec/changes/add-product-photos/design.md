@@ -104,3 +104,31 @@
 3. Catalogs already published have no photos and look the same. A catalog gets photos only from its store page in admin mode, and a new import keeps them (D-25).
 4. `prod`: when `finish-mvp-rollout` creates it, its bucket and binding are created the same way, without the secret, before the first promotion of a catalog with photos.
 5. **Rollback:** deploy the previous commit. The columns and the buckets stay, unused. The previous `promote-catalog` would roll back a catalog published with photos, since it computes another fingerprint; import it again without them if it must be promoted then.
+
+## Check in dev
+
+Task 5.1. Counts only: no product, price, or photo name.
+
+**Checked by the agent on 2026-12-18**, in `dev` after the deployment of section 4, with headless Chrome on a computer. The store page used is an invented catalog of three products, two of them sizes of one product, with two stored photos added by the owner from the store page.
+
+| Check | Result |
+|---|---|
+| A catalog without photos, as a visitor | No image, no initial, and no photo button: the markup of a catalog without photos |
+| The same file imported and published again | The 3 products keep their photo, under new ids |
+| Embeddings recomputed after publishing | 61 businesses and 433 products |
+| First visit, mobile profile (150 ms latency, 1.6 Mbps, CPU 4 times slower) | First paint at about 1.1 s, catalog shown at about 1.7 s |
+| Data downloaded by a full scroll, first visit | 484 KB in 10 requests, of which 196 KB are the 2 photos (about 98 KB each) |
+| Second visit | 2 KB downloaded: both photos come from the browser's cache (`public, max-age=604800, immutable`), and the catalog is shown at about 0.9 s |
+| Cloudflare's cache for the photos | `HIT` on every photo request |
+| Product dialog on a short screen (390 × 560 and 1280 × 500 px) | It fits the screen and "Cerrar" stays in view; at 390 × 560 its text scrolls inside it |
+| Escape in the product dialog | Closes it, gives the focus back to the photo, and the page scrolls again |
+| A HEIC file in Chrome on a computer | "No pudimos leer esta imagen. Prueba con otra." and no request sent |
+
+**Pending, by the owner:**
+
+| Check | Result |
+|---|---|
+| Photos, initials, and the dialog on an iPhone with Safari and on Android with Chrome, closing with the back gesture where it exists | Pending |
+| Adding and replacing photos from each device: one taken at that moment, one of the gallery, an upright one, and a HEIC file | Pending |
+| The whole order sent through WhatsApp to a test number | Pending |
+| Requests counted by Cloudflare for a full scroll (Workers & Pages → `alameda-dev` → Functions metrics), and whether a cached answer counts | Pending |
