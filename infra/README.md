@@ -776,3 +776,16 @@ Checked on the deployment of commit `3726c15` to `alameda-dev`, with a second in
 | `curl -i "$FRONTEND_URL/photos/<name>"` for the stored name | `200`, `image/jpeg`, and the sent bytes | Passed (2026-12-17): the bytes are identical to the file |
 | `GET /photos` | `404` from the catch-all of task 1.2, not the app's page | Passed (2026-12-17) |
 | `POST /photos` on `wrangler pages dev` without `ADMIN_KEY`, as `prod` | `404` with no body | Passed (2026-12-17) |
+
+#### Product photo route (task 2.4, business-catalog spec, "Product photo update" and "Content fingerprint")
+
+Checked on the deployment of commit `4b7a37c` to `alameda-dev`, which also applied migrations `015` and `016`. The seed business Café del Río (`00000000-0000-4000-8000-000000000008`) got an invented catalog of three products: "Pan de bono" in "Panes", and two sizes of "Napoleón" in "Postres". The photo is the one stored in task 1.3. The admin key was handled as in task 1.3. The stored fingerprint was compared with one computed from the products by `findPublishedCatalog` and `contentFingerprint`, run from a file outside the repository.
+
+| Check | Expected | Result |
+|---|---|---|
+| `import-catalog.ts dev <id> <file> --apply`, then publish the draft | `200`; the catalog has three products with no photo | Passed (2026-12-18) |
+| `PUT /businesses/{id}/catalog/photo` with the two ids of "Napoleón" and the photo name | `200` with `{ currency, products }`; both sizes have the photo, "Pan de bono" has none, and no id, price, or text changed; `GET /businesses/{id}/catalog` shows the same | Passed (2026-12-18) |
+| Stored fingerprint against the one computed from the products | Equal, and different from the one before the photo | Passed (2026-12-18) |
+| A photo name of another form, an id that is not published, an unknown business, and no key | `400 invalid_photo`, `409 catalog_changed`, `404 not_found`, `401 unauthorized` | Passed (2026-12-18) |
+| Import the file again, then give the photo to "Pan de bono" | The open draft's "Pan de bono" has the photo and its revision is 1 higher; publishing the old revision answers `409 draft_changed`, the new one `200`, and the published "Pan de bono" keeps the photo; the stored fingerprint equals the computed one | Passed (2026-12-18). The two "Napoleón" lost their photo on that publish, since the import does not keep photos until task 3.1 |
+| CloudWatch Logs of `alameda-dev-api` for the requests above | One line per request with the route, outcome, and latency; the photo name appears in none | Passed (2026-12-18) |

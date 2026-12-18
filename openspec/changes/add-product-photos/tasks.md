@@ -40,7 +40,7 @@ These tasks start only after the owner approves the whole change in chat and the
     - `backend/test/app.catalog.test.ts`: each public product has exactly the eight fields, with `photo` as a name or `null`; a saved product with a `photo` field answers `400 invalid_item`.
   - Verify: the tests pass, and `infra/template.yaml` has no change.
 
-- [ ] 2.4 Add `PUT /businesses/{id}/catalog/photo`: its body check, service, SQL, handler, and route in `infra/template.yaml` (business-catalog spec, "Product photo update" and "Content fingerprint"; infrastructure spec, "Backend deployment"; design D-23, D-24).
+- [x] 2.4 Add `PUT /businesses/{id}/catalog/photo`: its body check, service, SQL, handler, and route in `infra/template.yaml` (business-catalog spec, "Product photo update" and "Content fingerprint"; infrastructure spec, "Backend deployment"; design D-23, D-24).
   - Tests first:
     - `backend/test/services/catalogService.test.ts`: the new fingerprint covers the photo; a stored fingerprint that changed in between is read again, and fails after three times; a promoted catalog and an id that is not published change nothing; `null` removes a photo;
     - `backend/test/repositories/catalogRepository.test.ts`: the one statement names the products by id and business, the import by its id and previous fingerprint, and the open draft by category and name, adding 1 to its revision;
