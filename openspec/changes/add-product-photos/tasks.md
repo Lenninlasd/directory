@@ -24,7 +24,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 2. The photo in the catalog
 
-- [ ] 2.1 Add the name of a photo in `backend/src/domain/photoName.ts` (its form, and the name for some bytes and a format), and migrations `015_add_catalog_import_item_photo.sql` and `016_add_product_photo.sql` (infrastructure spec, "Catalog storage"; business-catalog spec, "Photo upload"; design D-2, D-10).
+- [x] 2.1 Add the name of a photo in `backend/src/domain/photoName.ts` (its form, and the name for some bytes and a format), and migrations `015_add_catalog_import_item_photo.sql` and `016_add_product_photo.sql` (infrastructure spec, "Catalog storage"; business-catalog spec, "Photo upload"; design D-2, D-10).
   - Before writing the migrations, check `ALTER TABLE … ADD COLUMN … CHECK` against the Aurora PostgreSQL documentation for the cluster's version, and note it in each file.
   - Tests first, in `backend/test/domain/photoName.test.ts`: known bytes give a known name with each extension; the form accepts those names and refuses uppercase, 63 characters, `.png`, and a path. `backend/test/migrations/runMigrations.test.ts` covers one statement per file.
   - Verify: the tests pass, and each migration adds one nullable column with the same form as `photoName.ts`.

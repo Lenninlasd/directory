@@ -8,6 +8,7 @@ import {
   type MigrationDatabase,
   type MigrationFile,
 } from '../../src/migrations/runMigrations.ts';
+import { PHOTO_NAME } from '../../src/domain/photoName.ts';
 
 /**
  * In-memory stand-in for the database: statements run inside a transaction
@@ -403,6 +404,30 @@ describe('migration files in backend/migrations', () => {
   ])('%s adds the two nullable embedding columns to %s (add-directory-assistant design D-1)', (file, table) => {
     expect(statementOf(file)).toBe(
       `ALTER TABLE ${table} ADD COLUMN embedding vector(1024) NULL, ADD COLUMN embedding_model TEXT NULL;`,
+    );
+  });
+
+  it('015 and 016 are applied in order after 014_add_product_embedding.sql (add-product-photos design D-10)', async () => {
+    const migrations = files.map((name) => ({ name, sql: readFileSync(join(directory, name), 'utf8') }));
+    const throughEmbeddings = files.filter((name) => name <= '014_add_product_embedding.sql');
+    const { database } = fakeDatabase({ alreadyApplied: throughEmbeddings });
+
+    const applied = await runMigrations(database, migrations);
+
+    expect(applied.slice(0, 2)).toEqual([
+      '015_add_catalog_import_item_photo.sql',
+      '016_add_product_photo.sql',
+    ]);
+  });
+
+  // infrastructure spec, "Catalog storage": the photo name is empty or has the form of "Photo upload", the same
+  // pattern as photoName.ts, so the database refuses what the code would refuse (add-product-photos design D-10).
+  it.each([
+    ['015_add_catalog_import_item_photo.sql', 'catalog_import_items'],
+    ['016_add_product_photo.sql', 'products'],
+  ])('%s adds one nullable photo column to %s, checked with the form of photoName.ts', (file, table) => {
+    expect(statementOf(file)).toBe(
+      `ALTER TABLE ${table} ADD COLUMN photo TEXT NULL CHECK (photo ~ '${PHOTO_NAME.source}');`,
     );
   });
 });
