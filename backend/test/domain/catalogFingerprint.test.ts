@@ -5,7 +5,8 @@ import {
   type FingerprintProduct,
 } from '../../src/domain/catalogFingerprint.ts';
 
-// Business-catalog spec, "Content fingerprint"; add-catalog-api design D-8 and D-12. Every product here is invented.
+// Business-catalog spec, "Content fingerprint"; add-catalog-api design D-8 and D-12, add-product-photos design D-12.
+// Every product here is invented.
 
 const panDeBono: FingerprintProduct = {
   position: 0,
@@ -42,6 +43,33 @@ describe('scenario "A known catalog"', () => {
   });
 });
 
+const PHOTO = 'c0535e4be2b79ffd93291305436bf889314e4a3faec05ecffcbb7df31ad9e51a.jpg';
+const OTHER_PHOTO = 'c0535e4be2b79ffd93291305436bf889314e4a3faec05ecffcbb7df31ad9e51a.webp';
+
+describe('scenario "A known catalog with a photo"', () => {
+  const withPhoto = [{ ...panDeBono, photo: PHOTO }, sopaDelDia];
+
+  it('adds the photo name at the end of that product only', () => {
+    expect(canonicalCatalogContent(withPhoto)).toBe(
+      `[[0,"Panes","Pan de bono",null,"2500.00",null,"COP",null,"${PHOTO}"],[1,"Almuerzos","Sopa del día",null,null,"Precio del día","COP",null]]`,
+    );
+  });
+
+  it('gives the exact fingerprint of the spec', () => {
+    expect(contentFingerprint(withPhoto)).toBe('e9e3d55da5183d523796426d6f5481b8346a7fe03ed5d1113f5eff7a7bd2c7df');
+  });
+});
+
+describe('scenario "Catalogs published before photos existed"', () => {
+  it.each<[string, FingerprintProduct[]]>([
+    ['left out', knownCatalog],
+    ['null', [{ ...panDeBono, photo: null }, { ...sopaDelDia, photo: null }]],
+  ])('keeps the fingerprint of a catalog without photos when the photo is %s', (_case, catalog) => {
+    expect(canonicalCatalogContent(catalog)).toBe(canonicalCatalogContent(knownCatalog));
+    expect(contentFingerprint(catalog)).toBe('d84e1e04ab3c93b78f9d6be4f6b3b2b63d902353e6aaa9e8078205e6ed2610ad');
+  });
+});
+
 describe('scenario "Any visible change"', () => {
   it.each<[string, FingerprintProduct]>([
     ['position', { ...panDeBono, position: 2 }],
@@ -60,6 +88,14 @@ describe('scenario "Any visible change"', () => {
   it('changes when the price note of a product changes', () => {
     expect(contentFingerprint([panDeBono, { ...sopaDelDia, priceNote: 'Según temporada' }])).not.toBe(knownFingerprint);
     expect(contentFingerprint([panDeBono, { ...sopaDelDia, priceNote: null }])).not.toBe(knownFingerprint);
+  });
+
+  it('changes when a photo is added, changed, or removed', () => {
+    const withPhoto = contentFingerprint([{ ...panDeBono, photo: PHOTO }, sopaDelDia]);
+    expect(withPhoto).not.toBe(knownFingerprint);
+    expect(contentFingerprint([{ ...panDeBono, photo: OTHER_PHOTO }, sopaDelDia])).not.toBe(withPhoto);
+    expect(contentFingerprint([panDeBono, { ...sopaDelDia, photo: PHOTO }])).not.toBe(withPhoto);
+    expect(contentFingerprint([{ ...panDeBono, photo: null }, sopaDelDia])).toBe(knownFingerprint);
   });
 
   it('changes when the order of the products changes', () => {
@@ -126,6 +162,23 @@ describe('a price that is not the database text with two decimals', () => {
     }
     expect(message).toMatch(/position 0/);
     expect(message).not.toContain('2500');
+  });
+});
+
+describe('a photo that is not a stored name', () => {
+  it.each(['', 'photos/napoleon.jpg', PHOTO.toUpperCase(), `${PHOTO.slice(0, 64)}.png`])('refuses %j', (photo) => {
+    expect(() => contentFingerprint([{ ...panDeBono, photo }])).toThrow(/position 0/);
+  });
+
+  it('names the position in the error message, never the photo', () => {
+    let message = '';
+    try {
+      contentFingerprint([{ ...panDeBono, photo: 'napoleon.jpg' }]);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/position 0/);
+    expect(message).not.toContain('napoleon');
   });
 });
 

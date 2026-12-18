@@ -29,7 +29,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Tests first, in `backend/test/domain/photoName.test.ts`: known bytes give a known name with each extension; the form accepts those names and refuses uppercase, 63 characters, `.png`, and a path. `backend/test/migrations/runMigrations.test.ts` covers one statement per file.
   - Verify: the tests pass, and each migration adds one nullable column with the same form as `photoName.ts`.
 
-- [ ] 2.2 Include the photo in the fingerprint, only for products that have one (business-catalog spec, "Content fingerprint"; design D-12).
+- [x] 2.2 Include the photo in the fingerprint, only for products that have one (business-catalog spec, "Content fingerprint"; design D-12).
   - Tests first, in `backend/test/domain/catalogFingerprint.test.ts`: the new example of the spec gives its list and its SHA-256; the existing example is unchanged; a changed, added, or removed photo changes the fingerprint.
   - Verify: the tests pass, and no existing expected fingerprint was edited.
 
