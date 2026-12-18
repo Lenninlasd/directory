@@ -5,16 +5,19 @@ import { DIRECTORY_TIME_ZONE } from '../../clock.ts';
 import { isFromDirectory } from '../../navigation.ts';
 import { strings } from '../../strings.ts';
 import { useClock } from '../../useClock.ts';
+import { AdminKeyDialog } from '../businesses/AdminKeyDialog.tsx';
 import { adminSearch, useAdminMode } from '../businesses/adminMode.ts';
+import { useAdminKeyRequest } from '../businesses/useAdminKeyRequest.ts';
 import { useBusinesses } from '../businesses/useBusinesses.ts';
 import { BusinessInfoDialog } from './BusinessInfoDialog.tsx';
 import { BusinessSummary } from './BusinessSummary.tsx';
 import { OrderBar } from './OrderBar.tsx';
 import { OrderDrawer } from './OrderDrawer.tsx';
 import { OrderPanel } from './OrderPanel.tsx';
+import type { PhotoEditing } from './PhotoPicker.tsx';
 import { orderTotalLine } from './price.ts';
-import type { Ordering } from './ProductItem.tsx';
-import { buildCatalogView } from './catalogView.ts';
+import type { Ordering } from './ProductRowParts.tsx';
+import { buildCatalogView, catalogHasPhotos } from './catalogView.ts';
 import { CatalogSection } from './CatalogSection.tsx';
 import { CategoryBar } from './CategoryBar.tsx';
 import { StoreHeader, storeContainerClassName, StoreTopBar, type CatalogFacts } from './StoreHeader.tsx';
@@ -69,6 +72,8 @@ export function StorePage({ businessId }: StorePageProps) {
   const business = businesses.data?.find((candidate) => candidate.id === businessId) ?? null;
   const businessName = business?.name ?? null;
   const sections = useMemo(() => buildCatalogView(catalog.data?.products ?? []), [catalog.data]);
+  // Once for the page: only a catalog with a photo gives its products a square (add-product-photos design D-15).
+  const hasPhotos = useMemo(() => catalogHasPhotos(catalog.data?.products ?? NO_PRODUCTS), [catalog.data]);
   const anchorPrefix = useId();
   const sectionIds = useMemo(
     () => sections.map((_section, index) => `${anchorPrefix}-section-${index}`),
@@ -79,9 +84,11 @@ export function StorePage({ businessId }: StorePageProps) {
   // One clock for the page, in the directory's time zone: the status and the hours of today follow it within one
   // minute (directory spec, "Store open status"; add-store-open-status design D-7).
   const clock = useClock(DIRECTORY_TIME_ZONE);
-  // Admin mode changes only the information dialog, and the links to the directory keep it (business-editing spec,
-  // "Admin mode").
+  // Admin mode changes only the information dialog and the squares of the products, and the links to the directory
+  // keep it (business-editing spec, "Admin mode").
   const adminMode = useAdminMode();
+  // One key dialog for the page, shared by the information dialog and the photo control (add-product-photos D-27).
+  const keyRequest = useAdminKeyRequest();
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   // The summary is rendered twice, so the button that opened the dialog is kept to give focus back to it.
   const infoOpenerRef = useRef<HTMLButtonElement | null>(null);
@@ -194,12 +201,6 @@ export function StorePage({ businessId }: StorePageProps) {
     // no status orders as before.
     const canOrder = status.kind === 'open' || status.kind === 'none';
     const { whatsappNumber } = business;
-    // Orders reach the business only through WhatsApp: without a valid number there are no controls, no panel, and
-    // no bar (directory spec, "Store page quantities", scenario "No WhatsApp number").
-    const ordering: Ordering | null =
-      whatsappNumber === null
-        ? null
-        : { order: order.order, onAdd: order.add, onRemove: order.remove, canAdd: canOrder };
     const orderPanelProps =
       whatsappNumber === null || facts === null
         ? null
@@ -223,6 +224,26 @@ export function StorePage({ businessId }: StorePageProps) {
           ? strings.orderAnnouncement(order.summary.count, orderTotalLine(order.summary, orderPanelProps.currency))
           : strings.emptyOrderTitle;
     }
+    // Orders reach the business only through WhatsApp: without a valid number there are no controls, no panel, and
+    // no bar (directory spec, "Store page quantities", scenario "No WhatsApp number"). The product dialog repeats the
+    // announcement (add-product-photos design D-17).
+    const ordering: Ordering | null =
+      whatsappNumber === null
+        ? null
+        : {
+            order: order.order,
+            onAdd: order.add,
+            onRemove: order.remove,
+            canAdd: canOrder,
+            announcement: orderAnnouncement,
+          };
+    // Photos are added only where the site accepts them: `deploy.sh` turns them on for `dev` alone, since the photos of
+    // `prod` come with the promotion (add-product-photos design D-24). Admin mode always shows the squares there.
+    const photoEditing: PhotoEditing | null =
+      adminMode && import.meta.env.VITE_PHOTO_UPLOADS === 'on'
+        ? { businessId: business.id, requestAdminKey: keyRequest.requestAdminKey }
+        : null;
+    const showsPhotos = hasPhotos || photoEditing !== null;
     const categoryBarProps = { sections, sectionIds, activeIndex: activeSectionIndex, todayHours: today };
     // design D-14: rendered twice, in the left column from `md` and under the header on phones. CSS shows one.
     const summary = <BusinessSummary business={business} openStatus={status} todayHours={today} onOpenInfo={openInfo} />;
@@ -259,6 +280,8 @@ export function StorePage({ businessId }: StorePageProps) {
                     anchorId={sectionIds[index] ?? ''}
                     currency={facts.currency}
                     ordering={ordering}
+                    showsPhotos={showsPhotos}
+                    photoEditing={photoEditing}
                   />
                 ))}
               </>
@@ -279,9 +302,12 @@ export function StorePage({ businessId }: StorePageProps) {
           todayHours={today}
           today={clock.date}
           adminMode={adminMode}
+          requestAdminKey={keyRequest.requestAdminKey}
           open={isInfoOpen}
           onClose={closeInfo}
         />
+        {/* A native modal dialog: opened last, it is shown over the dialog that asked for the key. */}
+        {adminMode && <AdminKeyDialog {...keyRequest.keyDialogProps} />}
         {orderPanelProps !== null && (
           <>
             {/* Below `xl`: the bar at the bottom while the order has units, and the side panel it opens. */}

@@ -106,6 +106,17 @@ export const strings = {
   adminKeyLabel: 'Clave de administrador',
   adminKeyContinue: 'Continuar',
   wrongAdminKey: 'Clave incorrecta',
+  // Business-editing spec, "Editing interface text" (add-product-photos): the photo control of the store page.
+  // `name` is the product's name without its variant.
+  /** The square of a product without a photo. */
+  addPhoto: 'Agregar foto',
+  addPhotoLabel: (name: string): string => `Agregar foto de ${name}`,
+  changePhotoLabel: (name: string): string => `Cambiar foto de ${name}`,
+  uploadingPhoto: 'Subiendo…',
+  /** Announced to assistive technology once a photo is saved. */
+  photoSaved: 'Foto guardada',
+  unreadablePhoto: 'No pudimos leer esta imagen. Prueba con otra.',
+  photoUploadError: 'No pudimos guardar la foto. Inténtalo de nuevo.',
 
   // Directory spec, "Store page text" (add-store-page). "Cargando…" and "Reintentar" are shared with the directory.
   // The tiles that open a store page.
@@ -140,6 +151,12 @@ export const strings = {
   /** `product` is the product title: the name followed by the variant. */
   addUnitLabel: (product: string): string => `Agregar ${product}`,
   removeUnitLabel: (product: string): string => `Quitar uno: ${product}`,
+  // Product photos and the product dialog (add-product-photos). `name` is the product's name without its variant.
+  /** The text of the button that adds, in the product dialog; its accessible name is `addUnitLabel`. */
+  addUnit: 'Agregar',
+  viewPhotoLabel: (name: string): string => `Ver foto de ${name}`,
+  /** The text alternative of the large photo of the product dialog. */
+  photoAlt: (name: string): string => `Foto de ${name}`,
   // Order panel, side panel, and the bar at the bottom.
   /** Heading of the panel, name of the order column region and of the side panel. */
   orderTitle: 'Tu pedido',

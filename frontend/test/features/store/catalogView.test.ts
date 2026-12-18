@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogProduct } from '../../../src/api/catalog.ts';
-import { buildCatalogView, type CatalogSection } from '../../../src/features/store/catalogView.ts';
+import { buildCatalogView, catalogHasPhotos, type CatalogSection } from '../../../src/features/store/catalogView.ts';
+
+const PHOTO = 'c0535e4be2b79ffd93291305436bf889314e4a3faec05ecffcbb7df31ad9e51a.jpg';
+const OTHER_PHOTO = '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp';
 
 let nextId = 0;
 
@@ -14,6 +17,7 @@ function product(overrides: Partial<CatalogProduct> & Pick<CatalogProduct, 'name
     price: 8000,
     priceNote: null,
     description: null,
+    photo: null,
     ...overrides,
   };
 }
@@ -201,5 +205,37 @@ describe('buildCatalogView', () => {
     const view = buildCatalogView([product({ name: 'Limonada' })]);
 
     expect(view[0]?.parts[0]?.items[0]?.rows.map((row) => row.label)).toEqual([null]);
+  });
+});
+
+// directory spec, "Store page product photos"; add-product-photos design D-15.
+describe('the photo of an item', () => {
+  const photosOf = (products: CatalogProduct[]) =>
+    buildCatalogView(products).flatMap((section) => section.parts.flatMap((part) => part.items.map((item) => item.photo)));
+
+  it('is the photo of a product alone, or null', () => {
+    expect(photosOf([product({ name: 'Limonada', photo: PHOTO }), product({ name: 'Tinto' })])).toEqual([PHOTO, null]);
+  });
+
+  it('is the first photo among the rows of a product with sizes (scenario "Sizes of a product")', () => {
+    const view = photosOf([
+      product({ name: 'Napoleón', variant: '1 Libra' }),
+      product({ name: 'Napoleón', variant: '1/2 Libra', photo: PHOTO }),
+      product({ name: 'Napoleón', variant: '1/4 Libra', photo: OTHER_PHOTO }),
+    ]);
+
+    expect(view).toEqual([PHOTO]);
+  });
+
+  it('is null when no row has a photo', () => {
+    expect(photosOf([product({ name: 'Napoleón', variant: '1 Libra' }), product({ name: 'Napoleón', variant: '1/2 Libra' })])).toEqual([null]);
+  });
+});
+
+describe('catalogHasPhotos', () => {
+  it('tells whether any product of the catalog has a photo', () => {
+    expect(catalogHasPhotos([product({ name: 'Limonada' }), product({ name: 'Tinto', photo: PHOTO })])).toBe(true);
+    expect(catalogHasPhotos([product({ name: 'Limonada' }), product({ name: 'Tinto' })])).toBe(false);
+    expect(catalogHasPhotos([])).toBe(false);
   });
 });

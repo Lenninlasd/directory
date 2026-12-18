@@ -228,7 +228,9 @@ describe('BusinessInfoDialog: admin mode', () => {
 
     const keyDialog = screen.getByRole('dialog', { name: KEY_TITLE });
     expect(dialog).toHaveAttribute('open');
-    expect(dialog).toContainElement(keyDialog);
+    // Held by the store page and shared with the photo control (add-product-photos design D-27). A modal dialog opened
+    // last is shown over the others, so it is still over this one.
+    expect(dialog).not.toContainElement(keyDialog);
     expect(within(dialog).queryByRole('textbox', { name: REQUEST_LABEL })).not.toBeInTheDocument();
 
     fireEvent.change(within(keyDialog).getByLabelText(KEY_TITLE), { target: { value: 'the-key' } });

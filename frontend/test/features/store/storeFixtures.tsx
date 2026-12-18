@@ -45,7 +45,7 @@ export function catalogProduct(
   name: string,
   overrides: Partial<CatalogProduct> = {},
 ): CatalogProduct {
-  return { id, category, name, variant: null, price: 8000, priceNote: null, description: null, ...overrides };
+  return { id, category, name, variant: null, price: 8000, priceNote: null, description: null, photo: null, ...overrides };
 }
 
 /**

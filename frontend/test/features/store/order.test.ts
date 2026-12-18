@@ -12,7 +12,7 @@ import {
 } from '../../../src/features/store/order.ts';
 
 function product(id: string, name: string, price: number | null, variant: string | null = null): CatalogProduct {
-  return { id, category: null, name, variant, price, priceNote: null, description: null };
+  return { id, category: null, name, variant, price, priceNote: null, description: null, photo: null };
 }
 
 const limonada = product('limonada', 'Limonada', 8000);

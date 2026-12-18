@@ -16,6 +16,8 @@ export interface CatalogItem {
   name: string;
   /** The description every row shares, shown once under the name. */
   description: string | null;
+  /** The first photo among its rows, or `null` (directory spec, "Store page product photos", "Sizes of a product"). */
+  photo: string | null;
   rows: CatalogRow[];
 }
 
@@ -78,15 +80,24 @@ function toItem(products: CatalogProduct[]): CatalogItem {
   const sharedDescription = others.every((product) => product.description === first.description)
     ? first.description
     : null;
+  const photo = products.find((product) => product.photo !== null)?.photo ?? null;
   if (others.length === 0) {
-    return { name: first.name, description: sharedDescription, rows: [{ product: first, label: first.variant, description: null }] };
+    return { name: first.name, description: sharedDescription, photo, rows: [{ product: first, label: first.variant, description: null }] };
   }
   const rows = products.map((product) => {
     const label = product.variant ?? (sharedDescription === null ? product.description : null) ?? product.name;
     const ownDescription = sharedDescription === null && product.description !== label ? product.description : null;
     return { product, label, description: ownDescription };
   });
-  return { name: first.name, description: sharedDescription, rows };
+  return { name: first.name, description: sharedDescription, photo, rows };
+}
+
+/**
+ * Whether any product of the catalog has a photo: only then do visitors see the squares (add-product-photos design
+ * D-15). Computed once for the page.
+ */
+export function catalogHasPhotos(products: readonly CatalogProduct[]): boolean {
+  return products.some((product) => product.photo !== null);
 }
 
 /**

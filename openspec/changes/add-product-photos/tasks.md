@@ -64,21 +64,21 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 4. The store page
 
-- [ ] 4.1 Read the photo in the frontend: `photo` in `CatalogProduct` and the fixtures, `photoUrl` in `frontend/src/features/store/photo.ts`, the item's photo in `catalogView.ts`, and `DEV_PHOTOS_URL` in `vite.config.ts` (directory spec, "Store page product photos"; design D-11, D-15, D-20).
+- [x] 4.1 Read the photo in the frontend: `photo` in `CatalogProduct` and the fixtures, `photoUrl` in `frontend/src/features/store/photo.ts`, the item's photo in `catalogView.ts`, and `DEV_PHOTOS_URL` in `vite.config.ts` (directory spec, "Store page product photos"; design D-11, D-15, D-20).
   - Tests first: `frontend/test/features/store/catalogView.test.ts`: an item has the first photo among its rows, or `null`; whether a catalog has any photo. `frontend/test/features/store/photo.test.ts`: the address of a name.
   - Verify: the tests pass, and `/photos/` appears only in `photo.ts` and the proxy.
 
-- [ ] 4.2 Show the squares in `ProductItem`, with the layout of the playground (directory spec, "Store page product photos"; design D-15, D-19).
+- [x] 4.2 Show the squares in `ProductItem`, with the layout of the playground (directory spec, "Store page product photos"; design D-15, D-19).
   - Tests first, in a new `frontend/test/features/store/ProductItem.test.tsx`: a product with a photo, one without in the same catalog, and sizes that share one square; a catalog with no photos has no square and no image, and every existing store page test passes unchanged; images are lazy; a failed image becomes the initial, hidden from assistive technology.
   - Verify: the tests pass, and by hand at 320, 390, 768, and 1280 px nothing overflows with units in the order.
 
-- [ ] 4.3 Add `ProductDialog`, the photo button, `showsAddText` in `QuantityControl`, and the new texts in `strings.ts`, following `ProductDialog.tsx` and `QuantityControl.tsx` of the playground (directory spec, "Store page product dialog" and "Store page text"; design D-16 to D-18, D-28).
+- [x] 4.3 Add `ProductDialog`, the photo button, `showsAddText` in `QuantityControl`, and the new texts in `strings.ts`, following `ProductDialog.tsx` and `QuantityControl.tsx` of the playground (directory spec, "Store page product dialog" and "Store page text"; design D-16 to D-18, D-28).
   - Tests first:
     - `frontend/test/features/store/ProductDialog.test.tsx`: it opens from "Ver foto de {nombre}" with the photo, the texts, and a row per size; "Agregar" adds one unit, becomes "−", "1", "+", and keeps the focus; the order panel shows the same units; the status message is in the dialog; closing with "Cerrar", Escape, and the backdrop gives the focus back to the photo; while closed the store's add buttons are `aria-disabled` and "−" works; without WhatsApp there are no controls;
     - `frontend/test/strings.test.ts`: the new texts of the wording table.
   - Verify: the tests pass, no more than one product dialog is ever in the page, and with reduced motion nothing moves.
 
-- [ ] 4.4 Add `preparePhoto.ts`, following the one of the playground, and the API calls: `uploadPhoto` and `saveProductPhoto` in `frontend/src/api/productPhoto.ts`, and their mutation hook (business-editing spec, "Product photo control"; design D-21, D-26, D-27).
+- [x] 4.4 Add `preparePhoto.ts`, following the one of the playground, and the API calls: `uploadPhoto` and `saveProductPhoto` in `frontend/src/api/productPhoto.ts`, and their mutation hook (business-editing spec, "Product photo control"; design D-21, D-26, D-27).
   - Tests first: `frontend/test/features/store/preparePhoto.test.ts`, with a fake canvas: the centered square of a wide and of a tall image, no enlarging, lower qualities until it fits, and an unreadable file. `frontend/test/api/productPhoto.test.ts`: the two requests with their key, type, and body, and the errors `401` and `409`. The hook puts the returned catalog in the cache.
   - Verify: the tests pass, and no component calls `fetch`.
 

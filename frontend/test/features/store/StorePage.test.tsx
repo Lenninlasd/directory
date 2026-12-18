@@ -973,6 +973,22 @@ describe('StorePage in admin mode', () => {
     return screen.getByRole('dialog', { name: 'Panadería La Esquina' });
   }
 
+  // business-editing spec, "Admin mode", scenario "Entering the key"; add-product-photos design D-27: the key dialog
+  // is held by the page, so the information dialog and the photo control share it.
+  it('asks for the key of "Editar con IA" through the dialog held by the page, over the information dialog', async () => {
+    await renderLoadedPage(storeBusiness(), storeCatalog, { adminMode: true });
+    const dialog = openInfoDialog();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Editar con IA' }));
+
+    const keyDialog = screen.getByRole('dialog', { name: 'Clave de administrador' });
+    expect(dialog).not.toContainElement(keyDialog);
+    fireEvent.change(within(keyDialog).getByLabelText('Clave de administrador'), { target: { value: 'the-key' } });
+    fireEvent.click(within(keyDialog).getByRole('button', { name: 'Continuar' }));
+    expect(screen.queryByRole('dialog', { name: 'Clave de administrador' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', { name: '¿Qué cambia en el horario?' })).toBeInTheDocument();
+  });
+
   it('shows the new hours of today in the summary and over the category list after a save', async () => {
     setAdminKey('the-key');
     await renderLoadedPage(storeBusiness(), storeCatalog, { adminMode: true });
@@ -1037,5 +1053,47 @@ describe('StorePage in admin mode', () => {
       openInfoDialog();
       expect(openTexts()).toEqual([]);
     }
+  });
+});
+
+// business-editing spec, "Product photo control" and "Admin mode"; directory spec, "Store page product photos",
+// scenario "Admin mode"; add-product-photos design D-24.
+describe('StorePage photo control', () => {
+  const pickers = () => screen.queryAllByRole('button', { name: /^(Agregar|Cambiar) foto de / });
+
+  it('has no picker outside admin mode, also where the site accepts photos', async () => {
+    vi.stubEnv('VITE_PHOTO_UPLOADS', 'on');
+    await renderLoadedPage(storeBusiness(), {
+      ...storeCatalog,
+      products: storeCatalog.products.map((product, index) =>
+        index === 0 ? { ...product, photo: `${'a'.repeat(64)}.jpg` } : product,
+      ),
+    });
+
+    expect(pickers()).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Ver foto de Limonada' })).toBeInTheDocument();
+    vi.unstubAllEnvs();
+  });
+
+  it('has no picker and no square in admin mode where the site does not accept photos, as in prod', async () => {
+    await renderLoadedPage(storeBusiness(), storeCatalog, { adminMode: true });
+
+    expect(pickers()).toHaveLength(0);
+    expect(within(catalogSection('Bebidas')).queryByText('L')).not.toBeInTheDocument();
+  });
+
+  it('gives every product a square that picks its photo in admin mode, in a catalog without photos', async () => {
+    vi.stubEnv('VITE_PHOTO_UPLOADS', 'on');
+    await renderLoadedPage(storeBusiness(), storeCatalog, { adminMode: true });
+
+    expect(pickers().map((picker) => picker.getAttribute('aria-label'))).toEqual([
+      'Agregar foto de Limonada',
+      'Agregar foto de Jugo natural',
+      'Agregar foto de Tinto',
+      'Agregar foto de Torta del día',
+      'Agregar foto de Sopa del día',
+      'Agregar foto de Agua de la casa',
+    ]);
+    vi.unstubAllEnvs();
   });
 });

@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { Business } from '../../api/businesses.ts';
 import { strings } from '../../strings.ts';
 import { getAdminKey, setAdminKey } from './adminKey.ts';
+import type { RequestAdminKey } from './useAdminKeyRequest.ts';
 
 /**
  * The state of editing hours in a dialog that shows `business`, for its "Editar con IA" button, its `AdminKeyDialog`,
  * and its `OpeningHoursEditor` (business-editing spec, "Admin mode" and "Opening hours edit flow"). The detail dialog
  * and the store page's information dialog share it, and each keeps its own markup (edit-hours-on-store-page design
- * D-4).
+ * D-4). With `requestAdminKey`, the key is asked for through the dialog of the page that gives it, as the store page
+ * does (add-product-photos design D-27); without it, through `keyDialogProps`.
  */
-export function useOpeningHoursEditing(business: Business | null) {
+export function useOpeningHoursEditing(business: Business | null, requestAdminKey: RequestAdminKey | null = null) {
   // Kept by business id, so it never carries over to another business (business-editing design D-14).
   const [editingBusinessId, setEditingBusinessId] = useState<string | null>(null);
   const [savedBusinessId, setSavedBusinessId] = useState<string | null>(null);
@@ -43,10 +45,12 @@ export function useOpeningHoursEditing(business: Business | null) {
     editButtonRef,
     /** For "Editar con IA". The key is asked for once per tab, in its own dialog, before the panel opens. */
     startEditing: () => {
-      if (getAdminKey() === null) {
-        setKeyRequestBusinessId(businessId);
-      } else {
+      if (getAdminKey() !== null) {
         openEditor();
+      } else if (requestAdminKey !== null) {
+        requestAdminKey({ rejected: false, onKey: openEditor });
+      } else {
+        setKeyRequestBusinessId(businessId);
       }
     },
     keyDialogProps: {

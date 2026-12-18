@@ -4,10 +4,15 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
-  // DEV_API_URL and DEV_ASSISTANT_URL come from an uncommitted `.env.development.local` and have no VITE_ prefix,
-  // so they never reach the client bundle. They point the dev server proxy at the `dev` API (Q-3) and at the
-  // assistant's local server (add-directory-assistant design D-33).
-  const { DEV_API_URL: devApiUrl, DEV_ASSISTANT_URL: devAssistantUrl } = loadEnv(mode, '.', 'DEV_');
+  // DEV_API_URL, DEV_ASSISTANT_URL, and DEV_PHOTOS_URL come from an uncommitted `.env.development.local` and have no
+  // VITE_ prefix, so they never reach the client bundle. They point the dev server proxy at the `dev` API (Q-3), at
+  // the assistant's local server (add-directory-assistant design D-33), and at the `dev` site, which serves and stores
+  // the product photos (add-product-photos design D-20).
+  const {
+    DEV_API_URL: devApiUrl,
+    DEV_ASSISTANT_URL: devAssistantUrl,
+    DEV_PHOTOS_URL: devPhotosUrl,
+  } = loadEnv(mode, '.', 'DEV_');
 
   return {
     plugins: [react(), tailwindcss()],
@@ -15,6 +20,7 @@ export default defineConfig(({ mode }) => {
       proxy: {
         ...(devApiUrl && { '/businesses': { target: devApiUrl, changeOrigin: true } }),
         ...(devAssistantUrl && { '/assistant': { target: devAssistantUrl, changeOrigin: true } }),
+        ...(devPhotosUrl && { '/photos': { target: devPhotosUrl, changeOrigin: true } }),
       },
     },
     test: {

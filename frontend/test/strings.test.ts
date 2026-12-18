@@ -101,6 +101,18 @@ describe('strings', () => {
     });
   });
 
+  it('has the exact texts of the photo control (business-editing spec, "Editing interface text")', () => {
+    expect(strings).toMatchObject({
+      addPhoto: 'Agregar foto',
+      uploadingPhoto: 'Subiendo…',
+      photoSaved: 'Foto guardada',
+      unreadablePhoto: 'No pudimos leer esta imagen. Prueba con otra.',
+      photoUploadError: 'No pudimos guardar la foto. Inténtalo de nuevo.',
+    });
+    expect(strings.addPhotoLabel('Napoleón')).toBe('Agregar foto de Napoleón');
+    expect(strings.changePhotoLabel('Napoleón')).toBe('Cambiar foto de Napoleón');
+  });
+
   it('has no text for a send button, since Enter sends the request (design D-20)', () => {
     expect(strings).not.toHaveProperty('reviewChange');
   });
@@ -175,6 +187,12 @@ describe('store page strings', () => {
     expect(strings.addUnitLabel('Jugo natural Mora')).toBe('Agregar Jugo natural Mora');
     expect(strings.removeUnitLabel('Jugo natural Mora')).toBe('Quitar uno: Jugo natural Mora');
     expect(strings.removeLineLabel('Jugo natural Mora')).toBe('Eliminar Jugo natural Mora del pedido');
+  });
+
+  it('has the exact texts of the product photos and the product dialog (add-product-photos)', () => {
+    expect(strings.addUnit).toBe('Agregar');
+    expect(strings.viewPhotoLabel('Napoleón')).toBe('Ver foto de Napoleón');
+    expect(strings.photoAlt('Napoleón')).toBe('Foto de Napoleón');
   });
 
   it('writes the unit price of a line', () => {

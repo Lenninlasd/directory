@@ -2,7 +2,6 @@ import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react
 import type { Business } from '../../api/businesses.ts';
 import { strings } from '../../strings.ts';
 import { useDialogAboveKeyboard } from '../../useVisibleArea.ts';
-import { AdminKeyDialog } from '../businesses/AdminKeyDialog.tsx';
 import { ClosedTodaySwitch } from '../businesses/ClosedTodaySwitch.tsx';
 import {
   AtSignIcon,
@@ -19,6 +18,7 @@ import {
 import { instagramLinkText } from '../businesses/instagram.ts';
 import { formatOpeningHours } from '../businesses/openingHours.ts';
 import { OpeningHoursEditor } from '../businesses/OpeningHoursEditor.tsx';
+import type { RequestAdminKey } from '../businesses/useAdminKeyRequest.ts';
 import { useOpeningHoursEditing } from '../businesses/useOpeningHoursEditing.ts';
 import { websiteLinkText } from '../businesses/website.ts';
 import { WhatsAppButton } from '../businesses/WhatsAppButton.tsx';
@@ -32,6 +32,8 @@ interface BusinessInfoDialogProps {
   today: string;
   /** Admin mode adds the opening hours editing controls (business-editing spec, "Admin mode"). */
   adminMode: boolean;
+  /** Opens the key dialog held by the store page, shared with the photo control (add-product-photos design D-27). */
+  requestAdminKey: RequestAdminKey;
   open: boolean;
   /** Called once the dialog has closed, by any means. */
   onClose: () => void;
@@ -80,7 +82,15 @@ function ExternalLink({ href, children, className = '' }: { href: string; childr
 // directory's detail dialog: the browser gives the focus trap, Escape, and the inert page. A sheet on phones and
 // centered from `sm`, in the store's colors and fonts, with the same rows, texts, and links as the detail dialog, and
 // in admin mode with its hours editor (edit-hours-on-store-page design D-4 to D-7).
-export function BusinessInfoDialog({ business, todayHours, today, adminMode, open, onClose }: BusinessInfoDialogProps) {
+export function BusinessInfoDialog({
+  business,
+  todayHours,
+  today,
+  adminMode,
+  requestAdminKey,
+  open,
+  onClose,
+}: BusinessInfoDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -112,11 +122,10 @@ export function BusinessInfoDialog({ business, todayHours, today, adminMode, ope
     isEditing,
     editButtonRef,
     startEditing,
-    keyDialogProps,
     editorProps,
     savedMessage,
     reset: resetEditing,
-  } = useOpeningHoursEditing(business);
+  } = useOpeningHoursEditing(business, requestAdminKey);
 
   const close = () => dialogRef.current?.close();
   const StoreTypeIcon = business.hasPhysicalStore ? StoreIcon : DeliveryIcon;
@@ -220,7 +229,6 @@ export function BusinessInfoDialog({ business, todayHours, today, adminMode, ope
                 {/* As wide as the row, so the text box is as wide as in the detail dialog. */}
                 {adminMode && (
                   <dd className="flex flex-col items-start pl-0!">
-                    <AdminKeyDialog {...keyDialogProps} />
                     {isEditing && <OpeningHoursEditor business={business} {...editorProps} />}
                     {/* Always rendered, so screen readers announce it. */}
                     <p role="status" className="mt-2 pl-6.5 font-medium empty:hidden">

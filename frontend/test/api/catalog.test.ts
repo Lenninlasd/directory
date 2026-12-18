@@ -15,6 +15,7 @@ const catalog: Catalog = {
       price: 8000,
       priceNote: null,
       description: null,
+      photo: null,
     },
     {
       id: '9a3d5e21-7c4b-4f0e-8b6a-2d1c0f9e8a77',
@@ -24,6 +25,7 @@ const catalog: Catalog = {
       price: null,
       priceNote: 'Precio del día',
       description: null,
+      photo: null,
     },
   ],
 };
