@@ -91,7 +91,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 5. Check in `dev`
 
-- [ ] 5.1 Apply the migrations, deploy to `dev` as the migration plan of the design says, import and publish an invented catalog, add its photos from the store page, and recompute its embeddings. Use the team's own photos, or a business's with its permission. Check by hand on an iPhone with Safari, on Android with Chrome, and on desktop:
+- [x] 5.1 Apply the migrations, deploy to `dev` as the migration plan of the design says, import and publish an invented catalog, add its photos from the store page, and recompute its embeddings. Use the team's own photos, or a business's with its permission. Check by hand on an iPhone with Safari, on Android with Chrome, and on desktop:
   - the photos, the initials, and a catalog without photos, which looks as before;
   - the dialog on each device: opening, adding, closing with the back gesture where the browser supports it, and scrolling on a short screen;
   - adding and replacing photos in admin mode from each device, with a photo taken at that moment, one of the gallery, an upright one, and a HEIC file;

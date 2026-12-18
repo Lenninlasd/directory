@@ -87,7 +87,7 @@
 ## Risks / Trade-offs
 
 - **[Wrangler may not bundle the function through `pnpm dlx`]** → `deploy.sh` skips dependency build scripts, which was safe for static files only, and bundling needs esbuild. Task 1.2 deploys the function to `dev` before anything else is built on it.
-- **[The daily limit of 100,000 requests]** → About 1,200 visits a day that load 84 photos each, and it is not confirmed whether a cached answer counts, so assume it does. Browsers keep photos for 7 days. Past the limit, photos become initials (D-19) and the site, the catalog, and the orders keep working. The way out is a custom domain (D-4).
+- **[The daily limit of 100,000 requests]** → About 1,200 visits a day that load 84 photos each, and an answer from Cloudflare's cache counts too ("Check in dev"). Browsers keep photos for 7 days. Past the limit, photos become initials (D-19) and the site, the catalog, and the orders keep working. The way out is a custom domain (D-4).
 - **[Mobile data]** → One file per photo costs up to 150 KB for a small square. Lazy loading limits it to what the visitor scrolls past (proposal, Owner decision C).
 - **[Catalog routes between the stack update and the migrations]** → `deploy.sh` updates the backend first, so for some seconds it would read a column that does not exist, and the catalog would fail. The new columns are safe with the previous backend, so the migration plan applies them first.
 - **[Photos of discarded drafts stay stored]** → They are reachable only by someone who knows their 64-character name. The space is negligible. A photo that must go is deleted by hand ("Withdrawing a photo").
@@ -124,11 +124,11 @@ Task 5.1. Counts only: no product, price, or photo name.
 | Escape in the product dialog | Closes it, gives the focus back to the photo, and the page scrolls again |
 | A HEIC file in Chrome on a computer | "No pudimos leer esta imagen. Prueba con otra." and no request sent |
 
-**Pending, by the owner:**
+**Checked by the owner on 2026-12-18**, on the devices named:
 
 | Check | Result |
 |---|---|
-| Photos, initials, and the dialog on an iPhone with Safari and on Android with Chrome, closing with the back gesture where it exists | Pending |
-| Adding and replacing photos from each device: one taken at that moment, one of the gallery, an upright one, and a HEIC file | Pending |
-| The whole order sent through WhatsApp to a test number | Pending |
-| Requests counted by Cloudflare for a full scroll (Workers & Pages → `alameda-dev` → Functions metrics), and whether a cached answer counts | Pending |
+| Photos, initials, and the dialog on an iPhone with Safari and on Android with Chrome, closing with the back gesture where it exists | Passed |
+| Adding and replacing photos from each device: one taken at that moment, one of the gallery, an upright one, and a HEIC file | Passed |
+| The whole order sent through WhatsApp to a test number | Passed |
+| Requests counted by Cloudflare (Workers & Pages → `alameda-dev` → Functions Metrics) | 50 requests for one photo, all answered `HIT`, were counted as 50: a cached answer counts. A full scroll on a first visit asks for each photo once, so it counts 2 for this catalog, and a second visit within 7 days counts none |
