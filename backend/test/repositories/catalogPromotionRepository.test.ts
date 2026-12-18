@@ -7,7 +7,10 @@ import {
   replaceProducts,
 } from '../../src/repositories/catalogPromotionRepository.ts';
 
-// business-catalog spec, "Catalog promotion"; add-catalog-api design D-9 and D-10. Invented products only.
+// business-catalog spec, "Catalog promotion"; add-catalog-api design D-9 and D-10; add-product-photos design D-12
+// and D-13. Invented products and photo names only.
+
+const PHOTO = 'c0535e4be2b79ffd93291305436bf889314e4a3faec05ecffcbb7df31ad9e51a.jpg';
 
 interface RecordedCall {
   sql: string;
@@ -53,6 +56,7 @@ const productRecord = {
   price_note: null,
   currency: 'COP',
   description: null,
+  photo: null,
 };
 
 describe('findPlaceCatalog', () => {
@@ -122,8 +126,17 @@ describe('findImportProducts', () => {
     expect(sql).toMatch(/ORDER BY position$/);
     expect(calls[0]?.parameters).toEqual({ importId: IMPORT_ID });
     expect(products).toEqual([
-      { position: 0, category: 'Panes', name: 'Pan de bono', variant: null, price: '2500.00', priceNote: null, currency: 'COP', description: null },
+      { position: 0, category: 'Panes', name: 'Pan de bono', variant: null, price: '2500.00', priceNote: null, currency: 'COP', description: null, photo: null },
     ]);
+  });
+
+  it('reads each product with its photo, which the fingerprint covers (add-product-photos design D-12)', async () => {
+    const { execute, calls } = fakeExecute([{ ...productRecord, photo: PHOTO }]);
+
+    const products = await findImportProducts(execute, IMPORT_ID);
+
+    expect(flat(calls[0]?.sql)).toContain('photo AS photo');
+    expect(products[0]?.photo).toBe(PHOTO);
   });
 
   it.each([
@@ -131,6 +144,7 @@ describe('findImportProducts', () => {
     ['price', '2500'],
     ['currency', 'USD'],
     ['position', -1],
+    ['photo', 'pan.jpg'],
   ])('throws on an unexpected %s, naming the column only', async (column, value) => {
     const { execute } = fakeExecute([{ ...productRecord, [column]: value }]);
 
@@ -185,11 +199,11 @@ describe('insertPromotedImport', () => {
 
 describe('replaceProducts', () => {
   const products = [
-    { position: 0, category: 'Panes', name: 'Pan de bono', variant: null, price: '2500.00', priceNote: null, currency: 'COP' as const, description: null },
+    { position: 0, category: 'Panes', name: 'Pan de bono', variant: null, price: '2500.00', priceNote: null, currency: 'COP' as const, description: null, photo: PHOTO },
     { position: 2, category: 'Almuerzos', name: 'Sopa del día', variant: null, price: null, priceNote: 'Precio del día', currency: 'COP' as const, description: null },
   ];
 
-  it('deletes the business products, then inserts the new ones in one statement, keeping their positions', async () => {
+  it('deletes the business products, then inserts the new ones in one statement, keeping their positions and photos', async () => {
     const { execute, calls } = fakeExecute([], [{ product_count: 2 }]);
 
     const count = await replaceProducts(execute, { businessId: BUSINESS_ID, importId: IMPORT_ID, products });
@@ -201,13 +215,17 @@ describe('replaceProducts', () => {
     const sql = flat(calls[1]?.sql);
     expect(sql).toContain('jsonb_to_recordset(CAST(:products AS jsonb))');
     expect(sql).toContain(
-      'AS item(position integer, category text, name text, variant text, price numeric, price_note text, currency text, description text)',
+      'AS item(position integer, category text, name text, variant text, price numeric, price_note text, currency text, description text, photo text)',
     );
+    expect(sql).toContain(
+      'INSERT INTO products (business_id, import_id, position, category, name, variant, price, price_note, currency, description, photo)',
+    );
+    expect(sql).toContain('item.currency, item.description, item.photo');
     const { products: productsJson, ...parameters } = calls[1]?.parameters ?? {};
     expect(parameters).toEqual({ businessId: BUSINESS_ID, importId: IMPORT_ID });
     expect(JSON.parse(productsJson ?? '')).toEqual([
-      { position: 0, category: 'Panes', name: 'Pan de bono', variant: null, price: '2500.00', price_note: null, currency: 'COP', description: null },
-      { position: 2, category: 'Almuerzos', name: 'Sopa del día', variant: null, price: null, price_note: 'Precio del día', currency: 'COP', description: null },
+      { position: 0, category: 'Panes', name: 'Pan de bono', variant: null, price: '2500.00', price_note: null, currency: 'COP', description: null, photo: PHOTO },
+      { position: 2, category: 'Almuerzos', name: 'Sopa del día', variant: null, price: null, price_note: 'Precio del día', currency: 'COP', description: null, photo: null },
     ]);
   });
 });

@@ -5,12 +5,17 @@ import {
   findCatalogBusiness,
   findDraft,
   findPublicCatalog,
+  findPublishedCatalog,
   openDraft,
   publishDraft,
   saveDraftItem,
+  savePublishedPhoto,
 } from '../../src/repositories/catalogRepository.ts';
 
-// add-catalog-api design D-1, D-6, D-7, and D-12. Every product here is invented.
+// add-catalog-api design D-1, D-6, D-7, and D-12; add-product-photos design D-10, D-11, and D-23. Every product here
+// is invented, and so is every photo name.
+
+const PHOTO = 'c0535e4be2b79ffd93291305436bf889314e4a3faec05ecffcbb7df31ad9e51a.jpg';
 
 interface RecordedCall {
   sql: string;
@@ -61,7 +66,7 @@ const newDraft = {
   products: [
     item(),
     item({ position: 1, category: 'Almuerzos', name: 'Sopa del día', priceText: 'Precio del día', price: null, priceNote: 'Precio del día' }),
-    item({ position: 2, category: null, name: 'Café', variant: 'Grande', priceText: '2,5', price: 2.5, description: 'Con leche.' }),
+    item({ position: 2, category: null, name: 'Café', variant: 'Grande', priceText: '2,5', price: 2.5, description: 'Con leche.', photo: PHOTO }),
   ],
 };
 
@@ -107,7 +112,7 @@ describe('openDraft', () => {
       currency: 'COP',
     });
     expect(JSON.parse(items ?? '')).toEqual([
-      { position: 0, category: 'Bebidas', name: 'Limonada', variant: null, price_text: '8.000', price: 8000, price_note: null, description: null },
+      { position: 0, category: 'Bebidas', name: 'Limonada', variant: null, price_text: '8.000', price: 8000, price_note: null, description: null, photo: null },
       {
         position: 1,
         category: 'Almuerzos',
@@ -117,8 +122,19 @@ describe('openDraft', () => {
         price: null,
         price_note: 'Precio del día',
         description: null,
+        photo: null,
       },
-      { position: 2, category: null, name: 'Café', variant: 'Grande', price_text: '2,5', price: 2.5, price_note: null, description: 'Con leche.' },
+      {
+        position: 2,
+        category: null,
+        name: 'Café',
+        variant: 'Grande',
+        price_text: '2,5',
+        price: 2.5,
+        price_note: null,
+        description: 'Con leche.',
+        photo: PHOTO,
+      },
     ]);
   });
 
@@ -128,8 +144,20 @@ describe('openDraft', () => {
     await openDraft(execute, newDraft);
 
     expect(flat(calls[1]?.sql)).toContain(
-      'AS item(position integer, category text, name text, variant text, price_text text, price numeric, price_note text, description text)',
+      'AS item(position integer, category text, name text, variant text, price_text text, price numeric, price_note text, description text, photo text)',
     );
+  });
+
+  it('inserts the photo of each product with the others, a product of the file having none (add-product-photos design D-10)', async () => {
+    const { execute, calls } = fakeExecute([], [{ import_id: IMPORT_ID, product_count: 3 }]);
+
+    await openDraft(execute, newDraft);
+
+    const sql = flat(calls[1]?.sql);
+    expect(sql).toContain(
+      'INSERT INTO catalog_import_items (import_id, position, category, name, variant, price_text, price, price_note, description, photo)',
+    );
+    expect(sql).toContain('item.price_note, item.description, item.photo');
   });
 
   it('returns the new import and how many products it holds', async () => {
@@ -211,6 +239,7 @@ describe('findDraft', () => {
     price: '8000.00',
     price_note: null,
     description: null,
+    photo: PHOTO,
     excluded: false,
     edited: false,
   };
@@ -224,6 +253,7 @@ describe('findDraft', () => {
     price: null,
     price_note: 'Precio del día',
     description: null,
+    photo: null,
     excluded: true,
     edited: true,
   };
@@ -238,6 +268,7 @@ describe('findDraft', () => {
     expect(sql).toContain('business.is_active = true');
     expect(sql).toContain('LEFT JOIN catalog_import_items AS item ON item.import_id = draft.id');
     expect(sql).toContain('item.price::text AS price');
+    expect(sql).toContain('item.photo AS photo');
     expect(sql).toMatch(/ORDER BY item\.position$/);
     expect(calls[0]?.parameters).toEqual({ businessId: BUSINESS_ID });
   });
@@ -257,10 +288,11 @@ describe('findDraft', () => {
       currency: 'COP',
       importedAt: '2026-12-01T15:04:05.000Z',
       items: [
-        { ...item(), databasePrice: '8000.00' },
+        { ...item(), photo: PHOTO, databasePrice: '8000.00' },
         {
           ...item({ position: 1, category: 'Almuerzos', name: 'Sopa del día', priceText: 'Precio del día', price: null }),
           priceNote: 'Precio del día',
+          photo: null,
           excluded: true,
           edited: true,
           databasePrice: null,
@@ -291,6 +323,9 @@ describe('findDraft', () => {
     ['excluded', 'false'],
     ['position', 1.5],
     ['name', null],
+    ['photo', 'napoleon.jpg'],
+    ['photo', PHOTO.toUpperCase()],
+    ['photo', 12],
   ])('throws on an unexpected %s, naming the column only', async (column, value) => {
     const { execute } = fakeExecute([{ ...limonadaRecord, [column]: value }]);
 
@@ -345,6 +380,14 @@ describe('saveDraftItem', () => {
     const sql = flat(calls[0]?.sql);
     expect(sql).not.toMatch(/price_text\s*=/);
     expect(sql).toContain('edited = true');
+  });
+
+  it('keeps the photo: the statement never names it (business-catalog spec, "The photo is kept")', async () => {
+    const { execute, calls } = fakeExecute([{ position: 3 }]);
+
+    await saveDraftItem(execute, BUSINESS_ID, 3, fields);
+
+    expect(calls[0]?.sql).not.toMatch(/\bphoto\b/);
   });
 
   it('sends the ids from the caller and the product as one JSON parameter', async () => {
@@ -411,17 +454,17 @@ describe('publishDraft', () => {
     expect(sql.match(/DELETE FROM products/g)).toHaveLength(1);
   });
 
-  it('copies the positions of the staging rows and the currency of the import', async () => {
+  it('copies the positions and photos of the staging rows and the currency of the import', async () => {
     const { execute, calls } = fakeExecute([{ product_count: 3 }]);
 
     await publishDraft(execute, publication);
 
     const sql = flat(calls[0]?.sql);
     expect(sql).toContain(
-      'INSERT INTO products (business_id, import_id, position, category, name, variant, price, price_note, currency, description)',
+      'INSERT INTO products (business_id, import_id, position, category, name, variant, price, price_note, currency, description, photo)',
     );
     expect(sql).toContain(
-      'SELECT published.business_id, published.id, item.position, item.category, item.name, item.variant, item.price, item.price_note, published.currency, item.description',
+      'SELECT published.business_id, published.id, item.position, item.category, item.name, item.variant, item.price, item.price_note, published.currency, item.description, item.photo',
     );
   });
 
@@ -448,6 +491,7 @@ describe('findPublicCatalog', () => {
     price_note: null,
     currency: 'COP',
     description: null,
+    photo: PHOTO,
   };
   const sopa = {
     id: '9a3d5e21-7c4b-4f0e-8b6a-2d1c0f9e8a77',
@@ -458,8 +502,19 @@ describe('findPublicCatalog', () => {
     price_note: 'Precio del día',
     currency: 'COP',
     description: null,
+    photo: null,
   };
-  const noProduct = { id: null, category: null, name: null, variant: null, price: null, price_note: null, currency: null, description: null };
+  const noProduct = {
+    id: null,
+    category: null,
+    name: null,
+    variant: null,
+    price: null,
+    price_note: null,
+    currency: null,
+    description: null,
+    photo: null,
+  };
 
   it('reads the published products of an active business in one statement, ordered by position', async () => {
     const { execute, calls } = fakeExecute([]);
@@ -473,7 +528,7 @@ describe('findPublicCatalog', () => {
     expect(calls[0]?.parameters).toEqual({ businessId: BUSINESS_ID });
   });
 
-  it('selects exactly the columns of a public product, the price note included', async () => {
+  it('selects exactly the columns of a public product, the price note and the photo included', async () => {
     const { execute, calls } = fakeExecute([]);
 
     await findPublicCatalog(execute, BUSINESS_ID);
@@ -481,7 +536,7 @@ describe('findPublicCatalog', () => {
     const aliases = [...flat(calls[0]?.sql).matchAll(/\bAS\s+(\w+)\b(?!\s+ON)/gi)]
       .map((match) => match[1])
       .filter((alias) => alias !== 'uuid' && alias !== 'business' && alias !== 'product');
-    expect(aliases.sort()).toEqual(['category', 'currency', 'description', 'id', 'name', 'price', 'price_note', 'variant']);
+    expect(aliases.sort()).toEqual(['category', 'currency', 'description', 'id', 'name', 'photo', 'price', 'price_note', 'variant']);
   });
 
   it('never touches the products under review or a private column of businesses', async () => {
@@ -528,8 +583,17 @@ describe('findPublicCatalog', () => {
     await expect(findPublicCatalog(execute, BUSINESS_ID)).resolves.toEqual({
       currency: 'COP',
       products: [
-        { id: limonada.id, category: 'Bebidas', name: 'Limonada', variant: null, price: 8000, priceNote: null, description: null },
-        { id: sopa.id, category: 'Almuerzos', name: 'Sopa del día', variant: null, price: null, priceNote: 'Precio del día', description: null },
+        { id: limonada.id, category: 'Bebidas', name: 'Limonada', variant: null, price: 8000, priceNote: null, description: null, photo: PHOTO },
+        {
+          id: sopa.id,
+          category: 'Almuerzos',
+          name: 'Sopa del día',
+          variant: null,
+          price: null,
+          priceNote: 'Precio del día',
+          description: null,
+          photo: null,
+        },
       ],
     });
   });
@@ -546,9 +610,246 @@ describe('findPublicCatalog', () => {
     await expect(findPublicCatalog(execute, BUSINESS_ID)).rejects.toThrow('price');
   });
 
+  it('throws on a photo that is not a stored name, naming the column only', async () => {
+    const { execute } = fakeExecute([{ ...limonada, photo: 'napoleon.jpg' }]);
+
+    const error = await findPublicCatalog(execute, BUSINESS_ID).catch((caught: unknown) => caught as Error);
+
+    expect((error as Error).message).toContain('photo');
+    expect((error as Error).message).not.toContain('napoleon');
+  });
+
   it('throws when the products of one catalog have different currencies', async () => {
     const { execute } = fakeExecute([limonada, { ...sopa, currency: 'EUR' }]);
 
     await expect(findPublicCatalog(execute, BUSINESS_ID)).rejects.toThrow('currency');
+  });
+});
+
+// add-product-photos design D-23: what the photo route reads before it computes the new fingerprint.
+describe('findPublishedCatalog', () => {
+  const PRODUCT_ID = '4f1c2b7e-0a7d-4c55-9d1e-6b2f8e3a9c10';
+  const OTHER_PRODUCT_ID = '9a3d5e21-7c4b-4f0e-8b6a-2d1c0f9e8a77';
+  const FINGERPRINT = 'd'.repeat(64);
+  const napoleon = {
+    import_id: IMPORT_ID,
+    content_sha256: FINGERPRINT,
+    promoted: false,
+    id: PRODUCT_ID,
+    position: 0,
+    category: 'Postres',
+    name: 'Napoleón',
+    variant: 'Pequeño',
+    price: '4500.00',
+    price_note: null,
+    currency: 'COP',
+    description: null,
+    photo: null,
+  };
+  const sopa = {
+    ...napoleon,
+    id: OTHER_PRODUCT_ID,
+    position: 2,
+    category: 'Almuerzos',
+    name: 'Sopa del día',
+    variant: null,
+    price: null,
+    price_note: 'Precio del día',
+    description: 'Cambia cada día.',
+    photo: PHOTO,
+  };
+  const noProduct = Object.fromEntries(Object.keys(napoleon).map((column) => [column, null]));
+
+  it('reads in one statement the published products of an active business, their import, and its fingerprint, by position', async () => {
+    const { execute, calls } = fakeExecute([]);
+
+    await findPublishedCatalog(execute, BUSINESS_ID);
+
+    expect(calls).toHaveLength(1);
+    const sql = flat(calls[0]?.sql);
+    expect(sql).toContain('FROM businesses AS business LEFT JOIN products AS product ON product.business_id = business.id');
+    expect(sql).toContain('LEFT JOIN catalog_imports AS published ON published.id = product.import_id');
+    expect(sql).toContain('published.content_sha256 AS content_sha256');
+    expect(sql).toContain('published.promoted_from IS NOT NULL AS promoted');
+    expect(sql).toContain('WHERE business.id = CAST(:businessId AS uuid) AND business.is_active = true');
+    expect(sql).toMatch(/ORDER BY product\.position$/);
+    expect(calls[0]?.parameters).toEqual({ businessId: BUSINESS_ID });
+  });
+
+  it("reads the price as the database's text, which the fingerprint takes as is (design D-12)", async () => {
+    const { execute, calls } = fakeExecute([]);
+
+    await findPublishedCatalog(execute, BUSINESS_ID);
+
+    expect(flat(calls[0]?.sql)).toContain('product.price::text AS price');
+  });
+
+  it('returns null when no active business has that id', async () => {
+    const { execute } = fakeExecute([]);
+
+    await expect(findPublishedCatalog(execute, BUSINESS_ID)).resolves.toBeNull();
+  });
+
+  it('returns no catalog for an active business that never published one', async () => {
+    const { execute } = fakeExecute([noProduct]);
+
+    await expect(findPublishedCatalog(execute, BUSINESS_ID)).resolves.toEqual({ published: null });
+  });
+
+  it('returns the import, its fingerprint, whether it was promoted, and each product with its id and photo', async () => {
+    const { execute } = fakeExecute([napoleon, sopa]);
+
+    await expect(findPublishedCatalog(execute, BUSINESS_ID)).resolves.toEqual({
+      published: {
+        importId: IMPORT_ID,
+        contentSha256: FINGERPRINT,
+        promoted: false,
+        products: [
+          {
+            id: PRODUCT_ID,
+            position: 0,
+            category: 'Postres',
+            name: 'Napoleón',
+            variant: 'Pequeño',
+            price: '4500.00',
+            priceNote: null,
+            currency: 'COP',
+            description: null,
+            photo: null,
+          },
+          {
+            id: OTHER_PRODUCT_ID,
+            position: 2,
+            category: 'Almuerzos',
+            name: 'Sopa del día',
+            variant: null,
+            price: null,
+            priceNote: 'Precio del día',
+            currency: 'COP',
+            description: 'Cambia cada día.',
+            photo: PHOTO,
+          },
+        ],
+      },
+    });
+  });
+
+  it('tells a promoted catalog (design D-24)', async () => {
+    const { execute } = fakeExecute([{ ...napoleon, promoted: true }]);
+
+    await expect(findPublishedCatalog(execute, BUSINESS_ID)).resolves.toMatchObject({ published: { promoted: true } });
+  });
+
+  it.each([
+    ['products of two imports', [napoleon, { ...sopa, import_id: 'another-import' }], 'import_id'],
+    ['a malformed photo', [{ ...napoleon, photo: 'napoleon.jpg' }], 'photo'],
+    ['a price that is not a number', [{ ...napoleon, price: 'abc' }], 'price'],
+  ])('refuses %s, naming the column and never the value', async (_case, records, column) => {
+    const { execute } = fakeExecute(records);
+
+    const error = await findPublishedCatalog(execute, BUSINESS_ID).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain(column);
+    expect((error as Error).message).not.toContain('napoleon');
+    expect((error as Error).message).not.toContain('another-import');
+  });
+});
+
+// add-product-photos design D-23: the photo, the fingerprint, and the open draft change in one statement.
+describe('savePublishedPhoto', () => {
+  const update = {
+    businessId: BUSINESS_ID,
+    importId: IMPORT_ID,
+    previousContentSha256: 'd'.repeat(64),
+    contentSha256: 'e'.repeat(64),
+    productIds: ['4f1c2b7e-0a7d-4c55-9d1e-6b2f8e3a9c10', '9a3d5e21-7c4b-4f0e-8b6a-2d1c0f9e8a77'],
+    photo: PHOTO,
+  };
+
+  it('stores the new fingerprint only on that import, at the fingerprint the service read, of an active business', async () => {
+    const { execute, calls } = fakeExecute([{ product_count: 2 }]);
+
+    await savePublishedPhoto(execute, update);
+
+    expect(calls).toHaveLength(1);
+    const sql = flat(calls[0]?.sql);
+    expect(sql).toMatch(/^WITH input AS \(/);
+    expect(sql).toContain('UPDATE catalog_imports AS published SET content_sha256 = :contentSha256');
+    expect(sql).toContain('published.id = CAST(:importId AS uuid)');
+    expect(sql).toContain('published.business_id = CAST(:businessId AS uuid)');
+    expect(sql).toContain('published.content_sha256 = :previousContentSha256');
+    expect(sql).toContain('business.is_active = true');
+  });
+
+  it('writes only while every id is still a product of that import and business', async () => {
+    const { execute, calls } = fakeExecute([{ product_count: 2 }]);
+
+    await savePublishedPhoto(execute, update);
+
+    expect(flat(calls[0]?.sql)).toContain(
+      'SELECT count(*) FROM products AS product WHERE product.import_id = published.id AND product.business_id = published.business_id AND product.id = ANY (input.ids) ) = cardinality(input.ids)',
+    );
+  });
+
+  it("names the products by id and business, through the RETURNING of the import's update", async () => {
+    const { execute, calls } = fakeExecute([{ product_count: 2 }]);
+
+    await savePublishedPhoto(execute, update);
+
+    const sql = flat(calls[0]?.sql);
+    expect(sql).toContain('UPDATE products AS product SET photo = input.photo FROM fingerprinted, input');
+    expect(sql).toContain(
+      'WHERE product.business_id = fingerprinted.business_id AND product.import_id = fingerprinted.id AND product.id = ANY (input.ids)',
+    );
+    expect(sql.match(/UPDATE products/g)).toHaveLength(1);
+  });
+
+  it('gives the photo to the open draft by category and name, and adds 1 to its revision (scenario "An open draft")', async () => {
+    const { execute, calls } = fakeExecute([{ product_count: 2 }]);
+
+    await savePublishedPhoto(execute, update);
+
+    const sql = flat(calls[0]?.sql);
+    expect(sql).toContain('UPDATE catalog_import_items AS item SET photo = input.photo');
+    expect(sql).toContain("draft.business_id = fingerprinted.business_id AND draft.status = 'draft' AND item.import_id = draft.id");
+    expect(sql).toContain('changed.category IS NOT DISTINCT FROM item.category AND changed.name = item.name');
+    expect(sql).toContain('UPDATE catalog_imports AS draft SET revision = draft.revision + 1');
+    expect(sql).toContain('WHERE draft.id IN (SELECT import_id FROM draft_items)');
+  });
+
+  it('sends the ids and fingerprints from the caller, and the products and photo as one JSON parameter', async () => {
+    const { execute, calls } = fakeExecute([{ product_count: 2 }]);
+
+    await savePublishedPhoto(execute, update);
+
+    const { change, ...parameters } = calls[0]?.parameters ?? {};
+    expect(parameters).toEqual({
+      businessId: BUSINESS_ID,
+      importId: IMPORT_ID,
+      previousContentSha256: 'd'.repeat(64),
+      contentSha256: 'e'.repeat(64),
+    });
+    expect(JSON.parse(change ?? '')).toEqual({ productIds: update.productIds, photo: PHOTO });
+  });
+
+  it('sends a removed photo as null', async () => {
+    const { execute, calls } = fakeExecute([{ product_count: 2 }]);
+
+    await savePublishedPhoto(execute, { ...update, photo: null });
+
+    expect(JSON.parse(calls[0]?.parameters.change ?? '')).toEqual({ productIds: update.productIds, photo: null });
+  });
+
+  it('tells that the photo was saved', async () => {
+    const { execute } = fakeExecute([{ product_count: 2 }]);
+
+    await expect(savePublishedPhoto(execute, update)).resolves.toBe(true);
+  });
+
+  it('tells that nothing was saved, so the service reads the catalog again', async () => {
+    const { execute } = fakeExecute([]);
+
+    await expect(savePublishedPhoto(execute, update)).resolves.toBe(false);
   });
 });

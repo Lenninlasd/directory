@@ -1,7 +1,9 @@
 import { useId } from 'react';
 import type { CatalogCurrency } from '../../api/catalog.ts';
 import type { CatalogSection as CatalogSectionView } from './catalogView.ts';
-import { ProductItem, type Ordering } from './ProductItem.tsx';
+import type { PhotoEditing } from './PhotoPicker.tsx';
+import { ProductItem } from './ProductItem.tsx';
+import type { Ordering } from './ProductRowParts.tsx';
 import { eyebrowClassName } from './StoreHeader.tsx';
 
 interface CatalogSectionProps {
@@ -10,11 +12,15 @@ interface CatalogSectionProps {
   anchorId: string;
   currency: CatalogCurrency;
   ordering: Ordering | null;
+  /** Whether the products have their square (add-product-photos design D-15). */
+  showsPhotos: boolean;
+  /** What the squares need to change photos in admin mode, or `null`. */
+  photoEditing: PhotoEditing | null;
 }
 
 // A section of the catalog (directory spec, "Store page catalog"): its number with two digits, its name as a
 // second-level heading, and its count of catalog products, then its parts, each under a third-level heading.
-export function CatalogSection({ section, anchorId, currency, ordering }: CatalogSectionProps) {
+export function CatalogSection({ section, anchorId, currency, ordering, showsPhotos, photoEditing }: CatalogSectionProps) {
   const headingId = useId();
 
   return (
@@ -36,7 +42,14 @@ export function CatalogSection({ section, anchorId, currency, ordering }: Catalo
           {part.name !== null && <h3 className={`${eyebrowClassName} mt-8 mb-1 text-moss`}>{part.name}</h3>}
           <ul className="divide-y divide-hairline">
             {part.items.map((item) => (
-              <ProductItem key={item.rows[0]?.product.id ?? item.name} item={item} currency={currency} ordering={ordering} />
+              <ProductItem
+                key={item.rows[0]?.product.id ?? item.name}
+                item={item}
+                currency={currency}
+                ordering={ordering}
+                showsPhotos={showsPhotos}
+                photoEditing={photoEditing}
+              />
             ))}
           </ul>
         </div>

@@ -10,6 +10,8 @@ export interface CatalogProduct {
   /** Shown in place of a missing price (business-catalog spec, "Price note"). */
   priceNote: string | null;
   description: string | null;
+  /** The stored name of its photo, or `null`. `photoUrl` makes its address (add-product-photos design D-11). */
+  photo: string | null;
 }
 
 /** The currencies a catalog can use (business-catalog spec, "Deliberate exclusions"). */

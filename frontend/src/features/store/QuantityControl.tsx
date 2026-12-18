@@ -14,6 +14,11 @@ interface QuantityControlProps {
    * activation, so a focused "+" keeps the focus when the store closes (add-store-open-status design D-8).
    */
   canAdd?: boolean;
+  /**
+   * Writes "Agregar" next to the "+" while the product is not in the order, for the product dialog. The same button
+   * then becomes the "+" of the pill, so the focus stays on it (add-product-photos design D-18).
+   */
+  showsAddText?: boolean;
 }
 
 // directory spec, "Store page quantities": a round "+" while the row is not in the order, and "−", the units, and "+"
@@ -25,6 +30,7 @@ export function QuantityControl({
   onRemove,
   compact = false,
   canAdd = true,
+  showsAddText = false,
 }: QuantityControlProps) {
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const isInOrder = units > 0;
@@ -35,6 +41,8 @@ export function QuantityControl({
   const pillHover = 'hover:bg-cream/15';
   const roundButton = `grid ${size} place-items-center rounded-full border border-espresso/30 bg-paper leading-none text-espresso transition-colors ${focusRing}`;
   const roundHover = 'hover:border-espresso hover:bg-espresso hover:text-cream';
+  const textButton = `inline-flex min-h-11 items-center gap-2 rounded-full bg-espresso px-5 text-sm font-medium text-cream transition-opacity ${focusRing}`;
+  const hasAddText = showsAddText && !isInOrder;
   const addHover = isInOrder ? pillHover : roundHover;
 
   // design D-24: the "−" that takes the units to zero disappears, so focus goes to the round "+" first.
@@ -66,9 +74,20 @@ export function QuantityControl({
         onClick={canAdd ? onAdd : undefined}
         aria-disabled={canAdd ? undefined : true}
         aria-label={strings.addUnitLabel(productTitle)}
-        className={`${isInOrder ? pillButton : roundButton} ${canAdd ? addHover : 'cursor-not-allowed opacity-40'}`}
+        className={
+          hasAddText
+            ? `${textButton} ${canAdd ? 'hover:opacity-85' : 'cursor-not-allowed opacity-40'}`
+            : `${isInOrder ? pillButton : roundButton} ${canAdd ? addHover : 'cursor-not-allowed opacity-40'}`
+        }
       >
-        +
+        {hasAddText && strings.addUnit}
+        {hasAddText ? (
+          <span aria-hidden="true" className="text-lg leading-none">
+            +
+          </span>
+        ) : (
+          '+'
+        )}
       </button>
     </div>
   );

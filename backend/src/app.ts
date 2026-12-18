@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler, type Express } from 'express';
 import { requireAdminKey, type ReadAdminKey } from './auth/adminKey.ts';
 import type { Business } from './domain/business.ts';
 import {
+  productPhotoHandler,
   publicCatalogHandler,
   publishDraftHandler,
   readDraftHandler,
@@ -10,6 +11,7 @@ import {
   type ReadCatalogDraft,
   type ReadPublicCatalog,
   type SaveCatalogDraftItem,
+  type UpdateProductPhoto,
 } from './http/catalogHandlers.ts';
 import { saveClosedTodayHandler, type SaveBusinessClosedToday } from './http/closedTodayHandlers.ts';
 import { logEditingRequest, readJsonBody, type LogEditingRequest } from './http/editingRequest.ts';
@@ -34,6 +36,7 @@ export interface CatalogRouteDependencies {
   readCatalogDraft: ReadCatalogDraft;
   saveCatalogDraftItem: SaveCatalogDraftItem;
   publishCatalogDraft: PublishCatalogDraft;
+  updateProductPhoto: UpdateProductPhoto;
 }
 
 export interface AppDependencies {
@@ -113,6 +116,15 @@ export function createApp({ listBusinesses, logError, editing, catalog }: AppDep
       checkAdminKey,
       readJsonBody('invalid_request'),
       publishDraftHandler(catalog.publishCatalogDraft),
+    );
+
+    // add-product-photos design D-23: gives a stored photo to published products. The bytes never reach the API.
+    app.put(
+      '/businesses/:id/catalog/photo',
+      logEditingRequest('PUT /businesses/{id}/catalog/photo', editing.logRequest),
+      checkAdminKey,
+      readJsonBody('invalid_photo'),
+      productPhotoHandler(catalog.updateProductPhoto),
     );
   }
 

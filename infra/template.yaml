@@ -245,7 +245,8 @@ Resources:
             Path: /businesses/{id}/closed-today
             Method: PUT
         # The business catalog routes (business-catalog spec). The public one needs no key; Express checks the
-        # admin key on the other three, which are deployed to prod too, where no draft exists (add-catalog-api D-13).
+        # admin key on the others, which are deployed to prod too, where no draft exists (add-catalog-api D-13) and
+        # every catalog is promoted, so the photo route refuses it (add-product-photos D-24).
         ReadPublicCatalog:
           Type: HttpApi
           Properties:
@@ -270,6 +271,12 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /businesses/{id}/catalog/draft/publish
             Method: POST
+        UpdateProductPhoto:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /businesses/{id}/catalog/photo
+            Method: PUT
     # backend/Makefile bundles with esbuild through pnpm (plan section 7). Needs build_in_source (samconfig.toml).
     Metadata:
       BuildMethod: makefile

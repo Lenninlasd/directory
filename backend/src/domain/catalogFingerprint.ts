@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { CatalogCurrency } from './catalogPrice.ts';
+import { isPhotoName } from './photoName.ts';
 
 /**
  * The content fingerprint of a published catalog (business-catalog spec, "Content fingerprint";
@@ -23,6 +24,11 @@ export interface FingerprintProduct {
   priceNote: string | null;
   currency: CatalogCurrency;
   description: string | null;
+  /**
+   * The stored name of the product's photo. Left out or `null`, the product has no photo and its list keeps the
+   * eight values it had before photos existed (add-product-photos design D-12).
+   */
+  photo?: string | null;
 }
 
 /** How PostgreSQL prints a non-negative `NUMERIC(12,2)`: no sign, no leading zero, and two decimals. */
@@ -30,8 +36,12 @@ const DATABASE_PRICE_TEXT = /^(?:0|[1-9]\d*)\.\d{2}$/;
 
 /**
  * The canonical form the fingerprint hashes: a JSON list with no spaces, with one list per product ordered by
- * position, holding position, category, name, variant, price, price note, currency, and description.
- * Lists keep that order, which the keys of a JSON object would not promise.
+ * position, holding position, category, name, variant, price, price note, currency, and description, and then the
+ * photo name only when the product has one. Lists keep that order, which the keys of a JSON object would not promise.
+ *
+ * The photo goes last and only when present, so a catalog without photos keeps the fingerprint it was published
+ * with, and `promote-catalog`, which computes it again, still accepts every catalog published before photos
+ * (add-product-photos design D-12). A changed photo changes the fingerprint, so it reaches `prod`.
  */
 export function canonicalCatalogContent(products: readonly FingerprintProduct[]): string {
   for (const product of products) {
@@ -48,6 +58,7 @@ export function canonicalCatalogContent(products: readonly FingerprintProduct[])
       product.priceNote,
       product.currency,
       product.description,
+      ...(product.photo == null ? [] : [product.photo]),
     ]),
   );
 }
@@ -69,5 +80,8 @@ function checkProduct(product: FingerprintProduct): void {
     throw new Error(
       `Content fingerprint: the price at position ${product.position} is not the database's text with two decimals`,
     );
+  }
+  if (product.photo != null && !isPhotoName(product.photo)) {
+    throw new Error(`Content fingerprint: the photo at position ${product.position} is not a stored photo name`);
   }
 }

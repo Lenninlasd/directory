@@ -50,12 +50,22 @@ node backend/scripts/migrate.ts "$environment"
 echo "==> 3/4 Frontend build"
 api_url="$(stack_output ApiUrl)"
 assistant_url="$(stack_output AssistantUrl)"
-VITE_API_BASE_URL="$api_url" VITE_ASSISTANT_URL="$assistant_url" pnpm --filter frontend build
+# Product photos are added only in dev; prod gets them with promote-catalog (add-product-photos design D-24).
+photo_uploads=off
+if [[ "$environment" == dev ]]; then
+  photo_uploads=on
+fi
+VITE_API_BASE_URL="$api_url" VITE_ASSISTANT_URL="$assistant_url" VITE_PHOTO_UPLOADS="$photo_uploads" \
+  pnpm --filter frontend build
 
 # stdin from /dev/null: without a terminal, pnpm skips dependency build scripts instead of asking
-# which to approve. Wrangler needs none of them to upload static files.
+# which to approve. Wrangler runs from frontend/ because it looks for the Pages Functions in the `functions/`
+# folder of the directory it runs from, and bundles them with the site (add-product-photos design D-7).
 echo "==> 4/4 Frontend upload to Cloudflare Pages (alameda-$environment)"
-pnpm dlx "wrangler@$WRANGLER_VERSION" pages deploy frontend/dist \
-  --project-name "alameda-$environment" --branch main </dev/null
+(
+  cd frontend
+  pnpm dlx "wrangler@$WRANGLER_VERSION" pages deploy dist \
+    --project-name "alameda-$environment" --branch main </dev/null
+)
 
 echo "Done. $environment is live at $(stack_output FrontendUrl)"

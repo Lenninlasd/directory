@@ -371,6 +371,7 @@ describe('catalog routes through the handler', () => {
         readCatalogDraft: async () => ({ status: 'not_found' }),
         saveCatalogDraftItem: async () => ({ status: 'not_found' }),
         publishCatalogDraft: async () => ({ status: 'not_found' }),
+        updateProductPhoto: async () => ({ status: 'not_found' }),
       },
     });
 
@@ -401,6 +402,7 @@ describe('catalog routes through the handler', () => {
         [`/businesses/${BUSINESS_ID}/catalog/draft`, 'GET'],
         [`/businesses/${BUSINESS_ID}/catalog/draft/items/0`, 'PUT'],
         [`/businesses/${BUSINESS_ID}/catalog/draft/publish`, 'POST'],
+        [`/businesses/${BUSINESS_ID}/catalog/photo`, 'PUT'],
       ] as const) {
         const response = await invoke(handler, httpApiEvent(path, method));
         expect(response.statusCode).toBe(401);

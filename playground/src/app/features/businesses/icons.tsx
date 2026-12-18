@@ -27,6 +27,13 @@ function StrokeIcon({ children, ...props }: IconProps & { children: ReactNode })
 
 // Interface icons
 
+export const CameraIcon = (props: IconProps) => (
+  <StrokeIcon {...props}>
+    <path d="M4 8.5h3.2L9 6h6l1.8 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1Z" />
+    <circle cx="12" cy="13.5" r="3.2" />
+  </StrokeIcon>
+);
+
 export const SearchIcon = (props: IconProps) => (
   <StrokeIcon {...props}>
     <circle cx="10.5" cy="10.5" r="6.5" />

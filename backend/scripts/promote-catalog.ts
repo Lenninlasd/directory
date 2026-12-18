@@ -1,8 +1,12 @@
 import { RDSDataClient } from '@aws-sdk/client-rds-data';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { createDataApi, type DataApi } from '../src/db/dataApi.ts';
 import { contentFingerprint, type FingerprintProduct } from '../src/domain/catalogFingerprint.ts';
+import { photoNameFor } from '../src/domain/photoName.ts';
 import {
   findImportProducts,
   findPlaceCatalog,
@@ -12,13 +16,16 @@ import {
   type PublishedImport,
 } from '../src/repositories/catalogPromotionRepository.ts';
 import { describeError, readStackSettingsWithAwsCli, REGION, type StackSettings } from './migrate.ts';
+import { createPhotoStorage, PHOTO_BUCKETS, runProcess, type PhotoStorage } from './photoStorage.ts';
 
 /**
  * Copies the catalog published in `dev` for one business to `prod`, exactly as it was reviewed (business-catalog
  * spec, "Catalog promotion"; add-catalog-api design D-9 and D-10). The business is named by its Google place id,
  * the only id it has in both environments. It writes in one `prod` transaction, reads the products back, and
- * rolls back unless their fingerprint is the `dev` one. Without `--apply` it is a dry run. It never prints a value
- * of the menu, only the business's name, counts, and fingerprints.
+ * rolls back unless their fingerprint is the `dev` one. Before that transaction, the photos `prod` does not use yet
+ * are copied from the photo storage of `dev` to the one of `prod`, each checked against its name (add-product-photos
+ * design D-8, D-13). Without `--apply` it is a dry run. It never prints a value of the menu or a photo name, only
+ * the business's name, counts, and fingerprints.
  *
  * Usage: node backend/scripts/promote-catalog.ts <google-place-id> [--apply]
  */
@@ -30,6 +37,12 @@ export interface PromotionDependencies {
   createDatabase(settings: StackSettings): DataApi;
   /** Asks a question in the terminal and returns the answer. */
   askConfirmation(question: string): Promise<string>;
+  photoStorage: PhotoStorage;
+  /** A new empty folder for the photos on their way to `prod`. */
+  createTemporaryFolder(): Promise<string>;
+  /** Deletes the folder and everything in it. */
+  removeFolder(path: string): Promise<void>;
+  readFile(path: string): Promise<Uint8Array>;
   log(line: string): void;
   logError(line: string): void;
 }
@@ -37,12 +50,17 @@ export interface PromotionDependencies {
 /** A reason to roll back that names no value of the menu, so it can be printed. */
 class RollbackReason extends Error {}
 
+/** A reason a photo was not copied. It names no photo and no path, so it can be printed. */
+class PhotoCopyFailure extends Error {}
+
 interface Plan {
   prod: DataApi;
   devCatalog: PlaceCatalog;
   devImport: PublishedImport;
   devProducts: FingerprintProduct[];
   prodCatalog: PlaceCatalog;
+  /** The photo names of the dev products that prod's current catalog does not use, once each. */
+  photosToCopy: string[];
 }
 
 /** Reads both environments. Returns the plan, or the line that explains why nothing can be promoted. */
@@ -62,7 +80,54 @@ async function readPlan(placeId: string, dependencies: PromotionDependencies): P
     return `Refused: ${devCatalog.name} has no published catalog in dev. Nothing was written.`;
   }
   const devProducts = await findImportProducts(dev.execute, devImport.importId);
-  return { prod, devCatalog, devImport, devProducts, prodCatalog };
+  // A photo prod's catalog already uses is in prod's storage, since it was copied when that catalog was promoted.
+  const prodImport = prodCatalog.latestImport;
+  const prodProducts = prodImport === null ? [] : await findImportProducts(prod.execute, prodImport.importId);
+  const prodPhotos = new Set(prodProducts.map((product) => product.photo));
+  const devPhotos = new Set(devProducts.flatMap((product) => (product.photo == null ? [] : [product.photo])));
+  const photosToCopy = [...devPhotos].filter((photo) => !prodPhotos.has(photo));
+  return { prod, devCatalog, devImport, devProducts, prodCatalog, photosToCopy };
+}
+
+/** The bytes a stored name was computed from: its name is their SHA-256 and their format. */
+function matchesName(bytes: Uint8Array, name: string): boolean {
+  return photoNameFor(bytes, name.endsWith('.webp') ? 'webp' : 'jpg') === name;
+}
+
+/**
+ * Copies each photo from dev's storage to prod's, one after another, through a temporary folder that is always
+ * deleted (design D-8, D-13). A photo that cannot be read, does not match its name, or cannot be stored stops the
+ * copy with a `PhotoCopyFailure`. A photo copied before a failure stays in prod's storage, unused, as a photo
+ * stored before its product does (design D-9).
+ */
+async function copyPhotos(names: string[], dependencies: PromotionDependencies): Promise<void> {
+  if (names.length === 0) {
+    return;
+  }
+  const folder = await dependencies.createTemporaryFolder();
+  try {
+    for (const [index, name] of names.entries()) {
+      dependencies.log(`Photo ${index + 1} of ${names.length}`);
+      const file = join(folder, name);
+      let bytes: Uint8Array;
+      try {
+        await dependencies.photoStorage.downloadPhoto(PHOTO_BUCKETS.dev, name, file);
+        bytes = await dependencies.readFile(file);
+      } catch {
+        throw new PhotoCopyFailure('a photo could not be read from dev');
+      }
+      if (!matchesName(bytes, name)) {
+        throw new PhotoCopyFailure('a photo of dev does not match its name');
+      }
+      try {
+        await dependencies.photoStorage.uploadPhoto(PHOTO_BUCKETS.prod, name, file);
+      } catch {
+        throw new PhotoCopyFailure('a photo could not be stored in prod');
+      }
+    }
+  } finally {
+    await dependencies.removeFolder(folder);
+  }
 }
 
 /** Runs the command and returns the process exit code. */
@@ -96,12 +161,13 @@ export async function promoteCatalog(args: string[], dependencies: PromotionDepe
     return 1;
   }
 
-  const { prod, devCatalog, devImport, devProducts, prodCatalog } = plan;
+  const { prod, devCatalog, devImport, devProducts, prodCatalog, photosToCopy } = plan;
   const prodFingerprint = prodCatalog.latestImport?.contentSha256 ?? null;
   dependencies.log(`Business: ${devCatalog.name}`);
   dependencies.log(`Products in dev: ${devProducts.length}`);
   dependencies.log(`dev fingerprint:  ${devImport.contentSha256}`);
   dependencies.log(`prod fingerprint: ${prodFingerprint ?? 'none'}`);
+  dependencies.log(`Photos to copy to prod: ${photosToCopy.length}`);
 
   if (prodFingerprint === devImport.contentSha256) {
     dependencies.log('prod is up to date: it publishes the same catalog as dev. Nothing was written.');
@@ -116,6 +182,19 @@ export async function promoteCatalog(args: string[], dependencies: PromotionDepe
   const answer = await dependencies.askConfirmation("Promoting this catalog to prod. Type 'prod' to continue: ");
   if (answer.trim() !== 'prod') {
     dependencies.log('Stopped. prod was not changed.');
+    return 1;
+  }
+
+  // Before the transaction, so a product never names a photo prod does not have (design D-9, D-13).
+  try {
+    await copyPhotos(photosToCopy, dependencies);
+  } catch (error) {
+    if (error instanceof PhotoCopyFailure) {
+      dependencies.logError(`The photos could not be copied: ${error.message}. prod was not changed.`);
+      return 1;
+    }
+    const name = error instanceof Error ? error.name : 'unknown error';
+    dependencies.logError(`The photos could not be copied. prod was not changed. (${name})`);
     return 1;
   }
 
@@ -171,6 +250,10 @@ const dependencies: PromotionDependencies = {
       terminal.close();
     }
   },
+  photoStorage: createPhotoStorage(runProcess),
+  createTemporaryFolder: () => mkdtemp(join(tmpdir(), 'alameda-photos-')),
+  removeFolder: (path) => rm(path, { recursive: true, force: true }),
+  readFile: (path) => readFile(path),
   log: (line) => console.log(line),
   logError: (line) => console.error(line),
 };

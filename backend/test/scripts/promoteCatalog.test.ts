@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DataApi, Execute } from '../../src/db/dataApi.ts';
 import { contentFingerprint, type FingerprintProduct } from '../../src/domain/catalogFingerprint.ts';
+import { photoNameFor } from '../../src/domain/photoName.ts';
 import { promoteCatalog, type PromotionDependencies } from '../../scripts/promote-catalog.ts';
 import type { StackSettings } from '../../scripts/migrate.ts';
+import { PHOTO_BUCKETS } from '../../scripts/photoStorage.ts';
 
-// business-catalog spec, "Catalog promotion"; add-catalog-api design D-9 and D-10. Invented products only, fake
-// dev and prod databases, and no call to AWS.
+// business-catalog spec, "Catalog promotion"; add-catalog-api design D-9 and D-10; add-product-photos design D-8,
+// D-12, and D-13. Invented products and photos only, fake dev and prod databases, a fake photo storage, and no call
+// to AWS or Cloudflare.
 
 const PLACE_ID = 'EXAMPLE_PLACE_ID_1';
 const DEV_IMPORT_ID = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
@@ -29,14 +32,14 @@ interface StoredImport {
 type StoredProduct = FingerprintProduct & { importId: string; businessId: string };
 
 const devProducts: FingerprintProduct[] = [
-  { position: 0, category: 'Panes', name: 'Pan inventado', variant: null, price: '2500.00', priceNote: null, currency: 'COP', description: 'Receta inventada' },
+  { position: 0, category: 'Panes', name: 'Pan inventado', variant: null, price: '2500.00', priceNote: null, currency: 'COP', description: 'Receta inventada', photo: null },
   // The gap at position 1 is a product excluded in review.
-  { position: 2, category: 'Almuerzos', name: 'Sopa inventada', variant: null, price: null, priceNote: 'Precio inventado', currency: 'COP', description: null },
+  { position: 2, category: 'Almuerzos', name: 'Sopa inventada', variant: null, price: null, priceNote: 'Precio inventado', currency: 'COP', description: null, photo: null },
 ];
 const DEV_FINGERPRINT = contentFingerprint(devProducts);
 
 const oldProdProducts: FingerprintProduct[] = [
-  { position: 0, category: 'Bebidas', name: 'Café viejo', variant: null, price: '3100.00', priceNote: null, currency: 'COP', description: null },
+  { position: 0, category: 'Bebidas', name: 'Café viejo', variant: null, price: '3100.00', priceNote: null, currency: 'COP', description: null, photo: null },
 ];
 const OLD_PROD_FINGERPRINT = contentFingerprint(oldProdProducts);
 
@@ -115,6 +118,7 @@ function fakeEnvironment(
           price_note: product.priceNote,
           currency: product.currency,
           description: product.description,
+          photo: product.photo ?? null,
         }));
     }
     if (statement.startsWith('INSERT INTO catalog_imports')) {
@@ -158,6 +162,7 @@ function fakeEnvironment(
           priceNote: row.price_note as string | null,
           currency: row.currency as 'COP' | 'EUR',
           description: row.description as string | null,
+          photo: row.photo as string | null,
         });
       });
       return [{ product_count: rows.length }];
@@ -202,23 +207,124 @@ function prodWithOldCatalog(options: { corruptWrites?: boolean; failWrites?: boo
   );
 }
 
+// Invented photo files: each name is the SHA-256 of its bytes, as the upload route stores them.
+const PAN_BYTES = new TextEncoder().encode('invented photo of a bread');
+const PAN_PHOTO = photoNameFor(PAN_BYTES, 'jpg');
+const SOPA_BYTES = new TextEncoder().encode('invented photo of a soup');
+const SOPA_PHOTO = photoNameFor(SOPA_BYTES, 'webp');
+
+// Two sizes of the bread share one photo, so it is copied once.
+const devPhotoProducts: FingerprintProduct[] = [
+  { ...(devProducts[0] as FingerprintProduct), photo: PAN_PHOTO },
+  { ...(devProducts[1] as FingerprintProduct), photo: SOPA_PHOTO },
+  { ...(devProducts[0] as FingerprintProduct), position: 3, variant: 'Grande', photo: PAN_PHOTO },
+];
+const DEV_PHOTO_FINGERPRINT = contentFingerprint(devPhotoProducts);
+
+function devWithPhotos(): FakeEnvironment {
+  return fakeEnvironment({
+    business: { id: 'dev-business', name: 'Panadería Ejemplo' },
+    imports: [{ ...devImport(), contentSha256: DEV_PHOTO_FINGERPRINT }],
+    products: devPhotoProducts.map((product) => ({ ...product, importId: DEV_IMPORT_ID, businessId: 'dev-business' })),
+  });
+}
+
+/** prod's current catalog already uses the soup's photo, so only the bread's is missing. */
+function prodUsingSoupPhoto(): FakeEnvironment {
+  const prod = prodWithOldCatalog();
+  prod.products = prod.products.map((product) => ({ ...product, photo: SOPA_PHOTO }));
+  return prod;
+}
+
+interface FakePhotos {
+  buckets: Record<string, Map<string, Uint8Array>>;
+  /** The files written to the temporary folder. */
+  disk: Map<string, Uint8Array>;
+  /** Every storage, folder, and transaction step, in order. */
+  events: string[];
+  created: string[];
+  removed: string[];
+}
+
+function fakePhotos(devFiles: Record<string, Uint8Array> = { [PAN_PHOTO]: PAN_BYTES, [SOPA_PHOTO]: SOPA_BYTES }): FakePhotos {
+  return {
+    buckets: { [PHOTO_BUCKETS.dev]: new Map(Object.entries(devFiles)), [PHOTO_BUCKETS.prod]: new Map() },
+    disk: new Map(),
+    events: [],
+    created: [],
+    removed: [],
+  };
+}
+
 const writes = (environment: FakeEnvironment) => environment.executed.filter((sql) => /^(INSERT|UPDATE|DELETE|WITH)/.test(sql));
 
-function fakeDependencies(dev: FakeEnvironment, prod: FakeEnvironment, answer = 'prod') {
+function fakeDependencies(
+  dev: FakeEnvironment,
+  prod: FakeEnvironment,
+  answer = 'prod',
+  photos: FakePhotos = fakePhotos(),
+  failures: { upload?: boolean } = {},
+) {
   const output: string[] = [];
   const errors: string[] = [];
+  // The transaction is recorded with the photo steps, so a test can tell which came first.
+  const prodDatabase: DataApi = {
+    execute: prod.database.execute,
+    inTransaction: (work) => {
+      photos.events.push('transaction');
+      return prod.database.inTransaction(work);
+    },
+  };
   const dependencies: PromotionDependencies = {
     readStackSettings: vi.fn(async (stackName: string): Promise<StackSettings> => ({
       clusterArn: stackName,
       secretArn: 'arn:example:secret',
       databaseName: 'alameda',
     })),
-    createDatabase: (settings) => (settings.clusterArn === 'alameda-dev' ? dev.database : prod.database),
+    createDatabase: (settings) => (settings.clusterArn === 'alameda-dev' ? dev.database : prodDatabase),
     askConfirmation: vi.fn(async () => answer),
+    photoStorage: {
+      downloadPhoto: async (bucket, name, file) => {
+        photos.events.push(`download ${bucket}/${name}`);
+        const bytes = photos.buckets[bucket]?.get(name);
+        if (bytes === undefined) {
+          throw new Error('Wrangler could not download a photo');
+        }
+        photos.disk.set(file, bytes);
+      },
+      uploadPhoto: async (bucket, name, file) => {
+        photos.events.push(`upload ${bucket}/${name}`);
+        const bytes = photos.disk.get(file);
+        if (failures.upload || bytes === undefined) {
+          throw new Error('Wrangler could not upload a photo');
+        }
+        photos.buckets[bucket]?.set(name, bytes);
+      },
+    },
+    createTemporaryFolder: async () => {
+      const folder = `/tmp/fake-photos-${photos.created.length}`;
+      photos.created.push(folder);
+      photos.events.push('create folder');
+      return folder;
+    },
+    removeFolder: async (folder) => {
+      photos.removed.push(folder);
+      photos.events.push('remove folder');
+      for (const file of [...photos.disk.keys()].filter((path) => path.startsWith(`${folder}/`))) {
+        photos.disk.delete(file);
+      }
+    },
+    readFile: async (file) => {
+      const bytes = photos.disk.get(file);
+      if (bytes === undefined) {
+        throw new Error(`ENOENT: no such file or directory, open '${file}'`);
+      }
+      return bytes;
+    },
     log: (line) => output.push(line),
     logError: (line) => errors.push(line),
   };
-  return { dependencies, output, errors, printed: () => [...output, ...errors].join('\n') };
+  return { dependencies, output, errors, photos, printed: () => [...output, ...errors].join('\n') };
 }
 
 describe('scenario "Dry run"', () => {
@@ -235,6 +341,7 @@ describe('scenario "Dry run"', () => {
       'Products in dev: 2',
       `dev fingerprint:  ${DEV_FINGERPRINT}`,
       `prod fingerprint: ${OLD_PROD_FINGERPRINT}`,
+      'Photos to copy to prod: 0',
       'Dry run: nothing was written. Run again with --apply to promote this catalog to prod.',
     ]);
     expect(writes(dev)).toEqual([]);
@@ -423,6 +530,116 @@ describe('scenario "What the command prints"', () => {
     await promoteCatalog(args, dependencies);
 
     for (const value of menuValues) {
+      expect(printed()).not.toContain(value);
+    }
+  });
+});
+
+describe('scenario "Photos of the catalog"', () => {
+  it('says in the dry run how many photos prod does not use yet, and copies none', async () => {
+    const { dependencies, output, photos } = fakeDependencies(devWithPhotos(), prodUsingSoupPhoto());
+
+    const code = await promoteCatalog([PLACE_ID], dependencies);
+
+    expect(code).toBe(0);
+    expect(output).toContain('Photos to copy to prod: 1');
+    expect(photos.events).toEqual([]);
+  });
+
+  it('counts every photo, once each, when prod has no catalog yet', async () => {
+    const prod = fakeEnvironment({ business: { id: 'prod-business', name: 'Panadería Ejemplo' } });
+    const { dependencies, output } = fakeDependencies(devWithPhotos(), prod);
+
+    await promoteCatalog([PLACE_ID], dependencies);
+
+    expect(output).toContain('Photos to copy to prod: 2');
+  });
+
+  it('after prod is typed, copies the missing photos from dev to prod before the transaction, then promotes them', async () => {
+    const prod = prodUsingSoupPhoto();
+    const { dependencies, output, photos } = fakeDependencies(devWithPhotos(), prod);
+
+    const code = await promoteCatalog([PLACE_ID, '--apply'], dependencies);
+
+    expect(code).toBe(0);
+    expect(photos.events).toEqual([
+      'create folder',
+      `download alameda-dev-photos/${PAN_PHOTO}`,
+      `upload alameda-prod-photos/${PAN_PHOTO}`,
+      'remove folder',
+      'transaction',
+    ]);
+    expect(photos.buckets[PHOTO_BUCKETS.prod]?.get(PAN_PHOTO)).toEqual(PAN_BYTES);
+    expect(output).toContain('Photo 1 of 1');
+    expect(prod.products.map((product) => product.photo)).toEqual([PAN_PHOTO, SOPA_PHOTO, PAN_PHOTO]);
+    expect(output.at(-1)).toBe(`Promoted to prod: 3 products, fingerprint ${DEV_PHOTO_FINGERPRINT}.`);
+  });
+
+  it.each([
+    ['its content does not match its name', { [PAN_PHOTO]: SOPA_BYTES, [SOPA_PHOTO]: SOPA_BYTES }, {}, 'a photo of dev does not match its name'],
+    ['it cannot be read from dev', { [SOPA_PHOTO]: SOPA_BYTES }, {}, 'a photo could not be read from dev'],
+    ['it cannot be stored in prod', undefined, { upload: true }, 'a photo could not be stored in prod'],
+  ])('stops before the transaction when a photo %s (scenario "A photo cannot be copied")', async (_case, devFiles, failures, reason) => {
+    const prod = prodUsingSoupPhoto();
+    const before = structuredClone({ imports: prod.imports, products: prod.products });
+    const { dependencies, errors, photos } = fakeDependencies(devWithPhotos(), prod, 'prod', fakePhotos(devFiles), failures);
+
+    const code = await promoteCatalog([PLACE_ID, '--apply'], dependencies);
+
+    expect(code).toBe(1);
+    expect(errors.at(-1)).toBe(`The photos could not be copied: ${reason}. prod was not changed.`);
+    expect(photos.events).not.toContain('transaction');
+    expect(prod.transactions).toBe(0);
+    expect({ imports: prod.imports, products: prod.products }).toEqual(before);
+    expect(photos.buckets[PHOTO_BUCKETS.prod]?.size).toBe(0);
+  });
+
+  it('deletes the temporary folder in every case', async () => {
+    const cases = [
+      fakeDependencies(devWithPhotos(), prodUsingSoupPhoto()),
+      fakeDependencies(devWithPhotos(), prodUsingSoupPhoto(), 'prod', fakePhotos({ [PAN_PHOTO]: SOPA_BYTES })),
+      fakeDependencies(devWithPhotos(), prodUsingSoupPhoto(), 'prod', fakePhotos({})),
+      fakeDependencies(devWithPhotos(), prodUsingSoupPhoto(), 'prod', fakePhotos(), { upload: true }),
+    ];
+
+    for (const { dependencies, photos } of cases) {
+      await promoteCatalog([PLACE_ID, '--apply'], dependencies);
+      expect(photos.created).toHaveLength(1);
+      expect(photos.removed).toEqual(photos.created);
+      expect(photos.disk.size).toBe(0);
+    }
+  });
+
+  it('copies nothing when the person types another answer (scenario "Confirmation not given")', async () => {
+    const { dependencies, photos } = fakeDependencies(devWithPhotos(), prodUsingSoupPhoto(), 'yes');
+
+    const code = await promoteCatalog([PLACE_ID, '--apply'], dependencies);
+
+    expect(code).toBe(1);
+    expect(photos.events).toEqual([]);
+  });
+
+  it('still promotes a catalog published without photos, with no folder and no copy', async () => {
+    const prod = prodWithOldCatalog();
+    const { dependencies, photos } = fakeDependencies(devWithCatalog(), prod);
+
+    const code = await promoteCatalog([PLACE_ID, '--apply'], dependencies);
+
+    expect(code).toBe(0);
+    expect(photos.events).toEqual(['transaction']);
+    expect(prod.products.map((product) => product.photo)).toEqual([null, null]);
+  });
+
+  it.each([
+    ['a promotion', undefined, {}],
+    ['a photo that does not match', { [PAN_PHOTO]: SOPA_BYTES }, {}],
+    ['a photo that cannot be stored', undefined, { upload: true }],
+  ])('prints no photo name or temporary path in %s (scenario "What the command prints")', async (_case, devFiles, failures) => {
+    const { dependencies, printed } = fakeDependencies(devWithPhotos(), prodUsingSoupPhoto(), 'prod', fakePhotos(devFiles), failures);
+
+    await promoteCatalog([PLACE_ID, '--apply'], dependencies);
+
+    for (const value of [PAN_PHOTO.slice(0, 16), SOPA_PHOTO.slice(0, 16), '/tmp/fake-photos']) {
       expect(printed()).not.toContain(value);
     }
   });

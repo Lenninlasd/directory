@@ -28,6 +28,7 @@ const catalog: Catalog = {
       price: 8000,
       priceNote: null,
       description: null,
+      photo: null,
     },
   ],
 };

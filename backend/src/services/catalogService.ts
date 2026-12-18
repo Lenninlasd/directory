@@ -2,18 +2,21 @@ import { reviewDraft, type PriceDoubt } from '../domain/catalogDoubts.ts';
 import { contentFingerprint, type FingerprintProduct } from '../domain/catalogFingerprint.ts';
 import { savedProductFromFields, type SavedProductFields } from '../domain/catalogItem.ts';
 import type { CatalogCurrency } from '../domain/catalogPrice.ts';
+import { isPhotoName } from '../domain/photoName.ts';
 import type {
   CatalogBusiness,
   PublicCatalog,
+  PublishedCatalog,
+  PublishedPhotoUpdate,
   StoredDraft,
   StoredDraftItem,
 } from '../repositories/catalogRepository.ts';
 
 /**
  * The business catalog routes, with no framework (business-catalog spec, "Public catalog", "Reading the draft",
- * "Saving a draft product", and "Publishing a catalog"; add-catalog-api design D-3, D-6, D-7, and D-8). Each
- * function checks from the cheapest to the most expensive, so a malformed request never reaches the database.
- * A database failure is thrown to the caller.
+ * "Saving a draft product", "Publishing a catalog", and "Product photo update"; add-catalog-api design D-3, D-6,
+ * D-7, and D-8; add-product-photos design D-23 and D-24). Each function checks from the cheapest to the most
+ * expensive, so a malformed request never reaches the database. A database failure is thrown to the caller.
  */
 
 /** The repository functions the routes use, already bound to the database. */
@@ -23,6 +26,8 @@ export interface CatalogDependencies {
   findDraft(businessId: string): Promise<StoredDraft | null>;
   saveDraftItem(businessId: string, position: number, fields: SavedProductFields & { excluded: boolean }): Promise<boolean>;
   publishDraft(publication: { businessId: string; revision: number; contentSha256: string }): Promise<{ productCount: number } | null>;
+  findPublishedCatalog(businessId: string): Promise<{ published: PublishedCatalog | null } | null>;
+  savePublishedPhoto(update: PublishedPhotoUpdate): Promise<boolean>;
 }
 
 /** A product under review as the admin reads it: its values, its price text, its review flags, and its doubts. */
@@ -35,6 +40,8 @@ export interface DraftItemView {
   price: number | null;
   priceNote: string | null;
   description: string | null;
+  /** The stored name of its photo, or `null` (business-catalog spec, "Reading the draft"). */
+  photo: string | null;
   excluded: boolean;
   edited: boolean;
   doubts: PriceDoubt[];
@@ -62,6 +69,12 @@ export type PublishCatalogDraftOutcome =
   | { status: 'empty_draft' }
   | { status: 'doubtful_prices'; positions: number[] }
   | { status: 'published'; catalog: PublicCatalog };
+export type UpdateProductPhotoOutcome =
+  | { status: 'invalid_photo' }
+  | NotFound
+  | { status: 'promoted_catalog' }
+  | { status: 'catalog_changed' }
+  | { status: 'updated'; catalog: PublicCatalog };
 
 // The canonical form only, as `openingHoursService.ts` checks it: a malformed id answers `404` before it reaches
 // the `uuid` cast.
@@ -69,6 +82,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A position as the URL gives it: a whole number from 0, written without a sign or leading zeros. */
 const POSITION = /^(?:0|[1-9]\d*)$/;
 const SAVED_ITEM_FIELDS = ['category', 'name', 'variant', 'price', 'priceNote', 'description', 'excluded'];
+const PHOTO_UPDATE_FIELDS = ['productIds', 'photo'];
+/** The most products one photo goes to: the rows shown as one product (spec, "Product photo update"). */
+const MAX_PHOTO_PRODUCTS = 50;
+/** How many times the photo route reads and writes before it gives up (add-product-photos design D-23). */
+const PHOTO_UPDATE_ATTEMPTS = 3;
 
 function isBusinessId(id: string): boolean {
   return UUID.test(id);
@@ -95,6 +113,7 @@ function toDraftView(draft: StoredDraft): DraftView {
       price: item.price,
       priceNote: item.priceNote,
       description: item.description,
+      photo: item.photo,
       excluded: item.excluded,
       edited: item.edited,
       doubts: review.doubts[index] ?? [],
@@ -130,7 +149,39 @@ function readSavedItem(body: unknown): (SavedProductFields & { excluded: boolean
   return result.valid ? { ...result.product, excluded: body.excluded } : null;
 }
 
-/** The product's values the fingerprint covers, with the price as the database's text (design D-8, D-12). */
+/**
+ * The body of a photo update: exactly `productIds`, 1 to 50 different UUIDs, and `photo`, a stored name or `null`.
+ * The ids are lowercased, as the database writes them, so a repeated id is found whatever its case.
+ */
+function readPhotoUpdate(body: unknown): { productIds: string[]; photo: string | null } | null {
+  if (!isPlainObject(body)) {
+    return null;
+  }
+  const keys = Object.keys(body);
+  if (keys.length !== PHOTO_UPDATE_FIELDS.length || !PHOTO_UPDATE_FIELDS.every((field) => keys.includes(field))) {
+    return null;
+  }
+  const { productIds, photo } = body;
+  if (!Array.isArray(productIds) || productIds.length === 0 || productIds.length > MAX_PHOTO_PRODUCTS) {
+    return null;
+  }
+  if (!productIds.every((id): id is string => typeof id === 'string' && UUID.test(id))) {
+    return null;
+  }
+  const ids = productIds.map((id) => id.toLowerCase());
+  if (new Set(ids).size !== ids.length) {
+    return null;
+  }
+  if (photo !== null && !isPhotoName(photo)) {
+    return null;
+  }
+  return { productIds: ids, photo };
+}
+
+/**
+ * The product's values the fingerprint covers, with the price as the database's text (design D-8, D-12), and its
+ * photo, which the fingerprint adds only when there is one (add-product-photos design D-12).
+ */
 function toFingerprintProduct(item: StoredDraftItem, currency: CatalogCurrency): FingerprintProduct {
   return {
     position: item.position,
@@ -141,6 +192,7 @@ function toFingerprintProduct(item: StoredDraftItem, currency: CatalogCurrency):
     priceNote: item.priceNote,
     currency,
     description: item.description,
+    photo: item.photo,
   };
 }
 
@@ -249,4 +301,57 @@ export async function publishCatalogDraft(
     throw new Error('The published catalog could not be read back');
   }
   return { status: 'published', catalog };
+}
+
+/**
+ * `PUT /businesses/{id}/catalog/photo`: gives a photo to published products, or removes it (add-product-photos design
+ * D-23, D-24). The checks go in the order of the spec's scenario "Order of the checks when changing a photo": the
+ * body, the business, a promoted catalog, and the ids. The new fingerprint is computed from the products as read,
+ * and the statement writes only while they and the stored fingerprint are still those. Otherwise another change
+ * came first, and the catalog is read again, up to three attempts in all.
+ */
+export async function updateProductPhoto(
+  input: { id: string; body: unknown },
+  dependencies: Pick<CatalogDependencies, 'findPublishedCatalog' | 'savePublishedPhoto' | 'findPublicCatalog'>,
+): Promise<UpdateProductPhotoOutcome> {
+  const update = readPhotoUpdate(input.body);
+  if (update === null) {
+    return { status: 'invalid_photo' };
+  }
+  if (!isBusinessId(input.id)) {
+    return { status: 'not_found' };
+  }
+  const chosen = new Set(update.productIds);
+  for (let attempt = 1; attempt <= PHOTO_UPDATE_ATTEMPTS; attempt += 1) {
+    const business = await dependencies.findPublishedCatalog(input.id);
+    if (business === null) {
+      return { status: 'not_found' };
+    }
+    const { published } = business;
+    if (published?.promoted === true) {
+      return { status: 'promoted_catalog' };
+    }
+    if (published === null || published.products.filter((product) => chosen.has(product.id)).length !== chosen.size) {
+      return { status: 'catalog_changed' };
+    }
+
+    const products = published.products.map((product) => (chosen.has(product.id) ? { ...product, photo: update.photo } : product));
+    const saved = await dependencies.savePublishedPhoto({
+      businessId: input.id,
+      importId: published.importId,
+      previousContentSha256: published.contentSha256,
+      contentSha256: contentFingerprint(products),
+      productIds: update.productIds,
+      photo: update.photo,
+    });
+    if (saved) {
+      const catalog = await dependencies.findPublicCatalog(input.id);
+      if (catalog === null) {
+        // The business stopped being active right after the photo was saved.
+        throw new Error('The published catalog could not be read back');
+      }
+      return { status: 'updated', catalog };
+    }
+  }
+  throw new Error(`The photo was not saved: the catalog changed during ${PHOTO_UPDATE_ATTEMPTS} attempts`);
 }

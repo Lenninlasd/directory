@@ -15,8 +15,10 @@ import {
   findCatalogBusiness,
   findDraft,
   findPublicCatalog,
+  findPublishedCatalog,
   publishDraft,
   saveDraftItem,
+  savePublishedPhoto,
 } from '../repositories/catalogRepository.ts';
 import { listActiveBusinesses, type FindActiveBusinessRows } from '../services/businessService.ts';
 import { saveBusinessClosedToday } from '../services/closedTodayService.ts';
@@ -25,6 +27,7 @@ import {
   readCatalogDraft,
   readPublicCatalog,
   saveCatalogDraftItem,
+  updateProductPhoto,
   type CatalogDependencies,
 } from '../services/catalogService.ts';
 import { interpretBusinessOpeningHours, saveBusinessOpeningHours } from '../services/openingHoursService.ts';
@@ -84,6 +87,8 @@ const catalogRepository: CatalogDependencies = {
   findDraft: (businessId) => findDraft(executeThroughDataApi, businessId),
   saveDraftItem: (businessId, position, fields) => saveDraftItem(executeThroughDataApi, businessId, position, fields),
   publishDraft: (publication) => publishDraft(executeThroughDataApi, publication),
+  findPublishedCatalog: (businessId) => findPublishedCatalog(executeThroughDataApi, businessId),
+  savePublishedPhoto: (update) => savePublishedPhoto(executeThroughDataApi, update),
 };
 
 export const handler = createHandler({
@@ -116,5 +121,6 @@ export const handler = createHandler({
     readCatalogDraft: (input) => readCatalogDraft(input, catalogRepository),
     saveCatalogDraftItem: (input) => saveCatalogDraftItem(input, catalogRepository),
     publishCatalogDraft: (input) => publishCatalogDraft(input, catalogRepository),
+    updateProductPhoto: (input) => updateProductPhoto(input, catalogRepository),
   },
 });

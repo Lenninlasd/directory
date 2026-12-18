@@ -4,3 +4,4 @@ coverage/
 .aws-sam/
 .env*.local
 .DS_Store
+.wrangler/

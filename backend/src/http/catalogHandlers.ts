@@ -4,6 +4,7 @@ import type {
   ReadCatalogDraftOutcome,
   ReadPublicCatalogOutcome,
   SaveCatalogDraftItemOutcome,
+  UpdateProductPhotoOutcome,
 } from '../services/catalogService.ts';
 import { bodyField, sendEditingResponse } from './editingRequest.ts';
 
@@ -17,6 +18,7 @@ export type ReadPublicCatalog = (input: { id: string }) => Promise<ReadPublicCat
 export type ReadCatalogDraft = (input: { id: string }) => Promise<ReadCatalogDraftOutcome>;
 export type SaveCatalogDraftItem = (input: { id: string; position: string; body: unknown }) => Promise<SaveCatalogDraftItemOutcome>;
 export type PublishCatalogDraft = (input: { id: string; revision: unknown }) => Promise<PublishCatalogDraftOutcome>;
+export type UpdateProductPhoto = (input: { id: string; body: unknown }) => Promise<UpdateProductPhotoOutcome>;
 
 /** `404` for an unknown business or a business with no open draft (spec, "Admin catalog routes"). */
 function sendMissing(response: Response, status: 'not_found' | 'no_draft'): void {
@@ -88,6 +90,31 @@ export function publishDraftHandler(publishCatalogDraft: PublishCatalogDraft): R
         return;
       case 'published':
         sendEditingResponse(response, 200, { catalog: outcome.catalog }, { outcome: 'published' });
+        return;
+    }
+  };
+}
+
+/**
+ * `PUT /businesses/{id}/catalog/photo` (spec, "Product photo update"). A success answers with the body of
+ * `GET /businesses/{id}/catalog`, so the page can show the catalog as it now is.
+ */
+export function productPhotoHandler(updateProductPhoto: UpdateProductPhoto): RequestHandler<{ id: string }> {
+  return async (request, response) => {
+    const outcome = await updateProductPhoto({ id: request.params.id, body: request.body as unknown });
+    switch (outcome.status) {
+      case 'invalid_photo':
+        sendEditingResponse(response, 400, { error: 'invalid_photo' }, { outcome: 'invalid' });
+        return;
+      case 'not_found':
+        sendMissing(response, 'not_found');
+        return;
+      case 'promoted_catalog':
+      case 'catalog_changed':
+        sendEditingResponse(response, 409, { error: outcome.status }, { outcome: 'conflict' });
+        return;
+      case 'updated':
+        sendEditingResponse(response, 200, outcome.catalog, { outcome: 'saved' });
         return;
     }
   };

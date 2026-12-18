@@ -4,10 +4,21 @@ import { importCatalog, type CatalogImportDependencies } from '../../scripts/imp
 import type { StackSettings } from '../../scripts/migrate.ts';
 
 // business-catalog spec, "Catalog import command", "All or nothing for catalogs", "One open draft per business",
-// and "Import record for catalogs"; add-catalog-api design D-1 and D-11. An invented menu only, and no call to AWS.
+// "Import record for catalogs", and "Photos kept by an import"; add-catalog-api design D-1 and D-11;
+// add-product-photos design D-25. An invented menu only, and no call to AWS.
 
 const BUSINESS_ID = '0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10';
 const IMPORT_ID = '7d2c9a10-3b4e-4f5a-8c6d-1e2f3a4b5c6d';
+const PHOTO = 'c0535e4be2b79ffd93291305436bf889314e4a3faec05ecffcbb7df31ad9e51a.jpg';
+const OTHER_PHOTO = '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp';
+
+/** A published product as the public catalog read returns it. */
+function publishedRecord(category: string | null, name: string, photo: string | null): Record<string, unknown> {
+  return { id: '4f1c2b7e-0a7d-4c55-9d1e-6b2f8e3a9c10', category, name, variant: null, price: '1000.00', price_note: null, currency: 'COP', description: null, photo };
+}
+
+/** What the public catalog read returns for an active business that never published. */
+const NEVER_PUBLISHED = [{ ...publishedRecord(null, 'x', null), id: null, name: null, currency: null, price: null }];
 
 // Menu values that must never be printed (scenario "What the command prints").
 const menuValues = ['Arepa inventada', 'Jugo inventado', 'Sopa inventada', '7.500', '7500', '12 mil', 'Precio inventado', 'Receta inventada'];
@@ -45,23 +56,33 @@ const invalidFile = JSON.stringify({
 interface FakeDatabase {
   database: DataApi;
   executed: string[];
+  parameters: Record<string, string>[];
   transactions: number;
   rolledBack: number;
 }
 
 function fakeDatabase(
-  options: { business?: Record<string, unknown> | null; failInsert?: boolean; insertResult?: Record<string, unknown>[] } = {},
+  options: {
+    business?: Record<string, unknown> | null;
+    published?: Record<string, unknown>[];
+    failInsert?: boolean;
+    insertResult?: Record<string, unknown>[];
+  } = {},
 ): FakeDatabase {
-  const fake: FakeDatabase = { database: undefined as unknown as DataApi, executed: [], transactions: 0, rolledBack: 0 };
+  const fake: FakeDatabase = { database: undefined as unknown as DataApi, executed: [], parameters: [], transactions: 0, rolledBack: 0 };
   const business =
     options.business === undefined
       ? { name: 'Panadería Ejemplo', import_id: null, revision: null, currency: null, imported_at: null, product_count: 0 }
       : options.business;
-  const execute: Execute = async (sql) => {
+  const execute: Execute = async (sql, parameters = {}) => {
     const statement = sql.trim();
     fake.executed.push(statement);
+    fake.parameters.push(parameters);
     if (statement.includes('LEFT JOIN catalog_imports AS draft')) {
       return business === null ? [] : [business];
+    }
+    if (statement.includes('LEFT JOIN products AS product')) {
+      return options.published ?? NEVER_PUBLISHED;
     }
     if (statement.startsWith('WITH new_import')) {
       if (options.failInsert) {
@@ -116,6 +137,7 @@ describe('scenario "Dry run"', () => {
     expect(output).toEqual([
       'Business: Panadería Ejemplo',
       'Products: 3',
+      'Products keeping a published photo: 0',
       'Doubts: half_name 0, missing_price 1, no_source 0, unverified 0, mismatch 1, unlikely 1',
       'Products that block publishing: 1 (positions 1)',
       'Open draft: none',
@@ -166,9 +188,10 @@ describe('scenario "Applying a valid file"', () => {
       'UPDATE catalog_imports SET',
       'WITH new_import AS',
     ]);
-    expect(output.slice(0, 5)).toEqual([
+    expect(output.slice(0, 6)).toEqual([
       'Business: Panadería Ejemplo',
       'Products: 3',
+      'Products keeping a published photo: 0',
       'Doubts: half_name 0, missing_price 1, no_source 0, unverified 0, mismatch 1, unlikely 1',
       'Products that block publishing: 1 (positions 1)',
       'Open draft: none',
@@ -314,5 +337,86 @@ describe('scenario "What the command prints"', () => {
     for (const value of menuValues) {
       expect(printed()).not.toContain(value);
     }
+  });
+});
+
+describe('requirement "Photos kept by an import"', () => {
+  // "Arepa inventada" is published in the same category with a photo; "Jugo inventado" only in another category.
+  const published = [
+    publishedRecord('Comidas', 'Arepa inventada', null),
+    publishedRecord('Comidas', 'Arepa inventada', PHOTO),
+    publishedRecord('Bebidas', 'Jugo inventado', OTHER_PHOTO),
+  ];
+
+  it('says in the dry run how many products would keep a published photo, and writes nothing (scenario "What the dry run says")', async () => {
+    const fake = fakeDatabase({ published });
+    const { dependencies, output } = fakeDependencies(fake);
+
+    const code = await importCatalog(['dev', BUSINESS_ID, 'menu.json'], dependencies);
+
+    expect(code).toBe(0);
+    expect(output).toContain('Products keeping a published photo: 1');
+    expect(writes(fake)).toEqual([]);
+  });
+
+  it('reads the published photos of that business before it opens the draft', async () => {
+    const fake = fakeDatabase({ published });
+    const { dependencies } = fakeDependencies(fake);
+
+    await importCatalog(['dev', BUSINESS_ID, 'menu.json', '--apply'], dependencies);
+
+    const read = fake.executed.findIndex((sql) => sql.includes('LEFT JOIN products AS product'));
+    const opened = fake.executed.findIndex((sql) => sql.startsWith('WITH new_import'));
+    expect(read).toBeGreaterThan(-1);
+    expect(read).toBeLessThan(opened);
+    expect(fake.parameters[read]).toEqual({ businessId: BUSINESS_ID });
+  });
+
+  it('opens the draft with the kept photos, by category and name (scenario "A new menu over a catalog with photos")', async () => {
+    const fake = fakeDatabase({ published });
+    const { dependencies } = fakeDependencies(fake);
+
+    const code = await importCatalog(['dev', BUSINESS_ID, 'menu.json', '--apply'], dependencies);
+
+    expect(code).toBe(0);
+    const opened = fake.executed.findIndex((sql) => sql.startsWith('WITH new_import'));
+    const items = JSON.parse(fake.parameters[opened]?.items ?? '[]') as { photo: string | null }[];
+    expect(items.map((product) => product.photo)).toEqual([PHOTO, null, null]);
+  });
+
+  it('opens the draft with no photos when the business never published', async () => {
+    const fake = fakeDatabase();
+    const { dependencies } = fakeDependencies(fake);
+
+    await importCatalog(['dev', BUSINESS_ID, 'menu.json', '--apply'], dependencies);
+
+    const opened = fake.executed.findIndex((sql) => sql.startsWith('WITH new_import'));
+    const items = JSON.parse(fake.parameters[opened]?.items ?? '[]') as { photo: string | null }[];
+    expect(items.map((product) => product.photo)).toEqual([null, null, null]);
+  });
+
+  it('refuses a file with a photo field before reading dev (scenario "A file with a photo field")', async () => {
+    const withPhoto = JSON.parse(validFile) as { extraction: { categories: { products: Record<string, unknown>[] }[] } };
+    const [first] = withPhoto.extraction.categories[0]?.products ?? [];
+    if (first !== undefined) {
+      first.photo = PHOTO;
+    }
+    const fake = fakeDatabase({ published });
+    const { dependencies, errors } = fakeDependencies(fake, JSON.stringify(withPhoto));
+
+    const code = await importCatalog(['dev', BUSINESS_ID, 'menu.json', '--apply'], dependencies);
+
+    expect(code).toBe(1);
+    expect(errors.at(-1)).toMatch(/^Refused: /);
+    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(fake.executed).toEqual([]);
+  });
+
+  it('never prints a photo name', async () => {
+    const { dependencies, printed } = fakeDependencies(fakeDatabase({ published }));
+
+    await importCatalog(['dev', BUSINESS_ID, 'menu.json', '--apply'], dependencies);
+
+    expect(printed()).not.toContain(PHOTO.slice(0, 16));
   });
 });

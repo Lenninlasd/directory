@@ -239,6 +239,7 @@ node backend/scripts/import-catalog.ts dev 0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10 
 ```
 Business: Panadería Ejemplo
 Products: 42
+Products keeping a published photo: 12
 Doubts: half_name 1, missing_price 3, no_source 0, unverified 1, mismatch 2, unlikely 2
 Products that block publishing: 3 (positions 7, 15, 30)
 Open draft: none
@@ -251,6 +252,8 @@ A refused file lists every problem with the product's position, from 0, and the 
 Product at position 7, price: must be null or a number from 0 to 9999999999.99 with at most two decimals
 Refused: 1 problem. Nothing was written.
 ```
+
+**Photos of a new menu (add-product-photos, design D-25).** A catalog file has no photos: they are added from the store page. So that a new menu does not lose them, the import gives each product the photo of the business's published product with exactly the same category and name, and the dry run counts them in `Products keeping a published photo`. The size does not matter: a photo of "Napoleón" goes to every size of "Napoleón" in that category, also a new one. A product keeps no photo when its name or category changed in any way, even an accent or a capital letter, or when the business never published. Add those again from the store page after publishing. A file with a `photo` field is refused like any other unknown field.
 
 **2. Apply in `dev`.** The same command with `--apply` discards the business's open draft, if there is one, and opens a new one in one transaction. It prints the same summary and `Applied to dev: a draft with 42 products is open for review.` The published catalog does not change until the draft is published.
 
@@ -287,10 +290,13 @@ Business: Panadería Ejemplo
 Products in dev: 41
 dev fingerprint:  <64 hexadecimal characters>
 prod fingerprint: none
+Photos to copy to prod: 12
 Dry run: nothing was written. Run again with --apply to promote this catalog to prod.
 ```
 
 With `--apply` and `prod` typed, it writes the `dev` products in one `prod` transaction, reads them back, and commits only when their fingerprint is the `dev` one. It then prints `Promoted to prod: 41 products, fingerprint <hash>.` Otherwise it prints `The promotion was rolled back: ...` and `prod` stays as it was. When both fingerprints are already equal, it prints `prod is up to date: it publishes the same catalog as dev. Nothing was written.` Any answer other than `prod` prints `Stopped. prod was not changed.`
+
+**Photos of the catalog (add-product-photos, design D-8, D-13).** A photo is stored once per environment, so the photos of a catalog travel with it. `Photos to copy to prod` counts the photos of the `dev` catalog that the current `prod` catalog does not use yet, each once. After `prod` is typed, and before the transaction, the command copies them one by one through a temporary folder, which it always deletes. It prints only `Photo 3 of 12`. Each copy runs `pnpm dlx wrangler@4.151.1 r2 object get` from `alameda-dev-photos` and `r2 object put` to `alameda-prod-photos`, so it needs `wrangler login` (see "Cloudflare login") and the `prod` bucket (see "Photo storage per environment"). A download took about 2.6 s on 2026-12-18, so count about 5 s per photo. A photo that cannot be read from `dev`, whose content does not match its name, or that cannot be stored in `prod` stops the command with `The photos could not be copied: <reason>. prod was not changed.` The photos copied before the failure stay in the `prod` bucket, unused, and running the command again copies them again. A catalog without photos copies nothing.
 
 **5. Recompute the embeddings.** Publishing and promoting replace the business's product rows, so the new rows have no embedding. Run the embeddings command in `dev` after publishing there, and in `prod` after promoting ("Embeddings" below).
 
@@ -376,6 +382,45 @@ pnpm dlx wrangler@4.151.1 pages project create alameda-dev --production-branch m
 2. Put that URL in `FrontendOrigin` in the `dev` section of `infra/samconfig.toml` (`parameter_overrides`), then run `sam deploy --config-env dev` so the API allows it (CORS).
 3. For `prod`, do the same with `alameda-prod` when the directory launches (002-T10).
 
+### Photo storage per environment (add-product-photos, design D-1, D-7, D-22)
+
+Product photos live in one private Cloudflare R2 bucket per environment, read by the Pages Functions of `frontend/functions/photos/` through the binding `PHOTOS` (infrastructure spec, "Photo storage"). SAM cannot create them, so they are set up once by hand, after the Cloudflare login. No key of R2 exists: the functions use the binding, and the commands use your `wrangler login`.
+
+**1. Enable R2, once for the account.** Cloudflare dashboard → **R2 Object Storage** → enable it. Cloudflare may ask for a payment method even for the free tier (10 GB, 1 million writes, and 10 million reads a month, with free downloads). Until then Wrangler answers `Please enable R2 through the Cloudflare Dashboard. [code: 10042]`.
+
+**2. Create the bucket.**
+
+```
+pnpm dlx wrangler@4.151.1 r2 bucket create alameda-dev-photos
+```
+
+A new bucket is private. Leave it so: do not turn on its `r2.dev` address and do not connect a custom domain (design D-4).
+
+**3. Connect it to the Pages project.** Dashboard → **Workers & Pages** → `alameda-dev` → **Settings** → **Bindings** → **Add** → **R2 bucket**: variable name `PHOTOS`, bucket `alameda-dev-photos`. It takes effect on the next deployment (`infra/deploy.sh dev`).
+
+**4. Store the admin key of `dev` in the Pages project (`dev` only).** `POST /photos` compares the key a browser sends with this secret (design D-22). Copy the key from SSM without showing it:
+
+```
+aws ssm get-parameter --name /alameda/dev/admin-key --with-decryption --query Parameter.Value --output text | pbcopy
+```
+
+Then dashboard → `alameda-dev` → **Settings** → **Variables and Secrets** → **Add** → type **Secret** (encrypted), name `ADMIN_KEY`, paste the value, and save. Clear the clipboard afterwards (`pbcopy < /dev/null`). The value never goes into a file, the chat, or the repository. It takes effect on the next deployment.
+
+**`prod`.** When `finish-mvp-rollout` creates it, repeat steps 2 and 3 with `alameda-prod-photos` and `alameda-prod`, before the first promotion of a catalog with photos. Skip step 4: without `ADMIN_KEY`, `POST /photos` answers `404`, which is how `prod` refuses uploads.
+
+**Withdrawing a photo.** When a business asks to remove a photo (infrastructure spec, "Withdrawing a photo"):
+
+1. Remove it from its products with `PUT /businesses/{id}/catalog/photo` in `dev`, with the ids of the product's rows and `"photo": null` (business-catalog spec, "Product photo update").
+2. Promote the catalog (`promote-catalog`), so `prod` no longer names it.
+3. Delete the file from both buckets by its name, which is the `photo` value it had:
+
+   ```
+   pnpm dlx wrangler@4.151.1 r2 object delete alameda-dev-photos/<name> --remote
+   pnpm dlx wrangler@4.151.1 r2 object delete alameda-prod-photos/<name> --remote
+   ```
+
+Copies in Cloudflare's cache and in browsers last 7 days at most (design D-6).
+
 ### Secret parameters (edit-opening-hours-with-natural-language, design D-8; add-directory-assistant)
 
 The editing routes need two secrets per environment, and the directory assistant needs the Voyage AI key too. CloudFormation cannot create `SecureString` parameters, so each one is stored once by hand from your terminal. Their values never go into a file, the template, or the Lambda environment variables, which hold only the parameter names (`ADMIN_KEY_PARAMETER`, `ANTHROPIC_API_KEY_PARAMETER`, `VOYAGE_API_KEY_PARAMETER`).
@@ -421,7 +466,7 @@ unset VOYAGE_KEY
 
 The embeddings command reads it with your own credentials, and the assistant's Lambda reads it with its role.
 
-**Rotating a key.** Run the same `put-parameter` command again; `--overwrite` replaces the value. Nothing caches it, so the next request uses the new value, with no deploy (design D-8). After rotating the admin key, the browser gets a `401` on its next request, forgets the old key, and asks for the new one. For the Anthropic key, create the new key first, store it, check one interpretation (see Verification), and only then delete the old key in the Console.
+**Rotating a key.** Run the same `put-parameter` command again; `--overwrite` replaces the value. Nothing caches it, so the next request uses the new value, with no deploy (design D-8). After rotating the admin key, the browser gets a `401` on its next request, forgets the old key, and asks for the new one. The admin key of `dev` has a second copy, the secret `ADMIN_KEY` of the `alameda-dev` Pages project (see "Photo storage per environment"): replace it too, then run `infra/deploy.sh dev` so the photo function reads it. Until both copies match, one of the two steps of a photo upload answers `401` (add-product-photos, design risks). For the Anthropic key, create the new key first, store it, check one interpretation (see Verification), and only then delete the old key in the Console.
 
 ### Spending limits of the providers (add-directory-assistant)
 
@@ -699,3 +744,54 @@ The file stays outside the repository: `node backend/scripts/import-businesses.t
 | "Ver más" / "Ver menos" and every new link, with the keyboard | Each can be reached with Tab and activated with Enter; focus stays on the button after it toggles | Passed (2026-11-23), checked by the owner |
 | Text contrast of the new texts | AA | Passed (2026-11-23), checked by the owner |
 | The owner's review of the imported businesses in `dev` | The owner says in chat whether they can go to `prod` | Approved for `prod` (2026-11-23): the 52 businesses of the file with SHA-256 `937c0de2a11e10d4e36646a521928028aa34a88b9e6020721dd4225560e59930`. `prod` is loaded in `finish-mvp-rollout`, task 2.1 |
+
+### Product photos in `dev` (add-product-photos)
+
+#### Photo storage (task 1.1, infrastructure spec, "Photo storage" and "Least privilege and secrets")
+
+| Check | Expected | Result |
+|---|---|---|
+| `pnpm dlx wrangler@4.151.1 r2 bucket list` | Lists `alameda-dev-photos` | Passed (2026-12-17): created on 2026-12-17 |
+| `pnpm dlx wrangler@4.151.1 r2 bucket dev-url get alameda-dev-photos` | Public access through `r2.dev` is off | Passed (2026-12-17): "Public access via the r2.dev URL is disabled" |
+| `pnpm dlx wrangler@4.151.1 r2 bucket domain list alameda-dev-photos` | No custom domain | Passed (2026-12-17): none connected |
+| `alameda-dev` → **Settings** → **Bindings** (Production) | The R2 binding `PHOTOS` to `alameda-dev-photos` | Passed (2026-12-17), checked by the owner |
+| `pnpm dlx wrangler@4.151.1 pages secret list --project-name alameda-dev` | `ADMIN_KEY` in the production environment, encrypted; only its name is shown | Passed (2026-12-17): "ADMIN_KEY: Value Encrypted" |
+
+#### Photo serving (task 1.2, infrastructure spec, "Photo storage" and "Frontend hosting")
+
+Checked on the deployment of commit `3f4a492` to `alameda-dev`, with one invented 800 × 800 px JPEG of 11,167 bytes (a flat colour square, no real photo) uploaded by hand with `pnpm dlx wrangler@4.151.1 r2 object put alameda-dev-photos/<name> --file <file> --content-type image/jpeg --remote`. Its name is `7164fcc33d879f1fb1750b05dee80bc402f69febaeee71b4dd24b01afa510271.jpg`.
+
+| Check | Expected | Result |
+|---|---|---|
+| `pnpm dlx wrangler@4.151.1 pages functions build` from `frontend/`, with stdin from `/dev/null` as in `infra/deploy.sh` | Wrangler bundles the function through `pnpm dlx` (design risk) | Passed (2026-12-17): "Compiled Worker successfully"; the generated `_routes.json` includes only `/photos/*` |
+| `curl -i "$FRONTEND_URL/photos/<name>"` | `200`, `Content-Type: image/jpeg`, `X-Content-Type-Options: nosniff`, `Cache-Control: public, max-age=604800, immutable`, and the uploaded bytes | Passed (2026-12-17): the bytes are identical to the file |
+| `curl -i` for an unknown name of the right form, `/photos`, `/photos/`, `/photos/a/b`, and `/photos/x/<name>` | `404`, no body, `Cache-Control: no-store`, never the app's page | Passed (2026-12-17) |
+| `curl -i "$FRONTEND_URL/store/x"` and `curl -i "$FRONTEND_URL/"` | `200` with the app's page | Passed (2026-12-17) |
+
+#### Photo upload route (task 1.3, infrastructure spec, "Photo upload route")
+
+Checked on the deployment of commit `3726c15` to `alameda-dev`, with a second invented 800 × 800 px JPEG of 11,117 bytes (a flat colour square). The admin key was read from SSM into a shell variable and passed to `curl` without being printed: `key=$(aws ssm get-parameter --name /alameda/dev/admin-key --with-decryption --query Parameter.Value --output text)`, then `unset key`.
+
+| Check | Expected | Result |
+|---|---|---|
+| `pnpm dlx wrangler@4.151.1 pages functions build --cwd frontend` | `_routes.json` includes `/photos` and `/photos/*` only | Passed (2026-12-17) |
+| `curl -X POST -H "Authorization: Bearer $key" --data-binary @<file> "$FRONTEND_URL/photos"` | `201` with `{ "photo": "<sha256>.jpg" }`, the SHA-256 of the file | Passed (2026-12-17): `a6fe9caf5cda9ee5a2ea7ed5a7c3e1d3f106e23a93c1c6fff136ae1672d79c6d.jpg` |
+| The same bytes sent again | `201` with the same name | Passed (2026-12-17) |
+| A PNG with the right key | `400` with `{ "error": "invalid_photo" }` | Passed (2026-12-17) |
+| A wrong key, and no key | `401` with `{ "error": "unauthorized" }` | Passed (2026-12-17) |
+| `curl -i "$FRONTEND_URL/photos/<name>"` for the stored name | `200`, `image/jpeg`, and the sent bytes | Passed (2026-12-17): the bytes are identical to the file |
+| `GET /photos` | `404` from the catch-all of task 1.2, not the app's page | Passed (2026-12-17) |
+| `POST /photos` on `wrangler pages dev` without `ADMIN_KEY`, as `prod` | `404` with no body | Passed (2026-12-17) |
+
+#### Product photo route (task 2.4, business-catalog spec, "Product photo update" and "Content fingerprint")
+
+Checked on the deployment of commit `4b7a37c` to `alameda-dev`, which also applied migrations `015` and `016`. The seed business Café del Río (`00000000-0000-4000-8000-000000000008`) got an invented catalog of three products: "Pan de bono" in "Panes", and two sizes of "Napoleón" in "Postres". The photo is the one stored in task 1.3. The admin key was handled as in task 1.3. The stored fingerprint was compared with one computed from the products by `findPublishedCatalog` and `contentFingerprint`, run from a file outside the repository.
+
+| Check | Expected | Result |
+|---|---|---|
+| `import-catalog.ts dev <id> <file> --apply`, then publish the draft | `200`; the catalog has three products with no photo | Passed (2026-12-18) |
+| `PUT /businesses/{id}/catalog/photo` with the two ids of "Napoleón" and the photo name | `200` with `{ currency, products }`; both sizes have the photo, "Pan de bono" has none, and no id, price, or text changed; `GET /businesses/{id}/catalog` shows the same | Passed (2026-12-18) |
+| Stored fingerprint against the one computed from the products | Equal, and different from the one before the photo | Passed (2026-12-18) |
+| A photo name of another form, an id that is not published, an unknown business, and no key | `400 invalid_photo`, `409 catalog_changed`, `404 not_found`, `401 unauthorized` | Passed (2026-12-18) |
+| Import the file again, then give the photo to "Pan de bono" | The open draft's "Pan de bono" has the photo and its revision is 1 higher; publishing the old revision answers `409 draft_changed`, the new one `200`, and the published "Pan de bono" keeps the photo; the stored fingerprint equals the computed one | Passed (2026-12-18). The two "Napoleón" lost their photo on that publish, since the import does not keep photos until task 3.1 |
+| CloudWatch Logs of `alameda-dev-api` for the requests above | One line per request with the route, outcome, and latency; the photo name appears in none | Passed (2026-12-18) |
