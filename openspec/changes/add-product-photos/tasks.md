@@ -54,7 +54,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Document in `infra/README.md` how a new menu keeps the photos, and when it does not.
   - Verify: the tests pass, and `catalogFile.ts` has no change.
 
-- [ ] 3.2 Copy the photos in `promote-catalog`, with `backend/scripts/photoStorage.ts` (business-catalog spec, "Catalog promotion"; design D-8, D-12, D-13).
+- [x] 3.2 Copy the photos in `promote-catalog`, with `backend/scripts/photoStorage.ts` (business-catalog spec, "Catalog promotion"; design D-8, D-12, D-13).
   - Tests first:
     - `backend/test/scripts/photoStorage.test.ts`, with an injected process runner: the exact arguments of the download and the upload, with `--remote` and the content type, and a failed process is an error that names no path;
     - `backend/test/repositories/catalogPromotionRepository.test.ts`: products are read and written with their photo;

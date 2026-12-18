@@ -6,6 +6,7 @@ import {
   readCurrency,
   readInteger,
   readNullableString,
+  readPhoto,
   readPrice,
   readString,
   unexpected,
@@ -42,7 +43,8 @@ LEFT JOIN LATERAL (
 WHERE business.google_place_id = :googlePlaceId AND business.is_active = true
 `;
 
-// The price is the database's text, which the fingerprint uses as is (design D-12).
+// The price is the database's text, which the fingerprint uses as is (design D-12). The photo is part of the
+// fingerprint too, and its file is copied to prod's storage (add-product-photos design D-12, D-13).
 const FIND_IMPORT_PRODUCTS_SQL = `
 SELECT
   position AS position,
@@ -52,7 +54,8 @@ SELECT
   price::text AS price,
   price_note AS price_note,
   currency AS currency,
-  description AS description
+  description AS description,
+  photo AS photo
 FROM products WHERE import_id = CAST(:importId AS uuid)
 ORDER BY position
 `;
@@ -76,11 +79,11 @@ DELETE FROM products WHERE business_id = CAST(:businessId AS uuid)
 // checked on 2026-12-02"). A price travels as the database's text, such as "2500.00".
 const INSERT_PRODUCTS_SQL = `
 WITH new_products AS (
-  INSERT INTO products (business_id, import_id, position, category, name, variant, price, price_note, currency, description)
+  INSERT INTO products (business_id, import_id, position, category, name, variant, price, price_note, currency, description, photo)
   SELECT CAST(:businessId AS uuid), CAST(:importId AS uuid), item.position, item.category, item.name, item.variant,
-    item.price, item.price_note, item.currency, item.description
+    item.price, item.price_note, item.currency, item.description, item.photo
   FROM jsonb_to_recordset(CAST(:products AS jsonb))
-    AS item(position integer, category text, name text, variant text, price numeric, price_note text, currency text, description text)
+    AS item(position integer, category text, name text, variant text, price numeric, price_note text, currency text, description text, photo text)
   RETURNING 1
 )
 SELECT count(*)::integer AS product_count FROM new_products
@@ -148,6 +151,7 @@ export async function findImportProducts(execute: Execute, importId: string): Pr
     priceNote: readNullableString(record, 'price_note'),
     currency: readCurrency(record, 'currency'),
     description: readNullableString(record, 'description'),
+    photo: readPhoto(record, 'photo'),
   }));
 }
 
@@ -187,6 +191,7 @@ export async function replaceProducts(
     price_note: product.priceNote,
     currency: product.currency,
     description: product.description,
+    photo: product.photo ?? null,
   }));
   const [record] = await execute(INSERT_PRODUCTS_SQL, {
     businessId: replacement.businessId,

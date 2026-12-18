@@ -290,10 +290,13 @@ Business: Panadería Ejemplo
 Products in dev: 41
 dev fingerprint:  <64 hexadecimal characters>
 prod fingerprint: none
+Photos to copy to prod: 12
 Dry run: nothing was written. Run again with --apply to promote this catalog to prod.
 ```
 
 With `--apply` and `prod` typed, it writes the `dev` products in one `prod` transaction, reads them back, and commits only when their fingerprint is the `dev` one. It then prints `Promoted to prod: 41 products, fingerprint <hash>.` Otherwise it prints `The promotion was rolled back: ...` and `prod` stays as it was. When both fingerprints are already equal, it prints `prod is up to date: it publishes the same catalog as dev. Nothing was written.` Any answer other than `prod` prints `Stopped. prod was not changed.`
+
+**Photos of the catalog (add-product-photos, design D-8, D-13).** A photo is stored once per environment, so the photos of a catalog travel with it. `Photos to copy to prod` counts the photos of the `dev` catalog that the current `prod` catalog does not use yet, each once. After `prod` is typed, and before the transaction, the command copies them one by one through a temporary folder, which it always deletes. It prints only `Photo 3 of 12`. Each copy runs `pnpm dlx wrangler@4.151.1 r2 object get` from `alameda-dev-photos` and `r2 object put` to `alameda-prod-photos`, so it needs `wrangler login` (see "Cloudflare login") and the `prod` bucket (see "Photo storage per environment"). A download took about 2.6 s on 2026-12-18, so count about 5 s per photo. A photo that cannot be read from `dev`, whose content does not match its name, or that cannot be stored in `prod` stops the command with `The photos could not be copied: <reason>. prod was not changed.` The photos copied before the failure stay in the `prod` bucket, unused, and running the command again copies them again. A catalog without photos copies nothing.
 
 **5. Recompute the embeddings.** Publishing and promoting replace the business's product rows, so the new rows have no embedding. Run the embeddings command in `dev` after publishing there, and in `prod` after promoting ("Embeddings" below).
 
