@@ -239,6 +239,7 @@ node backend/scripts/import-catalog.ts dev 0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10 
 ```
 Business: Panadería Ejemplo
 Products: 42
+Products keeping a published photo: 12
 Doubts: half_name 1, missing_price 3, no_source 0, unverified 1, mismatch 2, unlikely 2
 Products that block publishing: 3 (positions 7, 15, 30)
 Open draft: none
@@ -251,6 +252,8 @@ A refused file lists every problem with the product's position, from 0, and the 
 Product at position 7, price: must be null or a number from 0 to 9999999999.99 with at most two decimals
 Refused: 1 problem. Nothing was written.
 ```
+
+**Photos of a new menu (add-product-photos, design D-25).** A catalog file has no photos: they are added from the store page. So that a new menu does not lose them, the import gives each product the photo of the business's published product with exactly the same category and name, and the dry run counts them in `Products keeping a published photo`. The size does not matter: a photo of "Napoleón" goes to every size of "Napoleón" in that category, also a new one. A product keeps no photo when its name or category changed in any way, even an accent or a capital letter, or when the business never published. Add those again from the store page after publishing. A file with a `photo` field is refused like any other unknown field.
 
 **2. Apply in `dev`.** The same command with `--apply` discards the business's open draft, if there is one, and opens a new one in one transaction. It prints the same summary and `Applied to dev: a draft with 42 products is open for review.` The published catalog does not change until the draft is published.
 

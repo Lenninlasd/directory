@@ -3,14 +3,22 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createDataApi, type DataApi } from '../src/db/dataApi.ts';
 import { reviewDraft, type PriceDoubt } from '../src/domain/catalogDoubts.ts';
+import type { DraftItem } from '../src/domain/catalogItem.ts';
+import { keepPublishedPhotos } from '../src/domain/keptPhotos.ts';
 import { checkCatalogFile, formatCatalogProblem, type CatalogFile } from '../src/import/catalogFile.ts';
-import { findCatalogBusiness, openDraft, type CatalogBusiness } from '../src/repositories/catalogRepository.ts';
+import {
+  findCatalogBusiness,
+  findPublicCatalog,
+  openDraft,
+  type CatalogBusiness,
+} from '../src/repositories/catalogRepository.ts';
 import { describeError, readStackSettingsWithAwsCli, REGION, type StackSettings } from './migrate.ts';
 
 /**
  * Stores a catalog file exported by catalog-lab as the draft of one active business of `dev`, through the RDS
  * Data API with the developer's AWS credentials (business-catalog spec, "Catalog import command"; add-catalog-api
- * design D-1 and D-11). Without `--apply` it is a dry run. Catalogs reach `prod` only with promote-catalog.
+ * design D-1 and D-11). Each product keeps the photo of the published product with the same category and name
+ * ("Photos kept by an import"; add-product-photos design D-25). Without `--apply` it is a dry run. Catalogs reach `prod` only with promote-catalog.
  * The file stays outside the repository, and the command never prints a value of the menu.
  *
  * Usage: node backend/scripts/import-catalog.ts dev <business-id> <file> [--apply]
@@ -33,7 +41,7 @@ export interface CatalogImportDependencies {
 class RollbackReason extends Error {}
 
 /** The summary of a dry run and of an applied file: the business's name, counts, and positions only. */
-function summaryLines(business: CatalogBusiness, file: CatalogFile): string[] {
+function summaryLines(business: CatalogBusiness, file: CatalogFile, products: DraftItem[]): string[] {
   const review = reviewDraft(file.products, file.currency);
   const counts = DOUBT_ORDER.map((doubt) => {
     const count = review.doubts.filter((doubts) => doubts.includes(doubt)).length;
@@ -43,6 +51,7 @@ function summaryLines(business: CatalogBusiness, file: CatalogFile): string[] {
   return [
     `Business: ${business.name}`,
     `Products: ${file.products.length}`,
+    `Products keeping a published photo: ${products.filter((product) => product.photo != null).length}`,
     `Doubts: ${counts.join(', ')}`,
     `Products that block publishing: ${blocking.length}${blocking.length > 0 ? ` (positions ${blocking.join(', ')})` : ''}`,
     business.draft === null
@@ -104,9 +113,14 @@ export async function importCatalog(args: string[], dependencies: CatalogImportD
 
   let database: DataApi;
   let business: CatalogBusiness | null;
+  let products: DraftItem[];
   try {
     database = dependencies.createDatabase(await dependencies.readStackSettings('alameda-dev'));
     business = await findCatalogBusiness(database.execute, businessId);
+    // Read before the draft is opened (design D-25). `null` only when the business stopped being active, which
+    // opening the draft then refuses.
+    const published = business === null ? null : await findPublicCatalog(database.execute, businessId);
+    products = keepPublishedPhotos(file.products, published?.products ?? []);
   } catch (error) {
     // Reading never quotes a stored value: the repository's errors name the column only.
     dependencies.logError(describeError(error));
@@ -117,7 +131,7 @@ export async function importCatalog(args: string[], dependencies: CatalogImportD
     return 1;
   }
 
-  summaryLines(business, file).forEach((line) => dependencies.log(line));
+  summaryLines(business, file, products).forEach((line) => dependencies.log(line));
   if (!apply) {
     dependencies.log('Dry run: nothing was written. Run again with --apply to open this draft.');
     return 0;
@@ -126,7 +140,7 @@ export async function importCatalog(args: string[], dependencies: CatalogImportD
   let productCount: number;
   try {
     productCount = await database.inTransaction(async (execute) => {
-      const opened = await openDraft(execute, { businessId, ...fileRecord(file) });
+      const opened = await openDraft(execute, { businessId, ...fileRecord(file), products });
       if (opened === null) {
         throw new RollbackReason('the business is no longer active in dev');
       }
@@ -150,7 +164,7 @@ export async function importCatalog(args: string[], dependencies: CatalogImportD
   return 0;
 }
 
-/** The values of the import record and the products of a checked file. */
+/** The values of the import record of a checked file. Its products come with their kept photos. */
 function fileRecord(file: CatalogFile) {
   return {
     model: file.model,
@@ -158,7 +172,6 @@ function fileRecord(file: CatalogFile) {
     sourceKind: file.sourceKind,
     sourceSha256: file.sourceSha256,
     currency: file.currency,
-    products: file.products,
   };
 }
 

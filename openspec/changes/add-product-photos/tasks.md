@@ -49,7 +49,7 @@ These tasks start only after the owner approves the whole change in chat and the
 
 ## 3. The commands
 
-- [ ] 3.1 Keep the published photos in `import-catalog` (business-catalog spec, "Photos kept by an import"; design D-25).
+- [x] 3.1 Keep the published photos in `import-catalog` (business-catalog spec, "Photos kept by an import"; design D-25).
   - Tests first, in a new `backend/test/domain/keptPhotos.test.ts` for the pure rule: same category and name keeps the photo for every size, also a size that is not published; the first published row by position that has a photo decides; another name or category gets none. In `backend/test/scripts/importCatalog.test.ts`: the draft gets the kept photos, the dry run prints how many and writes nothing, and a file with a `photo` field is still refused.
   - Document in `infra/README.md` how a new menu keeps the photos, and when it does not.
   - Verify: the tests pass, and `catalogFile.ts` has no change.
