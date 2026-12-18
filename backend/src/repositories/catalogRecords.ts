@@ -1,4 +1,5 @@
 import type { CatalogCurrency } from '../domain/catalogPrice.ts';
+import { isPhotoName } from '../domain/photoName.ts';
 
 /**
  * Readers of the records the RDS Data API returns for the catalog tables, shared by `catalogRepository.ts` and
@@ -45,6 +46,21 @@ export function readBoolean(record: Record<string, unknown>, column: string): bo
 export function readCurrency(record: Record<string, unknown>, column: string): CatalogCurrency {
   const value = record[column];
   if (value !== 'COP' && value !== 'EUR') {
+    throw unexpected(column);
+  }
+  return value;
+}
+
+/**
+ * A photo's stored name, or `null` (add-product-photos design D-10). The database already checks its form; this
+ * keeps a malformed value from reaching a response or a fingerprint.
+ */
+export function readPhoto(record: Record<string, unknown>, column: string): string | null {
+  const value = record[column];
+  if (value === null) {
+    return null;
+  }
+  if (!isPhotoName(value)) {
     throw unexpected(column);
   }
   return value;

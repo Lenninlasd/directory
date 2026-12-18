@@ -35,6 +35,8 @@ export interface DraftItemView {
   price: number | null;
   priceNote: string | null;
   description: string | null;
+  /** The stored name of its photo, or `null` (business-catalog spec, "Reading the draft"). */
+  photo: string | null;
   excluded: boolean;
   edited: boolean;
   doubts: PriceDoubt[];
@@ -95,6 +97,7 @@ function toDraftView(draft: StoredDraft): DraftView {
       price: item.price,
       priceNote: item.priceNote,
       description: item.description,
+      photo: item.photo,
       excluded: item.excluded,
       edited: item.edited,
       doubts: review.doubts[index] ?? [],
@@ -130,7 +133,10 @@ function readSavedItem(body: unknown): (SavedProductFields & { excluded: boolean
   return result.valid ? { ...result.product, excluded: body.excluded } : null;
 }
 
-/** The product's values the fingerprint covers, with the price as the database's text (design D-8, D-12). */
+/**
+ * The product's values the fingerprint covers, with the price as the database's text (design D-8, D-12), and its
+ * photo, which the fingerprint adds only when there is one (add-product-photos design D-12).
+ */
 function toFingerprintProduct(item: StoredDraftItem, currency: CatalogCurrency): FingerprintProduct {
   return {
     position: item.position,
@@ -141,6 +147,7 @@ function toFingerprintProduct(item: StoredDraftItem, currency: CatalogCurrency):
     priceNote: item.priceNote,
     currency,
     description: item.description,
+    photo: item.photo,
   };
 }
 

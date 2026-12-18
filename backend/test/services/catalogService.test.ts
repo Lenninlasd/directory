@@ -10,7 +10,10 @@ import {
 } from '../../src/services/catalogService.ts';
 
 // business-catalog spec, "Public catalog", "Reading the draft", "Saving a draft product", and "Publishing a
-// catalog"; add-catalog-api design D-3, D-6, D-7, and D-8. Every product here is invented.
+// catalog"; add-catalog-api design D-3, D-6, D-7, and D-8; add-product-photos design D-10 to D-12. Every product and
+// photo name here is invented.
+
+const PHOTO = 'c0535e4be2b79ffd93291305436bf889314e4a3faec05ecffcbb7df31ad9e51a.jpg';
 
 const BUSINESS_ID = '0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10';
 const IMPORT_ID = '7d2c9a10-3b4e-4f5a-8c6d-1e2f3a4b5c6d';
@@ -25,6 +28,7 @@ function storedItem(overrides: Partial<StoredDraftItem> = {}): StoredDraftItem {
     price: 8000,
     priceNote: null,
     description: null,
+    photo: null,
     excluded: false,
     edited: false,
     databasePrice: '8000.00',
@@ -56,7 +60,9 @@ function business(draft: StoredDraft | null): CatalogBusiness {
 
 const publicCatalog: PublicCatalog = {
   currency: 'COP',
-  products: [{ id: '4f1c2b7e-0a7d-4c55-9d1e-6b2f8e3a9c10', category: 'Bebidas', name: 'Limonada', variant: null, price: 8000, priceNote: null, description: null }],
+  products: [
+    { id: '4f1c2b7e-0a7d-4c55-9d1e-6b2f8e3a9c10', category: 'Bebidas', name: 'Limonada', variant: null, price: 8000, priceNote: null, description: null, photo: null },
+  ],
 };
 
 /** Repository fakes around one stored draft; `draft: null` is an active business with no draft. */
@@ -134,11 +140,17 @@ describe('readCatalogDraft', () => {
         revision: 0,
         canPublish: false,
         items: [
-          { position: 0, category: 'Bebidas', name: 'Limonada', variant: null, priceText: '8.000', price: 8000, priceNote: null, description: null, excluded: false, edited: false, doubts: [] },
-          { position: 1, category: 'Bebidas', name: 'Jugo natural', variant: 'Lulo', priceText: '12 mil', price: 12, priceNote: null, description: null, excluded: false, edited: false, doubts: ['mismatch', 'unlikely'] },
+          { position: 0, category: 'Bebidas', name: 'Limonada', variant: null, priceText: '8.000', price: 8000, priceNote: null, description: null, photo: null, excluded: false, edited: false, doubts: [] },
+          { position: 1, category: 'Bebidas', name: 'Jugo natural', variant: 'Lulo', priceText: '12 mil', price: 12, priceNote: null, description: null, photo: null, excluded: false, edited: false, doubts: ['mismatch', 'unlikely'] },
         ],
       },
     });
+  });
+
+  it('returns the photo name of each product, or null (business-catalog spec, "Reading the draft")', async () => {
+    const outcome = await readCatalogDraft({ id: BUSINESS_ID }, fakeDependencies({ draft: storedDraft([storedItem({ photo: PHOTO }), jugo]) }));
+
+    expect(outcome.status === 'found' && outcome.draft.items.map((item) => item.photo)).toEqual([PHOTO, null]);
   });
 });
 
@@ -167,12 +179,22 @@ describe('saveCatalogDraftItem', () => {
     ['a price with three decimals', { ...validFields, price: 1.005 }],
     ['a price note of 121 characters', { ...validFields, price: null, priceNote: 'a'.repeat(121) }],
     ['a price and a price note', { ...validFields, priceNote: 'Consultar' }],
+    ['a photo field', { ...validFields, photo: PHOTO }],
   ])('answers invalid_item for %s, and never reaches the repository', async (_case, body) => {
     const dependencies = fakeDependencies();
     const fields = typeof body === 'object' && body !== null && !Array.isArray(body) ? JSON.parse(JSON.stringify(body)) : body;
 
     await expect(save(dependencies, fields)).resolves.toEqual({ status: 'invalid_item' });
     expect(repositoryCalls(dependencies)).toBe(0);
+  });
+
+  it('keeps the photo: the saved fields have none, and the draft read again shows it (scenario "The photo is kept")', async () => {
+    const dependencies = fakeDependencies({ draft: storedDraft([storedItem(), { ...jugo, photo: PHOTO }]) });
+
+    const outcome = await save(dependencies, validFields);
+
+    expect(dependencies.saveDraftItem.mock.calls[0]?.[2]).not.toHaveProperty('photo');
+    expect(outcome.status === 'saved' && outcome.draft.items[1]?.photo).toBe(PHOTO);
   });
 
   it('checks the body before the business (scenario "Order of the checks when saving")', async () => {
@@ -279,6 +301,18 @@ describe('publishCatalogDraft', () => {
     ]);
     expect(dependencies.publishDraft).toHaveBeenCalledExactlyOnceWith({ businessId: BUSINESS_ID, revision: 4, contentSha256: expected });
     expect(outcome).toEqual({ status: 'published', catalog: publicCatalog });
+  });
+
+  it('covers the photos in the fingerprint it publishes with (add-product-photos design D-12)', async () => {
+    const dependencies = publishable([storedItem({ photo: PHOTO }), corrected], 4);
+
+    await publish(dependencies, 4);
+
+    const expected = contentFingerprint([
+      { position: 0, category: 'Bebidas', name: 'Limonada', variant: null, price: '8000.00', priceNote: null, currency: 'COP', description: null, photo: PHOTO },
+      { position: 1, category: 'Bebidas', name: 'Jugo natural', variant: 'Lulo', price: '12000.00', priceNote: null, currency: 'COP', description: null },
+    ]);
+    expect(dependencies.publishDraft).toHaveBeenCalledExactlyOnceWith({ businessId: BUSINESS_ID, revision: 4, contentSha256: expected });
   });
 
   it('answers draft_changed when the draft changed between the read and the publish', async () => {

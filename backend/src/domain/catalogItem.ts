@@ -33,6 +33,12 @@ export interface DraftItem extends DraftProduct {
   excluded: boolean;
   /** Saved by the admin, who typed its price. */
   edited: boolean;
+  /**
+   * The stored name of its photo (business-catalog spec, "Photo upload"). Left out for a product of the catalog
+   * file, which has none; an import gives it the published one with "Photos kept by an import", and it changes
+   * only with "Product photo update" (add-product-photos design D-10, D-25).
+   */
+  photo?: string | null;
 }
 
 /** What the admin may change in a product under review: everything but the price text, which is kept. */

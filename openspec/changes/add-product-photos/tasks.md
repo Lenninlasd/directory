@@ -33,7 +33,7 @@ These tasks start only after the owner approves the whole change in chat and the
   - Tests first, in `backend/test/domain/catalogFingerprint.test.ts`: the new example of the spec gives its list and its SHA-256; the existing example is unchanged; a changed, added, or removed photo changes the fingerprint.
   - Verify: the tests pass, and no existing expected fingerprint was edited.
 
-- [ ] 2.3 Carry the photo through the draft, publishing, and the public catalog: `catalogItem.ts`, `catalogRepository.ts`, and `catalogService.ts` (business-catalog spec, "Reading the draft", "Saving a draft product", and "Public catalog"; design D-10, D-11).
+- [x] 2.3 Carry the photo through the draft, publishing, and the public catalog: `catalogItem.ts`, `catalogRepository.ts`, and `catalogService.ts` (business-catalog spec, "Reading the draft", "Saving a draft product", and "Public catalog"; design D-10, D-11).
   - Tests first:
     - `backend/test/repositories/catalogRepository.test.ts`: the draft is inserted with its photos, publishing copies them, the saved product's `UPDATE` does not name the column, and a malformed value is refused like any other column;
     - `backend/test/services/catalogService.test.ts`: the draft view has `photo`, the published fingerprint covers it, and saving a product keeps it;

@@ -13,8 +13,11 @@ import {
 } from '../src/services/catalogService.ts';
 
 // business-catalog spec, "Public catalog", "Admin catalog routes", "Reading the draft", "Saving a draft product",
-// and "Publishing a catalog"; add-catalog-api design D-6, D-7, D-8, and D-13. The routes run the real service
-// over an in-memory repository. Every product here is invented.
+// and "Publishing a catalog"; add-catalog-api design D-6, D-7, D-8, and D-13; add-product-photos design D-10 to D-12.
+// The routes run the real service over an in-memory repository. Every product and photo name here is invented.
+
+/** The photo name of the spec's examples. */
+const PHOTO = 'c0535e4be2b79ffd93291305436bf889314e4a3faec05ecffcbb7df31ad9e51a.jpg';
 
 const BUSINESS_ID = '0b9d6f3e-6a2c-4c8e-9a51-3f0e2d7c1b4a';
 const OTHER_ID = '5e4d3c2b-1a09-4f8e-8d7c-6b5a49382716';
@@ -35,6 +38,7 @@ function storedItem(values: Partial<StoredDraftItem> & Pick<StoredDraftItem, 'po
     price: null,
     priceNote: null,
     description: null,
+    photo: null,
     excluded: false,
     edited: false,
     ...values,
@@ -102,6 +106,7 @@ function fakeRepository(store: Store): CatalogDependencies {
           price: item.price,
           priceNote: item.priceNote,
           description: item.description,
+          photo: item.photo,
         }));
       store.published = { currency: draft.currency, products };
       store.publishedFingerprint = contentSha256;
@@ -194,8 +199,17 @@ describe('GET /businesses/{id}/catalog (scenario "A published catalog")', () => 
   const published: PublicCatalog = {
     currency: 'COP',
     products: [
-      { id: '4f1c2b7e-0a7d-4c55-9d1e-6b2f8e3a9c10', category: 'Bebidas', name: 'Limonada', variant: null, price: 8000, priceNote: null, description: null },
-      { id: '9a3d5e21-7c4b-4f0e-8b6a-2d1c0f9e8a77', category: 'Almuerzos', name: 'Sopa del día', variant: null, price: null, priceNote: 'Precio del día', description: null },
+      { id: '4f1c2b7e-0a7d-4c55-9d1e-6b2f8e3a9c10', category: 'Bebidas', name: 'Limonada', variant: null, price: 8000, priceNote: null, description: null, photo: PHOTO },
+      {
+        id: '9a3d5e21-7c4b-4f0e-8b6a-2d1c0f9e8a77',
+        category: 'Almuerzos',
+        name: 'Sopa del día',
+        variant: null,
+        price: null,
+        priceNote: 'Precio del día',
+        description: null,
+        photo: null,
+      },
     ],
   };
 
@@ -208,12 +222,14 @@ describe('GET /businesses/{id}/catalog (scenario "A published catalog")', () => 
     expect(response.json()).toEqual(published);
   });
 
-  it('gives each product exactly seven fields, never a price text or a doubt', async () => {
+  it('gives each product exactly eight fields, the photo as a name or null, never a price text or a doubt', async () => {
     const response = await readCatalog(fakes({ published }));
 
-    for (const product of response.json().products as Record<string, unknown>[]) {
-      expect(Object.keys(product).sort()).toEqual(['category', 'description', 'id', 'name', 'price', 'priceNote', 'variant']);
+    const products = response.json().products as Record<string, unknown>[];
+    for (const product of products) {
+      expect(Object.keys(product).sort()).toEqual(['category', 'description', 'id', 'name', 'photo', 'price', 'priceNote', 'variant']);
     }
+    expect(products.map((product) => product.photo)).toEqual([PHOTO, null]);
   });
 
   it('writes no log line for a successful read', async () => {
@@ -332,7 +348,7 @@ describe.each(adminRoutes)('admin catalog rules on %s', (_name, route, send) => 
 
 describe('GET /businesses/{id}/catalog/draft (requirement "Reading the draft")', () => {
   it('returns the body of the scenario "A draft with a doubt"', async () => {
-    const app = fakes();
+    const app = fakes({ draft: draftOf([{ ...limonada, photo: PHOTO }, jugo]) });
 
     const response = await readDraft(app);
 
@@ -344,8 +360,8 @@ describe('GET /businesses/{id}/catalog/draft (requirement "Reading the draft")',
         revision: 0,
         canPublish: false,
         items: [
-          { position: 0, category: 'Bebidas', name: 'Limonada', variant: null, priceText: '8.000', price: 8000, priceNote: null, description: null, excluded: false, edited: false, doubts: [] },
-          { position: 1, category: 'Bebidas', name: 'Jugo natural', variant: 'Lulo', priceText: '12 mil', price: 12, priceNote: null, description: null, excluded: false, edited: false, doubts: ['mismatch', 'unlikely'] },
+          { position: 0, category: 'Bebidas', name: 'Limonada', variant: null, priceText: '8.000', price: 8000, priceNote: null, description: null, photo: PHOTO, excluded: false, edited: false, doubts: [] },
+          { position: 1, category: 'Bebidas', name: 'Jugo natural', variant: 'Lulo', priceText: '12 mil', price: 12, priceNote: null, description: null, photo: null, excluded: false, edited: false, doubts: ['mismatch', 'unlikely'] },
         ],
       },
     });
@@ -383,6 +399,7 @@ describe('PUT /businesses/{id}/catalog/draft/items/{position} (requirement "Savi
       price: 12000,
       priceNote: null,
       description: null,
+      photo: null,
       excluded: false,
       edited: true,
       doubts: [],
@@ -413,6 +430,7 @@ describe('PUT /businesses/{id}/catalog/draft/items/{position} (requirement "Savi
 
   it.each([
     ['an eighth field', { ...jugoFields, priceText: '12 mil' }],
+    ['a photo field, since a photo changes only with "Product photo update" (scenario "The photo is kept")', { ...jugoFields, photo: PHOTO }],
     ['no excluded field', { category: 'Bebidas', name: 'Jugo natural', variant: 'Lulo', price: 12000, priceNote: null, description: null }],
     ['a price and a price note', { ...jugoFields, priceNote: 'Consultar' }],
     ['excluded that is not true or false', { ...jugoFields, excluded: 'no' }],
@@ -474,8 +492,8 @@ describe('POST /businesses/{id}/catalog/draft/publish (requirement "Publishing a
     const catalog = response.json().catalog as PublicCatalog;
     expect(catalog.currency).toBe('COP');
     expect(catalog.products.map(({ id: _id, ...product }) => product)).toEqual([
-      { category: 'Bebidas', name: 'Limonada', variant: null, price: 8000, priceNote: null, description: null },
-      { category: 'Almuerzos', name: 'Sopa del día', variant: null, price: null, priceNote: 'Precio del día', description: null },
+      { category: 'Bebidas', name: 'Limonada', variant: null, price: 8000, priceNote: null, description: null, photo: null },
+      { category: 'Almuerzos', name: 'Sopa del día', variant: null, price: null, priceNote: 'Precio del día', description: null, photo: null },
     ]);
     expect((await readCatalog(app)).json()).toEqual(catalog);
     expect(app.store.publishedFingerprint).toBe(
@@ -485,6 +503,21 @@ describe('POST /businesses/{id}/catalog/draft/publish (requirement "Publishing a
       ]),
     );
     expect(lastLogLine(app)).toMatchObject({ route: PUBLISH_ROUTE, outcome: 'published' });
+  });
+
+  it('publishes the photos with the catalog, and the stored fingerprint covers them (add-product-photos design D-12)', async () => {
+    const app = fakes({ draft: draftOf([{ ...limonada, photo: PHOTO }, sopa], 1) });
+
+    const response = await publish(app, { revision: 1 });
+
+    expect(response.status).toBe(200);
+    expect((response.json().catalog as PublicCatalog).products.map((product) => product.photo)).toEqual([PHOTO, null]);
+    expect(app.store.publishedFingerprint).toBe(
+      contentFingerprint([
+        { position: 0, category: 'Bebidas', name: 'Limonada', variant: null, price: '8000.00', priceNote: null, currency: 'COP', description: null, photo: PHOTO },
+        { position: 2, category: 'Almuerzos', name: 'Sopa del día', variant: null, price: null, priceNote: 'Precio del día', currency: 'COP', description: null },
+      ]),
+    );
   });
 
   it('answers 409 doubtful_prices with the positions, and nothing changes (scenario "Doubtful prices")', async () => {

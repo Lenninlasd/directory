@@ -7,6 +7,7 @@ import {
   readCurrency,
   readInteger,
   readNullableString,
+  readPhoto,
   readPrice,
   readString,
   unexpected,
@@ -41,12 +42,12 @@ WITH new_import AS (
   RETURNING id
 ),
 new_items AS (
-  INSERT INTO catalog_import_items (import_id, position, category, name, variant, price_text, price, price_note, description)
+  INSERT INTO catalog_import_items (import_id, position, category, name, variant, price_text, price, price_note, description, photo)
   SELECT new_import.id, item.position, item.category, item.name, item.variant, item.price_text, item.price,
-    item.price_note, item.description
+    item.price_note, item.description, item.photo
   FROM new_import
   CROSS JOIN jsonb_to_recordset(CAST(:items AS jsonb))
-    AS item(position integer, category text, name text, variant text, price_text text, price numeric, price_note text, description text)
+    AS item(position integer, category text, name text, variant text, price_text text, price numeric, price_note text, description text, photo text)
   RETURNING 1
 )
 SELECT new_import.id::text AS import_id, (SELECT count(*) FROM new_items)::integer AS product_count
@@ -83,6 +84,7 @@ SELECT
   item.price::text AS price,
   item.price_note AS price_note,
   item.description AS description,
+  item.photo AS photo,
   item.excluded AS excluded,
   item.edited AS edited
 FROM catalog_imports AS draft
@@ -94,7 +96,8 @@ ORDER BY item.position
 
 // Design D-6: the revision is added first, only for the open draft of an active business that has a product at
 // that position. The product's update reads that RETURNING, so it changes nothing when the revision was not
-// added, such as for a draft published at the same moment. `price_text` is kept: it is the menu's text.
+// added, such as for a draft published at the same moment. `price_text` is kept: it is the menu's text. `photo` is
+// kept too, since it changes only with "Product photo update" (add-product-photos design D-10).
 const SAVE_DRAFT_ITEM_SQL = `
 WITH input AS (SELECT CAST(:item AS jsonb) AS p),
 bumped AS (
@@ -146,9 +149,9 @@ removed AS (
   DELETE FROM products USING published WHERE products.business_id = published.business_id
 ),
 inserted AS (
-  INSERT INTO products (business_id, import_id, position, category, name, variant, price, price_note, currency, description)
+  INSERT INTO products (business_id, import_id, position, category, name, variant, price, price_note, currency, description, photo)
   SELECT published.business_id, published.id, item.position, item.category, item.name, item.variant, item.price,
-    item.price_note, published.currency, item.description
+    item.price_note, published.currency, item.description, item.photo
   FROM published JOIN catalog_import_items AS item ON item.import_id = published.id
   WHERE item.excluded = false
   RETURNING 1
@@ -169,7 +172,8 @@ SELECT
   product.price::text AS price,
   product.price_note AS price_note,
   product.currency AS currency,
-  product.description AS description
+  product.description AS description,
+  product.photo AS photo
 FROM businesses AS business
 LEFT JOIN products AS product ON product.business_id = business.id
 WHERE business.id = CAST(:businessId AS uuid) AND business.is_active = true
@@ -195,6 +199,8 @@ export interface CatalogBusiness {
 export interface StoredDraftItem extends DraftItem {
   /** The price as the database prints it, such as "2500.00", or `null`. */
   databasePrice: string | null;
+  /** Always read from the row: its photo name or `null`. */
+  photo: string | null;
 }
 
 export interface StoredDraft {
@@ -236,6 +242,7 @@ export async function openDraft(
     price: product.price,
     price_note: product.priceNote,
     description: product.description,
+    photo: product.photo ?? null,
   }));
   const [record] = await execute(INSERT_DRAFT_SQL, {
     businessId: draft.businessId,
@@ -305,6 +312,7 @@ function toStoredDraftItem(record: Record<string, unknown>): StoredDraftItem {
     price: price.amount,
     priceNote: readNullableString(record, 'price_note'),
     description: readNullableString(record, 'description'),
+    photo: readPhoto(record, 'photo'),
     excluded: readBoolean(record, 'excluded'),
     edited: readBoolean(record, 'edited'),
     databasePrice: price.text,
@@ -357,6 +365,8 @@ export interface PublicProduct {
   price: number | null;
   priceNote: string | null;
   description: string | null;
+  /** The stored name of its photo, or `null`. The frontend makes the address (add-product-photos design D-11). */
+  photo: string | null;
 }
 
 export interface PublicCatalog {
@@ -390,6 +400,7 @@ export async function findPublicCatalog(execute: Execute, businessId: string): P
       price: readPrice(record, 'price').amount,
       priceNote: readNullableString(record, 'price_note'),
       description: readNullableString(record, 'description'),
+      photo: readPhoto(record, 'photo'),
     };
   });
   return { currency, products };
