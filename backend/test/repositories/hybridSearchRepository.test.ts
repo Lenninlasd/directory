@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Execute } from '../../src/db/dataApi.ts';
+import type { Execute } from '../../src/db/database.ts';
 import { searchBusinesses, searchProducts, toVectorText } from '../../src/repositories/hybridSearchRepository.ts';
 import { BUSINESS_TEXT_FIELDS, PRODUCT_TEXT_FIELDS } from '../../src/search/embeddingText.ts';
 

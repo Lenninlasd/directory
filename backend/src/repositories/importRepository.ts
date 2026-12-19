@@ -1,4 +1,4 @@
-import type { Execute } from '../db/dataApi.ts';
+import type { Execute } from '../db/database.ts';
 import type { ConsentChannel, HandoffBusiness, SourceType } from '../import/handoffFile.ts';
 import type { StoredBusiness } from '../import/importPlan.ts';
 
@@ -7,7 +7,7 @@ import type { StoredBusiness } from '../import/importPlan.ts';
  * whose public query never reads a private column.
  */
 
-// Hours and dates are cast to text: the Data API documents text, not the form of JSONB or DATE values.
+// Hours and dates are cast to text: the driver would turn JSONB and DATE values into JavaScript objects.
 const FIND_IMPORTED_BUSINESSES_SQL = `
 SELECT
   id::text AS id,
@@ -39,7 +39,7 @@ FROM businesses
 WHERE google_place_id IS NOT NULL
 `;
 
-// `dataApi.ts` sends only strings, and many values are null, so the business travels as one JSON string.
+// `database.ts` sends only strings, and many values are null, so the business travels as one JSON string.
 // `->>` gives SQL NULL for a JSON null, and each value is cast to its column type.
 // `created_at` and `is_active` are left to their defaults on insert: one transaction gives every new business
 // the same creation time (business-import spec, "Order after the first import").

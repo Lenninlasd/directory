@@ -1,17 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MigrationDatabase, MigrationFile } from '../../src/migrations/runMigrations.ts';
-import {
-  migrate,
-  parseStackSettings,
-  type MigrateDependencies,
-  type StackSettings,
-} from '../../scripts/migrate.ts';
-
-const settings: StackSettings = {
-  clusterArn: 'arn:aws:rds:us-east-1:000000000000:cluster:alameda-dev-db',
-  secretArn: 'arn:aws:secretsmanager:us-east-1:000000000000:secret:rds-db-credentials',
-  databaseName: 'alameda',
-};
+import { migrate, type MigrateDependencies } from '../../scripts/migrate.ts';
 
 const createTable: MigrationFile = { name: '001_create_a.sql', sql: 'CREATE TABLE a (id INT);' };
 const insertRow: MigrationFile = { name: '002_insert_a.sql', sql: 'INSERT INTO a VALUES (1);' };
@@ -149,36 +138,5 @@ describe('migrate', () => {
 
     expect(errors.join('\n')).toMatch(/dev_businesses\.sql must contain exactly one SQL statement/);
     expect(executed.some((sql) => sql.startsWith('DELETE'))).toBe(false);
-  });
-});
-
-describe('parseStackSettings', () => {
-  const describeStacksOutput = {
-    Stacks: [
-      {
-        Parameters: [
-          { ParameterKey: 'Environment', ParameterValue: 'dev' },
-          { ParameterKey: 'DatabaseName', ParameterValue: 'alameda' },
-        ],
-        Outputs: [
-          { OutputKey: 'Environment', OutputValue: 'dev' },
-          { OutputKey: 'ClusterArn', OutputValue: settings.clusterArn },
-          { OutputKey: 'SecretArn', OutputValue: settings.secretArn },
-        ],
-      },
-    ],
-  };
-
-  it('reads the cluster ARN, secret ARN, and database name from describe-stacks JSON', () => {
-    expect(parseStackSettings(JSON.stringify(describeStacksOutput))).toEqual(settings);
-  });
-
-  it('fails with a clear message when an output is missing', () => {
-    const [stack] = describeStacksOutput.Stacks;
-    const withoutSecret = {
-      Stacks: [{ ...stack, Outputs: stack?.Outputs.filter((output) => output.OutputKey !== 'SecretArn') }],
-    };
-
-    expect(() => parseStackSettings(JSON.stringify(withoutSecret))).toThrow('Stack output SecretArn is missing');
   });
 });

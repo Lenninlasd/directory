@@ -1,5 +1,5 @@
 import { GetParameterCommand } from '@aws-sdk/client-ssm';
-import { requireVariable } from '../db/dataApi.ts';
+import { requireVariable } from './requireVariable.ts';
 
 /** The part of `SSMClient` this module uses, so tests can pass a fake. */
 export interface ParameterClient {

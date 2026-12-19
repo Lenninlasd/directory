@@ -21,7 +21,6 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
-    "@aws-sdk/client-rds-data": "^3.1156.0",
     "@aws-sdk/client-ssm": "^3.1156.0",
     "express": "^5.3.0",
     "pg": "^8.23.1",

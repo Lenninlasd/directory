@@ -7,7 +7,7 @@ import { createDatabase, type Database } from '../src/db/database.ts';
  * (move-database-to-neon design D-4). No error holds a value.
  */
 
-export const REGION = 'us-east-1';
+const REGION = 'us-east-1';
 
 /** Runs the AWS CLI and returns what it prints. */
 type RunAws = (args: string[]) => Promise<string>;

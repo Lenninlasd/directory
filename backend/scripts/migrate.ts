@@ -1,15 +1,13 @@
-import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import {
   countStatements,
   runMigrations,
   type MigrationDatabase,
   type MigrationFile,
 } from '../src/migrations/runMigrations.ts';
-import { connectToDatabase, REGION } from './awsParameters.ts';
+import { connectToDatabase } from './awsParameters.ts';
 
 /**
  * Applies `backend/migrations/*.sql` to the database of one environment, with the connection string that the
@@ -18,15 +16,8 @@ import { connectToDatabase, REGION } from './awsParameters.ts';
  * Usage: node backend/scripts/migrate.ts <dev|prod> [--seed]
  */
 
-export { REGION };
 const ENVIRONMENTS = ['dev', 'prod'];
 const USAGE = 'Usage: node backend/scripts/migrate.ts <dev|prod> [--seed]';
-
-export interface StackSettings {
-  clusterArn: string;
-  secretArn: string;
-  databaseName: string;
-}
 
 export interface MigrateDependencies {
   connect(environment: string): Promise<MigrationDatabase>;
@@ -34,33 +25,6 @@ export interface MigrateDependencies {
   readSeedFile(): MigrationFile;
   log(line: string): void;
   logError(line: string): void;
-}
-
-interface DescribeStacksOutput {
-  Stacks?: Array<{
-    Parameters?: Array<{ ParameterKey?: string; ParameterValue?: string }>;
-    Outputs?: Array<{ OutputKey?: string; OutputValue?: string }>;
-  }>;
-}
-
-/** Reads the settings of the Data API from `aws cloudformation describe-stacks` JSON output. */
-export function parseStackSettings(describeStacksJson: string): StackSettings {
-  const [stack] = (JSON.parse(describeStacksJson) as DescribeStacksOutput).Stacks ?? [];
-
-  function output(key: string): string {
-    const value = stack?.Outputs?.find((entry) => entry.OutputKey === key)?.OutputValue;
-    if (!value) {
-      throw new Error(`Stack output ${key} is missing`);
-    }
-    return value;
-  }
-
-  const databaseName = stack?.Parameters?.find((entry) => entry.ParameterKey === 'DatabaseName')?.ParameterValue;
-  if (!databaseName) {
-    throw new Error('Stack parameter DatabaseName is missing');
-  }
-
-  return { clusterArn: output('ClusterArn'), secretArn: output('SecretArn'), databaseName };
 }
 
 /** The error message plus the messages of its causes, for example the SQL error behind a failed migration. */
@@ -126,21 +90,6 @@ const backendDirectory = join(import.meta.dirname, '..');
 
 function readSqlFile(path: string): MigrationFile {
   return { name: path.split('/').at(-1) ?? path, sql: readFileSync(path, 'utf8') };
-}
-
-/** Reads a stack's settings with the AWS CLI and the developer's credentials. Used by the other scripts. */
-export async function readStackSettingsWithAwsCli(stackName: string): Promise<StackSettings> {
-  const { stdout } = await promisify(execFile)('aws', [
-    'cloudformation',
-    'describe-stacks',
-    '--stack-name',
-    stackName,
-    '--region',
-    REGION,
-    '--output',
-    'json',
-  ]);
-  return parseStackSettings(stdout);
 }
 
 const dependencies: MigrateDependencies = {

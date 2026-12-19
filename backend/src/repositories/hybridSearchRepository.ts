@@ -1,4 +1,4 @@
-import type { Execute } from '../db/dataApi.ts';
+import type { Execute } from '../db/database.ts';
 import type { CatalogCurrency } from '../domain/catalogPrice.ts';
 import { BUSINESS_TEXT_FIELDS, PRODUCT_TEXT_FIELDS } from '../search/embeddingText.ts';
 import { EMBEDDING_MODEL, MIN_SIMILARITY } from '../search/searchSettings.ts';
@@ -7,7 +7,7 @@ import { readBoolean, readCurrency, readNullableString, readPrice, readString } 
 /**
  * SQL of the hybrid search (semantic-search spec, "Hybrid search"; add-directory-assistant design D-3 to D-5 and
  * D-17): one statement per target, the same for every input. Every value is a named string parameter, since
- * `dataApi.ts` sends only strings.
+ * `database.ts` sends only strings.
  */
 
 /** The text of a row that is searched by words: the same fields that are embedded (design D-2). */

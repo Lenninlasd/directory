@@ -3,8 +3,8 @@ import type { Writable } from 'node:stream';
 import { createAssistantDependencies } from '../assistant/assistantDependencies.ts';
 import { parseAssistantRequest } from '../assistant/assistantRequest.ts';
 import { runAssistant, type AssistantDependencies } from '../assistant/assistantService.ts';
-import { requireVariable } from '../db/dataApi.ts';
 import { createDatabase } from '../db/database.ts';
+import { requireVariable } from './requireVariable.ts';
 import { readSecureParameter } from './secureParameter.ts';
 
 /**

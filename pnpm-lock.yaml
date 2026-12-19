@@ -187,9 +187,6 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.8.0
         version: 1.8.0(zod@4.6.7)
-      '@aws-sdk/client-rds-data':
-        specifier: ^3.1156.0
-        version: 3.1156.0
       '@aws-sdk/client-ssm':
         specifier: ^3.1156.0
         version: 3.1156.0
@@ -298,10 +295,6 @@ packages:
   '@asamuzakjp/dom-selector@10.0.5':
     resolution: {integrity: sha512-EgmJ7oEaGQECTn3H3wmnQpEy4hKY66VvM7VQndwPIQob3p877BgbyOUE3EX0LgXQCciF2H8KMdR+RznqjMNOLw==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
-
-  '@aws-sdk/client-rds-data@3.1156.0':
-    resolution: {integrity: sha512-38NCE58qFwny/moeYZI6zW65JV5H2B8HPy0b3AcVQiDw7KRA9tJZh1WFL0dToyH/Wxw/GLv5XTsdS7gx5SvXYw==}
-    engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-ssm@3.1156.0':
     resolution: {integrity: sha512-bDLjYr1TVJNQXjHdKBEWlYyk+kqTlcicNJ4BylHA3M6SFO5Ji/xsGOrrU4AfcPRG+yob7KZ8V72giyrab0P1Ew==}
@@ -2660,17 +2653,6 @@ snapshots:
       css-tree: 3.2.1
       is-potential-custom-element-name: 1.0.1
       lru-cache: 11.5.3
-
-  '@aws-sdk/client-rds-data@3.1156.0':
-    dependencies:
-      '@aws-sdk/core': 3.978.5
-      '@aws-sdk/credential-provider-node': 3.972.88
-      '@aws-sdk/types': 3.975.0
-      '@smithy/core': 3.36.2
-      '@smithy/fetch-http-handler': 5.8.0
-      '@smithy/node-http-handler': 4.12.1
-      '@smithy/types': 4.19.0
-      tslib: 2.8.1
 
   '@aws-sdk/client-ssm@3.1156.0':
     dependencies:

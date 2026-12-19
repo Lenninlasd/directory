@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Execute } from '../../src/db/dataApi.ts';
+import type { Execute } from '../../src/db/database.ts';
 import {
   findImportProducts,
   findPlaceCatalog,

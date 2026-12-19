@@ -25,7 +25,7 @@ Every task that changes code ends with `pnpm -r lint`, `pnpm -r typecheck`, `pnp
 
 ## 4. Clean up, keeping the Aurora cluster of `dev`
 
-- [ ] 4.1 After the owner accepts task 3.3, delete `dataApi.ts`, `copy-aurora-to-neon.ts`, and their tests, and remove `@aws-sdk/client-rds-data` from the backend and from `docs/dependencies.md`. Move what is still used, such as `requireVariable`. Correct comments that describe the Data API as current. Verify: `grep -rni "data api\|rds-data" backend/src backend/scripts backend/test` finds nothing, and the full test suite passes.
+- [x] 4.1 After the owner accepts task 3.3, delete `dataApi.ts`, `copy-aurora-to-neon.ts`, and their tests, and remove `@aws-sdk/client-rds-data` from the backend and from `docs/dependencies.md`. Move what is still used, such as `requireVariable`. Correct comments that describe the Data API as current. Verify: `grep -rni "data api\|rds-data" backend/src backend/scripts backend/test` finds nothing, and the full test suite passes.
 - [ ] 4.2 Update the diagrams, permissions, rollback, and verification sections of `infra/README.md`. Say that the Aurora cluster of `dev` is kept, unused, and how to go back to it. Keep the dated Aurora results as history, marked as replaced. Verify: every command in the updated sections runs as written against `dev`, and an hour after the last query to Aurora, its `ServerlessDatabaseCapacity` metric is 0.
 
 ## Workflow follow-up

@@ -231,7 +231,7 @@ describe('POST /businesses/{id}/opening-hours/interpretation', () => {
   it('answers 500 internal_error for any other failure', async () => {
     const app = fakes({
       interpretBusinessOpeningHours: async () => {
-        throw new Error('Data API unavailable');
+        throw new Error('Database unavailable');
       },
     });
 
@@ -285,7 +285,7 @@ describe('PUT /businesses/{id}/opening-hours', () => {
   });
 
   it('answers 500 internal_error and logs the failure when the hours cannot be stored', async () => {
-    const failure = new Error('Data API unavailable');
+    const failure = new Error('Database unavailable');
     const app = fakes({
       saveBusinessOpeningHours: async () => {
         throw failure;

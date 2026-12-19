@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import type { Execute } from '../db/dataApi.ts';
+import type { Execute } from '../db/database.ts';
 import { findBusiness, findCardRows, listBusinesses } from '../repositories/assistantRepository.ts';
 import { searchBusinesses, searchProducts } from '../repositories/hybridSearchRepository.ts';
 import { createVoyageClient } from '../search/voyageClient.ts';
