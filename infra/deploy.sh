@@ -30,6 +30,13 @@ if [[ "$environment" == prod ]]; then
   fi
 fi
 
+# Cloudflare takes the site's address from the project's name, and visitors see the one of prod (infrastructure spec,
+# "Address of the `prod` site").
+pages_project="alameda-$environment"
+if [[ "$environment" == prod ]]; then
+  pages_project=alamedapp
+fi
+
 stack_output() {
   aws cloudformation describe-stacks --region "$REGION" --stack-name "alameda-$environment" \
     --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
@@ -61,11 +68,11 @@ VITE_API_BASE_URL="$api_url" VITE_ASSISTANT_URL="$assistant_url" VITE_PHOTO_UPLO
 # stdin from /dev/null: without a terminal, pnpm skips dependency build scripts instead of asking
 # which to approve. Wrangler runs from frontend/ because it looks for the Pages Functions in the `functions/`
 # folder of the directory it runs from, and bundles them with the site (add-product-photos design D-7).
-echo "==> 4/4 Frontend upload to Cloudflare Pages (alameda-$environment)"
+echo "==> 4/4 Frontend upload to Cloudflare Pages ($pages_project)"
 (
   cd frontend
   pnpm dlx "wrangler@$WRANGLER_VERSION" pages deploy dist \
-    --project-name "alameda-$environment" --branch main </dev/null
+    --project-name "$pages_project" --branch main </dev/null
 )
 
 echo "Done. $environment is live at $(stack_output FrontendUrl)"

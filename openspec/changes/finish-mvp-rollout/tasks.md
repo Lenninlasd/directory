@@ -4,12 +4,13 @@ Tasks 1.1 and 2.1 were carried over from the archived [tasks 002](../archive/202
 
 ## 0. Address of the `prod` site
 
-- [ ] 0.1 Publish `prod` at `https://alamedapp.pages.dev` (design D-8, infrastructure spec, "Address of the `prod` site"). It is its own commit, because `infra/deploy.sh` refuses uncommitted changes.
+- [x] 0.1 Publish `prod` at `https://alamedapp.pages.dev` (design D-8, infrastructure spec, "Address of the `prod` site"). It is its own commit, because `infra/deploy.sh` refuses uncommitted changes.
   - First create the project, which reserves the name: `pnpm dlx wrangler@4.151.1 pages project create alamedapp --production-branch main`. If the address it prints has a suffix, the name was taken: stop and ask the owner.
   - Checks first: run `infra/deploy.sh` with stand-ins for `git`, `aws`, `sam`, `node`, and `pnpm` that only print their arguments, so nothing is deployed. Before the change, `prod` uploads to `alameda-prod`. After it, `prod` uploads to `alamedapp`, and `dev` still uploads to `alameda-dev`.
   - Change the project name in `infra/deploy.sh`, and `FrontendOrigin` in the `prod` section of `infra/samconfig.toml`.
   - In `infra/README.md`, change the name wherever it describes the Pages project of `prod`, and add the spending notice and the protected branch of design D-7 to "Neon project per environment".
   - Verify: the checks above, `sam validate --lint`, lint, type check, the full test suite, and `pnpm spec:validate` pass. A search for `alameda-prod` finds only the stack, the Neon project, and the photo bucket.
+  - Result (2026-12-19): the owner created the project, and Cloudflare gave it `https://alamedapp.pages.dev`, with no suffix. With the stand-ins, `prod` went to `alameda-prod` before the change and goes to `alamedapp` after it, and `dev` goes to `alameda-dev` in both. When an AI agent runs `pages project create` for a new project, Wrangler 4.151.1 tries to create a Worker instead, and here it failed without creating anything. So a person runs it. Deploys to a project that exists are not affected.
 
 ## 1. Production deploy (002-T10)
 

@@ -16,8 +16,8 @@ The frontend is on Cloudflare Pages (002-T7), the backend is in one AWS stack pe
               v                                              v
    +----------------------+                      +--------------------------+
    | Cloudflare Pages     |                      | API Gateway HTTP API     |
-   | alameda-<env>        |                      | GET /businesses          |
-   | .pages.dev           |                      | CORS: FrontendOrigin     |
+   | alameda-dev, or      |                      | GET /businesses          |
+   | alamedapp for `prod` |                      | CORS: FrontendOrigin     |
    | React + Tailwind     |                      +------------+-------------+
    +----------------------+                                   v
                                                  +--------------------------+
@@ -336,7 +336,7 @@ A rollback puts the previous version back. It never undoes a migration.
 
 ### Frontend only (fastest)
 
-Cloudflare keeps every deployment (plan C-5). In the Cloudflare dashboard, open the `alameda-<env>` Pages project → **Deployments** → **All deployments** → the three-dot menu on the previous production deployment → **Rollback to this deployment**. It is live in seconds and nothing is rebuilt. The next `infra/deploy.sh` replaces it again.
+Cloudflare keeps every deployment (plan C-5). In the Cloudflare dashboard, open the Pages project (`alameda-dev`, or `alamedapp` for `prod`) → **Deployments** → **All deployments** → the three-dot menu on the previous production deployment → **Rollback to this deployment**. It is live in seconds and nothing is rebuilt. The next `infra/deploy.sh` replaces it again.
 
 ### Backend, or frontend and backend together
 
@@ -403,7 +403,9 @@ pnpm dlx wrangler@4.151.1 pages project create alameda-dev --production-branch m
 
 1. Note the URL it prints (`https://alameda-dev.pages.dev`, or with a suffix if the name was taken).
 2. Put that URL in `FrontendOrigin` in the `dev` section of `infra/samconfig.toml` (`parameter_overrides`), then run `sam deploy --config-env dev` so the API allows it (CORS).
-3. For `prod`, do the same with `alameda-prod` when the directory launches (002-T10).
+3. The project of `prod` is `alamedapp`, so visitors open `https://alamedapp.pages.dev` (infrastructure spec, "Address of the `prod` site"). Create it the same way, with that name. `infra/deploy.sh` and the `prod` section of `infra/samconfig.toml` already have it.
+
+The address cannot be changed later: Cloudflare only allows deleting the project and creating another ([known issues](https://developers.cloudflare.com/pages/platform/known-issues/)).
 
 ### Photo storage per environment (add-product-photos, design D-1, D-7, D-22)
 
@@ -429,7 +431,7 @@ aws ssm get-parameter --name /alameda/dev/admin-key --with-decryption --query Pa
 
 Then dashboard → `alameda-dev` → **Settings** → **Variables and Secrets** → **Add** → type **Secret** (encrypted), name `ADMIN_KEY`, paste the value, and save. Clear the clipboard afterwards (`pbcopy < /dev/null`). The value never goes into a file, the chat, or the repository. It takes effect on the next deployment.
 
-**`prod`.** When `finish-mvp-rollout` creates it, repeat steps 2 and 3 with `alameda-prod-photos` and `alameda-prod`, before the first promotion of a catalog with photos. Skip step 4: without `ADMIN_KEY`, `POST /photos` answers `404`, which is how `prod` refuses uploads.
+**`prod`.** When `finish-mvp-rollout` creates it, repeat steps 2 and 3 with the bucket `alameda-prod-photos` and the Pages project `alamedapp`, before the first promotion of a catalog with photos. Skip step 4: without `ADMIN_KEY`, `POST /photos` answers `404`, which is how `prod` refuses uploads.
 
 **Withdrawing a photo.** When a business asks to remove a photo (infrastructure spec, "Withdrawing a photo"):
 
@@ -494,6 +496,8 @@ aws ssm describe-parameters --region us-east-1 --query "Parameters[].Type" --out
 
 1. **Billing** → **Change plan** → Launch. It needs a payment method and has no monthly minimum. It moves no data and changes no connection string.
 2. `alameda-prod` → **Settings** → **Postgres** → set the history window to 7 days.
+3. `alameda-prod` → **Branches** → its default branch → **Protect** (or, in its three-dot menu, **Set as protected**). Neither the branch nor the project can then be deleted by mistake ([protected branches](https://neon.com/docs/guides/protected-branches)).
+4. **Billing** → set a monthly [spending limit](https://neon.com/docs/introduction/spending-limits) of US$10 and turn its suspension **off**. It is on by default, and it would stop `prod` until the next month. With it off, Neon only sends an email at 80% and at 100% of the limit.
 
 From then on both projects pay for what they use: on 2026-12-19, US$0.106 per CU-hour and US$0.35 per GB a month.
 
@@ -685,7 +689,7 @@ On 2026-12-19 the database moved to Neon. The statements on `rds-data` and `secr
 
 ### Cloudflare Pages and CORS origin (002-T7, spec AC-1.3a, AC-2.4, AC-4.1, AC-4.2; plan P-7, P-14)
 
-The frontend is a static site on Cloudflare Pages, one project per environment (`alameda-dev`, `alameda-prod`). Nothing on AWS stores or serves it. The template parameter `FrontendOrigin` holds the project's URL (set in `samconfig.toml`), and the API CORS configuration allows only that origin. Cache headers (P-7): `frontend/public/_headers` gives files under `assets/` (hashed names from Vite) a one-year `immutable` cache; `index.html` keeps the Pages default `max-age=0, must-revalidate`, so a new deploy is visible on reload.
+The frontend is a static site on Cloudflare Pages, one project per environment (`alameda-dev`, and `alamedapp` for `prod`). Nothing on AWS stores or serves it. The template parameter `FrontendOrigin` holds the project's URL (set in `samconfig.toml`), and the API CORS configuration allows only that origin. Cache headers (P-7): `frontend/public/_headers` gives files under `assets/` (hashed names from Vite) a one-year `immutable` cache; `index.html` keeps the Pages default `max-age=0, must-revalidate`, so a new deploy is visible on reload.
 
 Set these variables first (stack outputs, no values are written to the repository):
 
