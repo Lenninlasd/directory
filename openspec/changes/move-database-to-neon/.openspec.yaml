@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-12-19
+# Approved with the proposed answers to owner decisions A, B, and C, and with one change asked for in the same
+# message: the Aurora cluster of dev is kept, and a later change removes it (design D-11, D-12).
+x-approved: "2026-12-19, by the project owner in chat"
+# Revision of 2026-12-19: start on the Free plan of Neon and move to Launch before the first prod deploy (decision A,
+# design D-8).
+x-revision-approved: "2026-12-19, by the project owner in chat"
