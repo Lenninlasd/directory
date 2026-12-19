@@ -430,7 +430,7 @@ The database of each environment is one Neon project (infrastructure spec, "Mana
 | Setting | `alameda-dev` | `alameda-prod` |
 |---|---|---|
 | Region | AWS US East (N. Virginia), `aws-us-east-1` | The same |
-| PostgreSQL version (under **Services** → **Postgres database**) | 17 | 17 |
+| PostgreSQL version (under **Services** → **Postgres database**) | 18 | 18 |
 | Other services | None | None |
 | Compute size (**Postgres database** → **Computes** → **Edit**) | 0.25 to 1 CU | 0.25 to 1 CU |
 | Scale to zero | After 5 minutes | After 5 minutes |

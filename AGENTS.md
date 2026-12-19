@@ -9,7 +9,7 @@ The binding rules live in `docs/constitution.md`. If this file and the constitut
 - MVP scope: a React + TypeScript frontend that reads and renders a list of businesses served by an API.
 - Frontend: React + TypeScript, Tailwind CSS for styling, TanStack Query (React Query) for data fetching.
 - Backend: Node.js + TypeScript + Express on AWS Lambda behind API Gateway.
-- Database: Neon PostgreSQL (managed PostgreSQL 17, reached over TLS).
+- Database: Neon PostgreSQL (managed PostgreSQL 18, reached over TLS).
 - Package manager: pnpm (workspaces) for the whole repository.
 - Methodology: Spec-Driven Development (SDD) with [OpenSpec](https://github.com/Fission-AI/OpenSpec). Specs are the source of truth, code is derived from them.
 

@@ -4,5 +4,5 @@ created: 2026-12-19
 # message: the Aurora cluster of dev is kept, and a later change removes it (design D-11, D-12).
 x-approved: "2026-12-19, by the project owner in chat"
 # Revision of 2026-12-19: start on the Free plan of Neon and move to Launch before the first prod deploy (decision A,
-# design D-8).
+# design D-8), and use PostgreSQL 18 instead of 17 in both projects (design D-8).
 x-revision-approved: "2026-12-19, by the project owner in chat"

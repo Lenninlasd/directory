@@ -142,7 +142,7 @@ The infrastructure SHALL NOT include the items in the table of the first scenari
 ## ADDED Requirements
 
 ### Requirement: Managed database
-The system SHALL use one Neon project per environment, with PostgreSQL 17, as its database. A database SHALL accept only connections over TLS with the password of its role, and its connection string SHALL be known only to that environment's Lambda functions and to the people who deploy it.
+The system SHALL use one Neon project per environment, with PostgreSQL 18, as its database. A database SHALL accept only connections over TLS with the password of its role, and its connection string SHALL be known only to that environment's Lambda functions and to the people who deploy it.
 
 #### Scenario: Access from the internet (002 AC-3.1, 002 AC-3.2)
 - **WHEN** anything connects to the database without TLS or without the password

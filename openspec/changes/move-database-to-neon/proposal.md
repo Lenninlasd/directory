@@ -6,7 +6,7 @@ The `prod` database is planned as an Aurora Serverless v2 cluster that never pau
 
 ## What Changes
 
-- **BREAKING (infrastructure):** the database of each environment becomes a Neon project, `alameda-dev` and `alameda-prod`, with PostgreSQL 17 in AWS `us-east-1`. Nothing uses the Aurora cluster of `dev` any more, but it is kept, paused, until a later change removes it. `prod` never gets one.
+- **BREAKING (infrastructure):** the database of each environment becomes a Neon project, `alameda-dev` and `alameda-prod`, with PostgreSQL 18 in AWS `us-east-1`. Nothing uses the Aurora cluster of `dev` any more, but it is kept, paused, until a later change removes it. `prod` never gets one.
 - The backend and the scripts connect with a connection string over TLS, instead of the RDS Data API. The string is a new encrypted SSM parameter per environment, `/alameda/<env>/database-url`.
 - Both databases scale to zero when idle, `prod` included.
 - The data of `dev` is copied to Neon, so business ids, reviewed catalogs, and hours edited in admin mode are kept.
