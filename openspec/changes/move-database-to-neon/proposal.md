@@ -10,6 +10,7 @@ The `prod` database is planned as an Aurora Serverless v2 cluster that never pau
 - The backend and the scripts connect with a connection string over TLS, instead of the RDS Data API. The string is a new encrypted SSM parameter per environment, `/alameda/<env>/database-url`.
 - Both databases scale to zero when idle, `prod` included.
 - The data of `dev` is copied to Neon, so business ids, reviewed catalogs, and hours edited in admin mode are kept.
+- The API function gets 512 MB of memory instead of 256 MB, so that the first load after a quiet period stays within the performance budget (added 2026-12-19, design D-13).
 - `docs/constitution.md` (principles 1 and 5), `AGENTS.md`, and `docs/dependencies.md` name Neon PostgreSQL instead of Aurora PostgreSQL.
 
 **Security trade-off.** Today the database has no address on the internet, its password is rotated by AWS, and the application never reads it. After this change the database has a public address, protected by TLS and a long generated password that the application reads, and that a person rotates.

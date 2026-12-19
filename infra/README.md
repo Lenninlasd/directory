@@ -23,7 +23,7 @@ The frontend is on Cloudflare Pages (002-T7); everything else is in one AWS stac
                                                  +--------------------------+
                                                  | Lambda `api` (no VPC)    |
                                                  | nodejs24.x, arm64        |
-                                                 | 256 MB, timeout 10 s     |
+                                                 | 512 MB, timeout 10 s     |
                                                  +------------+-------------+
                                                               | AWS SDK, IAM role:
                                                               | rds-data:ExecuteStatement

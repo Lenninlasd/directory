@@ -216,7 +216,8 @@ Resources:
       Runtime: nodejs24.x
       Architectures:
         - arm64
-      MemorySize: 256
+      # CPU grows with memory, and a cold start delays the first load (move-database-to-neon design D-13).
+      MemorySize: 512
       Timeout: 10
       Role: !GetAtt ApiRole.Arn
       LoggingConfig:
@@ -348,7 +349,7 @@ Resources:
       Runtime: nodejs24.x
       Architectures:
         - arm64
-      # More than the API function: CPU grows with memory, and a cold start delays the first word (design D-25).
+      # CPU grows with memory, and a cold start delays the first word (design D-25).
       MemorySize: 512
       # Longer than a run's 25-second time budget, so the run ends by itself.
       Timeout: 40
