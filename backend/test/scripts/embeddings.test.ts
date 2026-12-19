@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Execute } from '../../src/db/dataApi.ts';
+import type { Database, Execute } from '../../src/db/database.ts';
 import { EMBEDDING_DIMENSIONS } from '../../src/search/searchSettings.ts';
 import { EmbeddingFailed, type Embed } from '../../src/search/voyageClient.ts';
 import { embeddings, type EmbeddingsDependencies } from '../../scripts/embeddings.ts';
-import type { StackSettings } from '../../scripts/migrate.ts';
 
 // semantic-search spec, "Embeddings command" and "Embeddings stay in the database"; add-directory-assistant
 // design D-7. Invented businesses and products only, and no call to Voyage AI, AWS, or a database.
@@ -27,10 +26,11 @@ function records<T>(count: number, record: (number: number) => T): T[] {
   return Array.from({ length: count }, (_, position) => record(position + 1));
 }
 
-/** A database that answers the two reads and records every write. */
+/** A database that answers the two reads, and records every write and how many writes each transaction held. */
 function fakeDatabase(options: { businesses?: number; products?: number; failWrites?: boolean } = {}) {
   const reads: string[] = [];
   const writes: Write[] = [];
+  const transactions: number[] = [];
   const execute: Execute = async (sql, parameters = {}) => {
     const statement = sql.replace(/\s+/g, ' ').trim();
     if (statement.startsWith('SELECT')) {
@@ -46,7 +46,16 @@ function fakeDatabase(options: { businesses?: number; products?: number; failWri
     writes.push({ sql: statement, parameters });
     return [];
   };
-  return { execute, reads, writes };
+  const database: Database = {
+    execute,
+    inTransaction: async (work) => {
+      const before = writes.length;
+      const result = await work(execute);
+      transactions.push(writes.length - before);
+      return result;
+    },
+  };
+  return { database, reads, writes, transactions };
 }
 
 /** Embeds each text as a vector that starts with the number at the end of its first line or its name. */
@@ -74,12 +83,7 @@ function fakeDependencies(
   const output: string[] = [];
   const errors: string[] = [];
   const dependencies: EmbeddingsDependencies = {
-    readStackSettings: vi.fn(async (stackName: string): Promise<StackSettings> => ({
-      clusterArn: `arn:aws:rds:us-east-1:000000000000:cluster:${stackName}-db`,
-      secretArn: 'arn:aws:secretsmanager:us-east-1:000000000000:secret:example',
-      databaseName: 'alameda',
-    })),
-    connect: vi.fn(() => database.execute),
+    connect: vi.fn(async () => database.database),
     readVoyageKey: vi.fn(async () => API_KEY),
     createEmbedder: vi.fn(() => embedder.embed),
     log: (line) => output.push(line),
@@ -102,7 +106,7 @@ describe('embeddings: wrong arguments (scenario "Wrong arguments")', () => {
     expect(await embeddings(args, dependencies)).toBe(1);
 
     expect(errors.join('\n')).toContain('Usage: node backend/scripts/embeddings.ts <dev|prod> [--apply]');
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
     expect(dependencies.readVoyageKey).not.toHaveBeenCalled();
     expect(database.reads).toEqual([]);
   });
@@ -120,7 +124,7 @@ describe('embeddings: dry run (scenario "Dry run")', () => {
       '  Products: 3',
       'Dry run: no text was sent and nothing was written. Run again with --apply to compute them.',
     ]);
-    expect(dependencies.readStackSettings).toHaveBeenCalledExactlyOnceWith(`alameda-${environment}`);
+    expect(dependencies.connect).toHaveBeenCalledExactlyOnceWith(environment);
     expect(dependencies.readVoyageKey).not.toHaveBeenCalled();
     expect(embedder.calls).toEqual([]);
     expect(database.writes).toEqual([]);
@@ -144,7 +148,7 @@ describe('embeddings: --apply (scenario "Applying")', () => {
 
     expect(await embeddings(['dev', '--apply'], dependencies)).toBe(0);
 
-    expect(dependencies.readStackSettings).toHaveBeenCalledExactlyOnceWith('alameda-dev');
+    expect(dependencies.connect).toHaveBeenCalledExactlyOnceWith('dev');
     expect(dependencies.readVoyageKey).toHaveBeenCalledExactlyOnceWith('dev');
     expect(dependencies.createEmbedder).toHaveBeenCalledExactlyOnceWith(API_KEY);
   });
@@ -182,6 +186,15 @@ describe('embeddings: --apply (scenario "Applying")', () => {
         expect(write.parameters.model).toBe('voyage-4');
       });
     }
+  });
+
+  // Each statement outside a transaction opens its own connection (move-database-to-neon design D-2).
+  it('writes each batch in one transaction, so a batch uses one connection', async () => {
+    const { dependencies, database } = fakeDependencies({ businesses: 130, products: 3 });
+
+    await embeddings(['dev', '--apply'], dependencies);
+
+    expect(database.transactions).toEqual([128, 2, 3]);
   });
 
   it('prints how many rows it wrote, and nothing of a text, an embedding, or the key', async () => {
@@ -263,13 +276,13 @@ describe('embeddings: failures (scenario "The provider fails")', () => {
     const { dependencies, errors } = fakeDependencies(
       {},
       {
-        readStackSettings: vi.fn(async () => {
-          throw new Error('Stack output ClusterArn is missing');
+        connect: vi.fn(async () => {
+          throw new Error('Parameter /alameda/dev/database-url has no value');
         }),
       },
     );
 
     expect(await embeddings(['dev'], dependencies)).toBe(1);
-    expect(errors).toEqual(['Stack output ClusterArn is missing']);
+    expect(errors).toEqual(['Parameter /alameda/dev/database-url has no value']);
   });
 });

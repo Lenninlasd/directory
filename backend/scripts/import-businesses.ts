@@ -1,9 +1,8 @@
-import { RDSDataClient } from '@aws-sdk/client-rds-data';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { createDataApi, type DataApi } from '../src/db/dataApi.ts';
+import type { Database } from '../src/db/database.ts';
 import { checkHandoffFile, formatHandoffProblem } from '../src/import/handoffFile.ts';
 import { countPlan, planImport, type ImportPlan } from '../src/import/importPlan.ts';
 import {
@@ -13,12 +12,13 @@ import {
   recordImport,
   upsertImportedBusiness,
 } from '../src/repositories/importRepository.ts';
-import { describeError, readStackSettingsWithAwsCli, REGION, type StackSettings } from './migrate.ts';
+import { connectToDatabase } from './awsParameters.ts';
+import { describeError } from './migrate.ts';
 
 /**
- * Loads the pipeline's handoff file into one environment through the RDS Data API, with the developer's AWS
- * credentials (business-import spec, "Import command"; import-businesses design D-1, D-2, D-5). Without `--apply`
- * it is a dry run. The file stays outside the repository, and the command never prints a private value.
+ * Loads the pipeline's handoff file into one environment, with the developer's AWS credentials (business-import
+ * spec, "Import command"; import-businesses design D-1, D-2, D-5). Without `--apply` it is a dry run. The file
+ * stays outside the repository, and the command never prints a private value.
  *
  * Usage: node backend/scripts/import-businesses.ts <dev|prod> <file> [--apply]
  */
@@ -27,8 +27,8 @@ const ENVIRONMENTS = ['dev', 'prod'];
 const USAGE = 'Usage: node backend/scripts/import-businesses.ts <dev|prod> <file> [--apply]';
 
 export interface ImportDependencies {
-  readStackSettings(stackName: string): Promise<StackSettings>;
-  createDatabase(settings: StackSettings): DataApi;
+  /** The database of one environment. */
+  connect(environment: string): Promise<Database>;
   /** The file's bytes. Throws when it cannot be read. */
   readFile(path: string): Uint8Array;
   /** Asks a question in the terminal and returns the answer. */
@@ -95,11 +95,11 @@ export async function importBusinesses(args: string[], dependencies: ImportDepen
   }
   const { file } = check;
 
-  let database: DataApi;
+  let database: Database;
   let plan: ImportPlan;
   let matchesDev = false;
   try {
-    database = dependencies.createDatabase(await dependencies.readStackSettings(`alameda-${environment}`));
+    database = await dependencies.connect(environment);
     plan = planImport(await findImportedBusinesses(database.execute), file);
 
     dependencies.log(
@@ -108,7 +108,7 @@ export async function importBusinesses(args: string[], dependencies: ImportDepen
     planLines(environment, plan).forEach((line) => dependencies.log(line));
 
     if (environment === 'prod') {
-      const dev = dependencies.createDatabase(await dependencies.readStackSettings('alameda-dev'));
+      const dev = await dependencies.connect('dev');
       const lastDevImport = await findLastImport(dev.execute);
       matchesDev = lastDevImport?.fileSha256 === fileSha256;
       dependencies.log(
@@ -134,7 +134,7 @@ export async function importBusinesses(args: string[], dependencies: ImportDepen
     return 0;
   }
 
-  // Both checks happen before the transaction begins, so its 3-minute idle limit is never reached (design D-5).
+  // Both checks happen before the transaction begins, so it never waits open for an answer (design D-5).
   if (environment === 'prod') {
     if (!matchesDev) {
       dependencies.logError(
@@ -171,12 +171,7 @@ export async function importBusinesses(args: string[], dependencies: ImportDepen
 }
 
 const dependencies: ImportDependencies = {
-  readStackSettings: readStackSettingsWithAwsCli,
-  createDatabase: (settings) =>
-    createDataApi(
-      { resourceArn: settings.clusterArn, secretArn: settings.secretArn, database: settings.databaseName },
-      new RDSDataClient({ region: REGION }),
-    ),
+  connect: connectToDatabase,
   readFile: (path) => readFileSync(path),
   async askConfirmation(question) {
     const terminal = createInterface({ input: process.stdin, output: process.stdout });

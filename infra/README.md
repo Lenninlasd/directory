@@ -160,7 +160,7 @@ node backend/scripts/migrate.ts dev           # apply pending backend/migrations
 node backend/scripts/migrate.ts dev --seed    # also run backend/seeds/dev_businesses.sql (dev only)
 ```
 
-The script reads the cluster ARN, secret ARN, and database name from the `alameda-<env>` stack with the AWS CLI, then calls the Data API with your credentials. It prints each applied file and exits with a non-zero code if a migration fails (that file is rolled back and later files are not run). `--seed` is refused for `prod`. If the `dev` cluster is paused, the first run fails with `DatabaseResumingException`; run it again after about 30 seconds.
+The script reads the connection string of the environment from SSM (`/alameda/<env>/database-url`) with the AWS CLI and your credentials, then connects to its Neon database over TLS. It prints each applied file and exits with a non-zero code if a migration fails (that file is rolled back and later files are not run). `--seed` is refused for `prod`. A database that has scaled to zero resumes by itself, so nothing has to be run twice.
 
 Data migrations no longer load business rows: the import below does (infrastructure spec, "Business data loading").
 
@@ -222,7 +222,7 @@ Refused: 2 problems. Nothing was written.
 
 Fix them in the pipeline and run it again.
 
-**Errors.** If the `dev` cluster is paused, the first read fails with `DatabaseResumingException`. Nothing is written before the transaction begins, so run the command again after about 30 seconds. If a write fails, the transaction rolls back and the command prints `The import failed and was rolled back. Nothing was written.` with the error name only, since a database message can quote a private value.
+**Errors.** If the database cannot be reached within 5 seconds, the command stops before it writes anything: run it again. If a write fails, the transaction rolls back and the command prints `The import failed and was rolled back. Nothing was written.` with the error name only, since a database message can quote a private value.
 
 ### Import, publish, and promote a catalog (add-catalog-api)
 
@@ -300,7 +300,7 @@ With `--apply` and `prod` typed, it writes the `dev` products in one `prod` tran
 
 **5. Recompute the embeddings.** Publishing and promoting replace the business's product rows, so the new rows have no embedding. Run the embeddings command in `dev` after publishing there, and in `prod` after promoting ("Embeddings" below).
 
-**Errors.** As with the business import, a paused `dev` cluster fails the first read with `DatabaseResumingException`, and a failed write rolls back and prints the error name only, since a database message can quote a menu value.
+**Errors.** As with the business import, a database that cannot be reached stops the command before it writes anything, and a failed write rolls back and prints the error name only, since a database message can quote a menu value.
 
 ### Embeddings (add-directory-assistant)
 
@@ -322,15 +322,14 @@ Wrote the embeddings of 52 businesses and 310 products in dev.
 
 It sends Voyage AI the name, category, and description of every business, and the category, name, variant, and description of every published product: never a price or a private field. It prints counts only. `prod` works the same way, and asks nothing: the command changes only the embedding columns.
 
-To check the result, count the rows with an embedding. Both numbers match the command's:
+To check the result, count the rows with an embedding in the SQL Editor of that environment's Neon project. Both numbers match the command's:
 
-```
-aws rds-data execute-statement --region us-east-1 --resource-arn "$CLUSTER_ARN" --secret-arn "$SECRET_ARN" \
-  --database alameda --sql "SELECT (SELECT count(*) FROM businesses WHERE embedding IS NOT NULL) AS businesses, \
-  (SELECT count(*) FROM products WHERE embedding IS NOT NULL) AS products"
+```sql
+SELECT (SELECT count(*) FROM businesses WHERE embedding IS NOT NULL) AS businesses,
+       (SELECT count(*) FROM products WHERE embedding IS NOT NULL) AS products;
 ```
 
-**Errors.** If Voyage AI refuses a request, the command prints its HTTP status and stops: `401` is a wrong key, and `429` is the account's rate limit. If a write fails, it prints the error name only, since a database message can quote an embedding. In both cases the rows already written keep their new embedding, and running the command again completes every row. A paused `dev` cluster fails the first read with `DatabaseResumingException`: run it again after about 30 seconds.
+**Errors.** If Voyage AI refuses a request, the command prints its HTTP status and stops: `401` is a wrong key, and `429` is the account's rate limit. If a write fails, it prints the error name only, since a database message can quote an embedding. Each batch of up to 128 rows is written in one transaction, so the batches before the failure keep their new embeddings, and running the command again completes every row.
 
 ## Rollback (002-T9, spec AC-6.3)
 

@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import type { DataApi, Execute } from '../../src/db/dataApi.ts';
+import type { Database, Execute } from '../../src/db/database.ts';
 import { importBusinesses, type ImportDependencies } from '../../scripts/import-businesses.ts';
-import type { StackSettings } from '../../scripts/migrate.ts';
 
 // business-import spec, "Import command", "Review in dev before prod", "Import record", and
 // "Private fields stay private". Invented businesses only, and no call to AWS.
@@ -76,13 +75,13 @@ const storedMissingRecord = {
 };
 
 interface FakeEnvironment {
-  database: DataApi;
+  database: Database;
   executed: string[];
   transactions: number;
 }
 
 function fakeEnvironment(options: { stored?: Record<string, unknown>[]; lastImportHash?: string; failWrites?: boolean } = {}) {
-  const environment: FakeEnvironment = { database: undefined as unknown as DataApi, executed: [], transactions: 0 };
+  const environment: FakeEnvironment = { database: undefined as unknown as Database, executed: [], transactions: 0 };
   const execute: Execute = async (sql) => {
     environment.executed.push(sql.trim());
     if (/FROM businesses\s+WHERE google_place_id IS NOT NULL/.test(sql)) {
@@ -119,12 +118,7 @@ function fakeDependencies(
   const output: string[] = [];
   const errors: string[] = [];
   const dependencies: ImportDependencies = {
-    readStackSettings: vi.fn(async (stackName: string): Promise<StackSettings> => ({
-      clusterArn: `arn:aws:rds:us-east-1:000000000000:cluster:${stackName}-db`,
-      secretArn: 'arn:aws:secretsmanager:us-east-1:000000000000:secret:example',
-      databaseName: 'alameda',
-    })),
-    createDatabase: vi.fn((settings: StackSettings) => (settings.clusterArn.includes('alameda-prod') ? prod.database : dev.database)),
+    connect: vi.fn(async (environment: string) => (environment === 'prod' ? prod.database : dev.database)),
     readFile: vi.fn(() => Buffer.from(validFile)),
     askConfirmation: vi.fn(async () => 'prod'),
     log: (line) => output.push(line),
@@ -165,7 +159,7 @@ describe('importBusinesses: wrong arguments (scenario "Wrong arguments")', () =>
     expect(await importBusinesses(args, dependencies)).toBe(1);
     expect(errors.join('\n')).toContain('Usage: node backend/scripts/import-businesses.ts <dev|prod> <file> [--apply]');
     expect(dependencies.readFile).not.toHaveBeenCalled();
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
   });
 
   it('prints the reason and reads no environment when the file cannot be read', async () => {
@@ -180,7 +174,7 @@ describe('importBusinesses: wrong arguments (scenario "Wrong arguments")', () =>
 
     expect(await importBusinesses(['dev', 'missing.json'], dependencies)).toBe(1);
     expect(errors.join('\n')).toContain('Cannot read missing.json');
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
   });
 });
 
@@ -194,7 +188,7 @@ describe('importBusinesses: a refused file (scenario "One invalid business")', (
     expect(errors).toContain('Business 2 (place id EXAMPLE_PLACE_ID_2), websiteUrl: must be null or a valid https website');
     expect(errors.join('\n')).toContain('Refused: 1 problem. Nothing was written.');
     expect(errors.join('\n')).not.toContain('secret.example.com');
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
   });
 });
 

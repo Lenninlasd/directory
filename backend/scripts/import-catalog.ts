@@ -1,7 +1,6 @@
-import { RDSDataClient } from '@aws-sdk/client-rds-data';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createDataApi, type DataApi } from '../src/db/dataApi.ts';
+import type { Database } from '../src/db/database.ts';
 import { reviewDraft, type PriceDoubt } from '../src/domain/catalogDoubts.ts';
 import type { DraftItem } from '../src/domain/catalogItem.ts';
 import { keepPublishedPhotos } from '../src/domain/keptPhotos.ts';
@@ -12,12 +11,12 @@ import {
   openDraft,
   type CatalogBusiness,
 } from '../src/repositories/catalogRepository.ts';
-import { describeError, readStackSettingsWithAwsCli, REGION, type StackSettings } from './migrate.ts';
+import { connectToDatabase } from './awsParameters.ts';
+import { describeError } from './migrate.ts';
 
 /**
- * Stores a catalog file exported by catalog-lab as the draft of one active business of `dev`, through the RDS
- * Data API with the developer's AWS credentials (business-catalog spec, "Catalog import command"; add-catalog-api
- * design D-1 and D-11). Each product keeps the photo of the published product with the same category and name
+ * Stores a catalog file exported by catalog-lab as the draft of one active business of `dev`, with the developer's
+ * AWS credentials (business-catalog spec, "Catalog import command"; add-catalog-api design D-1 and D-11). Each product keeps the photo of the published product with the same category and name
  * ("Photos kept by an import"; add-product-photos design D-25). Without `--apply` it is a dry run. Catalogs reach `prod` only with promote-catalog.
  * The file stays outside the repository, and the command never prints a value of the menu.
  *
@@ -29,8 +28,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DOUBT_ORDER: PriceDoubt[] = ['half_name', 'missing_price', 'no_source', 'unverified', 'mismatch', 'unlikely'];
 
 export interface CatalogImportDependencies {
-  readStackSettings(stackName: string): Promise<StackSettings>;
-  createDatabase(settings: StackSettings): DataApi;
+  /** The database of one environment. */
+  connect(environment: string): Promise<Database>;
   /** The file's bytes. Throws when it cannot be read. */
   readFile(path: string): Uint8Array;
   log(line: string): void;
@@ -111,11 +110,11 @@ export async function importCatalog(args: string[], dependencies: CatalogImportD
   }
   const { file } = check;
 
-  let database: DataApi;
+  let database: Database;
   let business: CatalogBusiness | null;
   let products: DraftItem[];
   try {
-    database = dependencies.createDatabase(await dependencies.readStackSettings('alameda-dev'));
+    database = await dependencies.connect('dev');
     business = await findCatalogBusiness(database.execute, businessId);
     // Read before the draft is opened (design D-25). `null` only when the business stopped being active, which
     // opening the draft then refuses.
@@ -176,12 +175,7 @@ function fileRecord(file: CatalogFile) {
 }
 
 const dependencies: CatalogImportDependencies = {
-  readStackSettings: readStackSettingsWithAwsCli,
-  createDatabase: (settings) =>
-    createDataApi(
-      { resourceArn: settings.clusterArn, secretArn: settings.secretArn, database: settings.databaseName },
-      new RDSDataClient({ region: REGION }),
-    ),
+  connect: connectToDatabase,
   readFile: (path) => readFileSync(path),
   log: (line) => console.log(line),
   logError: (line) => console.error(line),

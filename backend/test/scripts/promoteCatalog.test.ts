@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DataApi, Execute } from '../../src/db/dataApi.ts';
+import type { Database, Execute } from '../../src/db/database.ts';
 import { contentFingerprint, type FingerprintProduct } from '../../src/domain/catalogFingerprint.ts';
 import { photoNameFor } from '../../src/domain/photoName.ts';
 import { promoteCatalog, type PromotionDependencies } from '../../scripts/promote-catalog.ts';
-import type { StackSettings } from '../../scripts/migrate.ts';
 import { PHOTO_BUCKETS } from '../../scripts/photoStorage.ts';
 
 // business-catalog spec, "Catalog promotion"; add-catalog-api design D-9 and D-10; add-product-photos design D-8,
@@ -64,7 +63,7 @@ interface FakeEnvironment {
   executed: string[];
   transactions: number;
   rolledBack: number;
-  database: DataApi;
+  database: Database;
 }
 
 function fakeEnvironment(
@@ -78,7 +77,7 @@ function fakeEnvironment(
     executed: [],
     transactions: 0,
     rolledBack: 0,
-    database: undefined as unknown as DataApi,
+    database: undefined as unknown as Database,
   };
   let nextId = 1;
 
@@ -268,7 +267,7 @@ function fakeDependencies(
   const output: string[] = [];
   const errors: string[] = [];
   // The transaction is recorded with the photo steps, so a test can tell which came first.
-  const prodDatabase: DataApi = {
+  const prodDatabase: Database = {
     execute: prod.database.execute,
     inTransaction: (work) => {
       photos.events.push('transaction');
@@ -276,12 +275,7 @@ function fakeDependencies(
     },
   };
   const dependencies: PromotionDependencies = {
-    readStackSettings: vi.fn(async (stackName: string): Promise<StackSettings> => ({
-      clusterArn: stackName,
-      secretArn: 'arn:example:secret',
-      databaseName: 'alameda',
-    })),
-    createDatabase: (settings) => (settings.clusterArn === 'alameda-dev' ? dev.database : prodDatabase),
+    connect: vi.fn(async (environment: string) => (environment === 'dev' ? dev.database : prodDatabase)),
     askConfirmation: vi.fn(async () => answer),
     photoStorage: {
       downloadPhoto: async (bucket, name, file) => {
@@ -357,12 +351,12 @@ describe('scenario "Dry run"', () => {
     expect(output).toContain('prod fingerprint: none');
   });
 
-  it('reads both stacks', async () => {
+  it('reads both environments', async () => {
     const { dependencies } = fakeDependencies(devWithCatalog(), prodWithOldCatalog());
 
     await promoteCatalog([PLACE_ID], dependencies);
 
-    expect(vi.mocked(dependencies.readStackSettings).mock.calls.map(([name]) => name)).toEqual(['alameda-dev', 'alameda-prod']);
+    expect(vi.mocked(dependencies.connect).mock.calls.map(([name]) => name)).toEqual(['dev', 'prod']);
   });
 });
 
@@ -514,7 +508,7 @@ describe('wrong arguments', () => {
 
     expect(code).toBe(1);
     expect(errors.join('\n')).toContain('Usage: node backend/scripts/promote-catalog.ts <google-place-id> [--apply]');
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
   });
 });
 

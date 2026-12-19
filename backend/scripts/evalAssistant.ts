@@ -20,7 +20,7 @@ import {
   type Similarity,
 } from '../src/eval/assistantEval.ts';
 import { EmbeddingFailed, type Embed } from '../src/search/voyageClient.ts';
-import { readApiKeyWithAwsCli } from './embeddings.ts';
+import { readParameter } from './awsParameters.ts';
 
 /**
  * Runs the cases of `backend/eval/assistant/` (add-directory-assistant design D-32), with the keys of `dev` read under
@@ -50,8 +50,8 @@ const rows = embeddedRows(directory);
 const real = createAssistantDependencies(
   {
     execute: () => Promise.reject(new Error('The eval reads no database')),
-    voyageApiKey: await readApiKeyWithAwsCli('dev', 'voyage-api-key'),
-    anthropicApiKey: await readApiKeyWithAwsCli('dev', 'anthropic-api-key'),
+    voyageApiKey: await readParameter('dev', 'voyage-api-key'),
+    anthropicApiKey: await readParameter('dev', 'anthropic-api-key'),
   },
   new AbortController().signal,
 );
