@@ -707,6 +707,19 @@ Performance target (spec 001 NFR-1): on a typical mobile connection, the list is
 | Same, after the `dev` database has been idle for more than one hour (auto-pause, plan P-1) | The first load shows the error screen (`DatabaseResumingException`, plan P-12, R-3); **Reintentar** after about 30 s shows the list. Accepted for `dev` only; `prod` never pauses | Passed (2026-11-03): the error screen appeared after about 10 s; one **Reintentar** showed the list 2 to 3 s later. The logs show four `DatabaseResumingException` failures between 15:48:41 and 15:48:50 UTC (no timeouts): the first request and the 2 automatic retries of spec 001 AC-6.1, each taking 2 to 3 s, then the first **Reintentar**; the list loaded about 11 s after the first request |
 | Freshness: change one row in `backend/seeds/dev_businesses.sql`, run `node backend/scripts/migrate.ts dev --seed`, reload `$FRONTEND_URL`; then revert the file and run the seed again | The change appears on the next load with no deploy (spec 001 NFR-5); after the revert the original row is back | Passed (2026-11-02): "Panadería Doña Rosa (prueba T9)" appeared on reload; after the revert the API returns the original name |
 
+### Neon in `dev` (move-database-to-neon, task 3.3)
+
+Checked on 2026-12-19, after the first deploy that reads Neon. The load times come from one run each, in headless Chrome with a 390 px wide screen, **Fast 4G** throttling, and the cache disabled.
+
+| Check | Expected | Result |
+|---|---|---|
+| On `$FRONTEND_URL`: the list, a store page with a catalog, an opening hours edit, closed today on and off, a catalog draft, and an assistant question | Each one works, with no error | Passed (2026-12-19), checked by the owner |
+| First load after 6.5 idle minutes: database scaled to zero, warm Lambda | No error screen, and the list visible in about 3 s | Passed (2026-12-19): visible in 2.2 s; the API answered `200` in 1.2 s |
+| First load after 16 idle minutes: database scaled to zero, cold Lambda | No error screen, and the list visible in about 3 s | **Over the target** (2026-12-19): no error screen, but visible in 4.0 s; the API answered `200` in 2.9 s. The Lambda took 0.7 s to start and 1.7 s to answer, against 0.8 s in the row above |
+| Log entries of both functions since the deploy | No error, connection string, key, or detail of a row | Passed (2026-12-19): none. No query failed, so how a database error is logged is covered by the tests only |
+
+In both load checks, the start time that PostgreSQL reports (`pg_postmaster_start_time()`) was later than the start of the visit, so the database had been asleep.
+
 ### Opening hours editing (edit-opening-hours-with-natural-language, tasks 6.1 and 6.2)
 
 First store the two `dev` parameters (One-time manual setup, "Secret parameters") and deploy `dev`. Then set these variables; the values stay in your shell and are never written to the repository:
