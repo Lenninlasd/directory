@@ -4,7 +4,7 @@ Deployment guide for the `infrastructure` spec (`openspec/specs/infrastructure/s
 
 ## Architecture
 
-The frontend is on Cloudflare Pages (002-T7); everything else is in one AWS stack per environment.
+The frontend is on Cloudflare Pages (002-T7), the backend is in one AWS stack per environment, and the database is one Neon project per environment (move-database-to-neon).
 
 ```
                           +-----------------------+
@@ -24,37 +24,28 @@ The frontend is on Cloudflare Pages (002-T7); everything else is in one AWS stac
                                                  | Lambda `api` (no VPC)    |
                                                  | nodejs24.x, arm64        |
                                                  | 512 MB, timeout 10 s     |
-                                                 +------------+-------------+
-                                                              | AWS SDK, IAM role:
-                                                              | rds-data:ExecuteStatement
-                                                              | secretsmanager:GetSecretValue
-                                                              v
- +------------------------ AWS (us-east-1), one stack per environment --------------------+
- |                                                                                        |
- |            +-----------------------------+        +--------------------------+         |
- |            | RDS Data API (HTTPS)        |------->| Secrets Manager          |         |
- |            | EnableHttpEndpoint: true    | creds  | Aurora-managed password  |         |
- |            +--------------+--------------+        +--------------------------+         |
- |                           | AWS internal path                                          |
- |  +------------------------+------------ VPC 10.0.0.0/16 -----------------------------+ |
- |  |  no internet gateway, no NAT          |                                           | |
- |  |   +-----------------------------------v---------------------------------------+   | |
- |  |   | Private subnet A (10.0.1.0/24, AZ 1)  Private subnet B (10.0.2.0/24, AZ 2)|   | |
- |  |   |   +---------------------------------------------------------------+       |   | |
- |  |   |   | Aurora PostgreSQL 17.11 Serverless v2 (1 writer, encrypted)   |       |   | |
- |  |   |   | db-sg: no inbound rules                                       |       |   | |
- |  |   |   +---------------------------------------------------------------+       |   | |
- |  |   +---------------------------------------------------------------------------+   | |
- |  +-----------------------------------------------------------------------------------+ |
- +----------------------------------------------------------------------------------------+
-                                          ^
-                                          | same Data API, your own AWS credentials
-                         +----------------+-----------------+
-                         | Developer machine                |
-                         | node backend/scripts/migrate.ts  |
-                         | wrangler pages deploy (Pages)    |
-                         +----------------------------------+
+   +----------------------+  AWS SDK, IAM role:  |                          |
+   | SSM Parameter Store  |<---------------------|                          |
+   | /alameda/<env>/...   |  ssm:GetParameter,   +------------+-------------+
+   | connection string    |  kms:Decrypt                      | PostgreSQL over TLS, with the
+   | and keys, encrypted  |                                   | server's certificate checked
+   +----------+-----------+                                   v
+              |                                  +--------------------------+
+              |                                  | Neon project             |
+              |                                  | alameda-<env>            |
+              |                                  | PostgreSQL 18, pooled    |
+              |                                  | 0.25 to 1 CU, asleep     |
+              |                                  | after 5 idle minutes     |
+              |                                  +------------+-------------+
+              | connection string,                            ^
+              | your own AWS credentials                      | the same kind of connection
+   +----------v-----------------------------------------------+-------------+
+   | Developer machine                                                      |
+   | node backend/scripts/*.ts, infra/deploy.sh, wrangler pages deploy      |
+   +------------------------------------------------------------------------+
 ```
+
+API Gateway, the Lambda functions, and SSM are in AWS `us-east-1`, and so is Neon's compute, in Neon's own AWS account. The functions are not in a VPC, so they reach Neon at its public address. Each statement, or each transaction, opens one connection and closes it, so nothing is kept between requests (design D-2).
 
 The directory assistant has its own path (add-directory-assistant). An HTTP API cannot stream an answer, so it uses a REST API:
 
@@ -63,7 +54,7 @@ Browser
   -> API Gateway REST API                  POST /assistant, 1 request per second and bursts of 5, for all visitors
   -> Lambda `assistant` (no VPC)           nodejs24.x, arm64, 512 MB, timeout 40 s, at most 5 runs at once, streams its answer
        -> Voyage AI                        the embedding of the question
-       -> RDS Data API                     the search
+       -> Neon PostgreSQL                  the search
        -> Anthropic                        the answer
 ```
 
@@ -71,15 +62,22 @@ Backend layers, from the request to the database:
 
 ```
 API Gateway event
-  -> handlers/lambda.ts                    serverless-http adapter, builds the Data API client per request
+  -> handlers/lambda.ts                    serverless-http adapter, reads the connection string from SSM per request
   -> app.ts                                Express: GET /businesses
   -> services/businessService.ts           business rules, framework-free
   -> repositories/businessRepository.ts    parameterized SQL
-  -> db/dataApi.ts                         ExecuteStatement through @aws-sdk/client-rds-data
-  -> Aurora PostgreSQL
+  -> db/database.ts                        one connection over TLS per statement, with the `pg` driver
+  -> Neon PostgreSQL
 ```
 
-Why two subnets: an RDS DB subnet group must span at least two Availability Zones, even for a single writer (plan P-5). The second subnet is what allows Aurora to place or fail over an instance in another zone later.
+### The retired Aurora cluster of `dev`
+
+Until 2026-12-19 the database was Aurora PostgreSQL 17.11, reached through the RDS Data API. The cluster of `dev` is kept, **unused**, until a later change deletes it (infrastructure spec, "Retired Aurora cluster"). `prod` never has one: in `infra/template.yaml`, the cluster, its VPC, and its two outputs have `Condition: IsDev`.
+
+- No function or script connects to it, and no Lambda role may reach it or its secret.
+- Its data is that of 2026-12-19, the day it was copied to Neon.
+- It is paused, so only its storage and its secret in Secrets Manager are charged: under US$1 a month, by estimate. A query through the Data API or the RDS query editor wakes it for an hour.
+- It is the way back if Neon does not work out: "Going back to Aurora in `dev`", under Rollback.
 
 ## Prerequisites
 
@@ -88,7 +86,7 @@ These tools run on the developer machine. They are not in `package.json` or the 
 | Tool | Used for | Install | Version used |
 |---|---|---|---|
 | Node.js 24 and pnpm | Build and tests | See the root `package.json` (`packageManager`) | Node 24.22.1, pnpm 12.15.0 |
-| AWS CLI v2 | Credentials, stack outputs, Data API checks | [AWS CLI install guide](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), macOS package installer | 2.38.5 |
+| AWS CLI v2 | Credentials, stack outputs, secret parameters | [AWS CLI install guide](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), macOS package installer | 2.38.5 |
 | AWS SAM CLI | Validate, build, and deploy the template | [SAM CLI install guide](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html), macOS package installer (needs macOS 13 or newer) | 1.170.0 |
 | Wrangler (Cloudflare CLI) | Create the Pages project and deploy the frontend | Nothing to install: always run as `pnpm dlx wrangler@4.151.1` (pinned, plan P-14) | 4.151.1 |
 
@@ -100,11 +98,12 @@ These tools run on the developer machine. They are not in `package.json` or the 
 
 Permissions needed so far (extended by later tasks as resources are added):
 - 002-T1: create, update, and delete CloudFormation stacks named `alameda-*`, and use the S3 bucket that SAM creates for deployment artifacts.
-- 002-T2: create, update, and delete the VPC, subnets, and security group (`ec2:*Vpc*`, `ec2:*Subnet*`, `ec2:*SecurityGroup*`, `ec2:Describe*`, `ec2:CreateTags`), the DB subnet group, cluster, and instance (`rds:*` on `alameda-*` resources); the Aurora-managed master secret (`secretsmanager:CreateSecret`, `secretsmanager:TagResource`, `secretsmanager:RotateSecret`, `kms:DescribeKey` on the `aws/secretsmanager` key); and, for the Data API check, `rds-data:ExecuteStatement` on the cluster and `secretsmanager:GetSecretValue` on its secret.
-- 002-T3: `cloudformation:DescribeStacks` on `alameda-*` stacks; `rds-data:ExecuteStatement`, `rds-data:BeginTransaction`, `rds-data:CommitTransaction`, and `rds-data:RollbackTransaction` on the cluster; `secretsmanager:GetSecretValue` on its secret.
+- 002-T2, only for the retired Aurora cluster of `dev`: create, update, and delete the VPC, subnets, and security group (`ec2:*Vpc*`, `ec2:*Subnet*`, `ec2:*SecurityGroup*`, `ec2:Describe*`, `ec2:CreateTags`), the DB subnet group, cluster, and instance (`rds:*` on `alameda-*` resources), and the Aurora-managed master secret (`secretsmanager:CreateSecret`, `secretsmanager:TagResource`, `secretsmanager:RotateSecret`, `kms:DescribeKey` on the `aws/secretsmanager` key). Going back to Aurora also needs `rds-data:ExecuteStatement`, `rds-data:BeginTransaction`, `rds-data:CommitTransaction`, and `rds-data:RollbackTransaction` on the cluster, and `secretsmanager:GetSecretValue` on its secret.
+- 002-T3: `cloudformation:DescribeStacks` on `alameda-*` stacks, for the stack outputs.
 - 002-T4: create, update, and delete the `alameda-*` Lambda function (`lambda:*Function*`, `lambda:*Permission`, `lambda:TagResource`), its role (`iam:CreateRole`, `iam:DeleteRole`, `iam:GetRole`, `iam:PutRolePolicy`, `iam:DeleteRolePolicy`, `iam:GetRolePolicy`, `iam:TagRole`, `iam:PassRole` on `alameda-*` roles), the HTTP API (`apigateway:*` on `/apis*`), and the log group (`logs:CreateLogGroup`, `logs:DeleteLogGroup`, `logs:PutRetentionPolicy`, `logs:TagResource`, `logs:DescribeLogGroups`); for the checks, `lambda:GetFunctionConfiguration`, `iam:ListAttachedRolePolicies`, and `logs:FilterLogEvents`.
 - 002-T7: no new AWS permissions (the frontend is on Cloudflare Pages).
 - edit-opening-hours-with-natural-language: `ssm:PutParameter` and `ssm:GetParameter` on `arn:aws:ssm:us-east-1:<account>:parameter/alameda/*`, and `kms:Encrypt` and `kms:Decrypt` on the AWS managed key `aws/ssm` (through SSM), to store and read the secret parameters; for the checks, `iam:SimulatePrincipalPolicy` on `alameda-*` roles and `kms:DescribeKey` on `alias/aws/ssm`.
+- move-database-to-neon: no new AWS permissions to deploy or to run the scripts. They read the connection string with the `ssm:GetParameter` and `kms:Decrypt` of the line above. For the check of the paused cluster, `cloudwatch:GetMetricStatistics`. In Neon, access to the organization that holds both projects.
 - add-directory-assistant: the permissions of 002-T4, for a second function, role, and log group; and `apigateway:*` on `/restapis*`, for the REST API.
 
 ### Cloudflare login
@@ -346,19 +345,44 @@ Redeploy the previous commit with the normal deploy script:
 ```
 git log --oneline -5                 # find the last good commit
 git switch --detach <commit>
+pnpm install --frozen-lockfile       # the packages of that commit
 infra/deploy.sh <env>                # same steps as a normal release; prod asks for confirmation
 git switch -                         # go back to your branch afterwards
+pnpm install --frozen-lockfile       # and to its packages
 ```
 
 - SAM puts the previous Lambda code and stack settings back.
+- A commit from before `[move-database-to-neon 3.1]` reads Aurora, not Neon: see "Going back to Aurora in `dev`" below.
 - Migrations already applied stay applied; the previous code works with them because every migration is compatible with the previous and the new backend (spec AC-5.3).
 - If `sam deploy` itself fails, CloudFormation rolls the stack back to its last working state automatically; check it with `aws cloudformation describe-stacks --stack-name alameda-<env> --query "Stacks[0].StackStatus"` (`UPDATE_ROLLBACK_COMPLETE`).
 
 ### Database
 
-Migrations are forward-only. A bad migration is fixed by a new migration file, released like any other change. Restoring data from automated backups is not part of a release rollback.
+Migrations are forward-only. A bad migration is fixed by a new migration file, released like any other change. Restoring data is not part of a release rollback: for a mistake in the data itself, Neon can restore a project to any moment of its history window, 6 hours on Free and 7 days on Launch ("Neon project per environment" below).
 
 Business data is rolled back by importing the previous dated file, or a corrected one, into `dev` and then `prod` ("Import businesses" above). A business missing from that file is deactivated, not deleted.
+
+### Going back to Aurora in `dev`
+
+Only `dev` has an Aurora cluster. Going back puts all of `dev` at the last commit whose functions and scripts use Aurora, frontend included, with the data of 2026-12-19. What was changed in Neon since then is not there.
+
+```
+git switch --detach "$(git log --format=%h --grep='^\[move-database-to-neon 1\.4\]' -1)"
+pnpm install --frozen-lockfile
+infra/deploy.sh dev
+```
+
+The cluster is paused, so the migrations step fails the first time with `resuming after being auto-paused`. Wait about 30 seconds and run `infra/deploy.sh dev` again.
+
+To return to Neon:
+
+```
+git switch -
+pnpm install --frozen-lockfile
+infra/deploy.sh dev
+```
+
+Checked on 2026-12-19, without deploying: that commit installs its packages, its template is valid, and `sam build` succeeds.
 
 ## One-time manual setup
 
@@ -475,7 +499,7 @@ From then on both projects pay for what they use: on 2026-12-19, US$0.106 per CU
 
 ### Secret parameters (edit-opening-hours-with-natural-language, design D-8; add-directory-assistant)
 
-The editing routes need two secrets per environment, the directory assistant needs the Voyage AI key too, and the database has its connection string ("Neon project per environment" above). CloudFormation cannot create `SecureString` parameters, so each one is stored once by hand from your terminal. Their values never go into a file, the template, or the Lambda environment variables, which hold only the parameter names (`ADMIN_KEY_PARAMETER`, `ANTHROPIC_API_KEY_PARAMETER`, `VOYAGE_API_KEY_PARAMETER`).
+The editing routes need two secrets per environment, the directory assistant needs the Voyage AI key too, and the database has its connection string ("Neon project per environment" above). CloudFormation cannot create `SecureString` parameters, so each one is stored once by hand from your terminal. Their values never go into a file, the template, or the Lambda environment variables, which hold only the parameter names (`DATABASE_URL_PARAMETER`, `ADMIN_KEY_PARAMETER`, `ANTHROPIC_API_KEY_PARAMETER`, `VOYAGE_API_KEY_PARAMETER`).
 
 | Parameter | Holds |
 |---|---|
@@ -555,6 +579,8 @@ US$5 pays for about 550 to 1,300 questions with Claude Sonnet 5.5. Once it is sp
 
 ### Aurora cluster with the Data API (002-T2, spec AC-3.1 to AC-3.5, NFR-3)
 
+**Replaced by Neon on 2026-12-19** (move-database-to-neon). These results are history. The cluster still exists in `dev`, but do not run the `rds-data` check: it wakes it.
+
 Engine version: Aurora PostgreSQL 17.11, the latest 17.x in `us-east-1` on 2026-10-26 (`aws rds describe-db-engine-versions --engine aurora-postgresql`), with Serverless v2 minimum capacity 0 (auto-pause). The Data API needs 17.4 or newer (plan V-4).
 
 Set these variables first (stack outputs, no values are written to the repository):
@@ -570,7 +596,7 @@ SECRET_ARN=$(aws cloudformation describe-stacks --stack-name alameda-dev --query
 | `aws rds describe-db-instances --db-instance-identifier alameda-dev-db-writer --query "DBInstances[0].{Class:DBInstanceClass,Public:PubliclyAccessible}"` | `db.serverless`, public `false` | Passed (2026-10-26) |
 | `aws rds-data execute-statement --resource-arn "$CLUSTER_ARN" --secret-arn "$SECRET_ARN" --database alameda --sql "select 1"` | `records` is `[[{"longValue": 1}]]`. If the cluster is paused, the first call fails with `DatabaseResumingException`; retry after about 30 s (plan V-6). | Passed (2026-10-26) |
 | `aws cloudformation get-template --stack-name alameda-dev --template-stage Processed` | Cluster and instance have `DeletionPolicy: Delete` in `dev` | Passed (2026-10-26) |
-| `prod` values: scaling 0.5 to 2 ACU without auto-pause, backups 7 days, deletion protection `true`, `DeletionPolicy: Retain` | Checked in 002-T10, when `prod` is created (M5) | Pending |
+| `prod` values: scaling 0.5 to 2 ACU without auto-pause, backups 7 days, deletion protection `true`, `DeletionPolicy: Retain` | Checked in 002-T10, when `prod` is created (M5) | No longer applies (2026-12-19): `prod` never has an Aurora cluster |
 
 Network isolation (no inbound rules, no internet gateway) is checked under Security checks (002-T6).
 
@@ -582,7 +608,7 @@ Network isolation (no inbound rules, no internet gateway) is checked under Secur
 | `node backend/scripts/migrate.ts prod --seed` | Refused with exit code 1 before reading the stack | Passed (2026-10-26) |
 | `node backend/scripts/migrate.ts dev` | Prints `Applied 001_create_businesses.sql` | Passed (2026-10-26) after the cluster resumed; the first attempt hit the paused cluster and failed as documented |
 | Same command again | Prints `No pending migrations` | Passed (2026-10-26) |
-| `aws rds-data execute-statement --resource-arn "$CLUSTER_ARN" --secret-arn "$SECRET_ARN" --database alameda --sql "select name from schema_migrations"` | Lists `001_create_businesses.sql` | Passed (2026-10-26); `businesses` exists with 0 rows |
+| `aws rds-data execute-statement --resource-arn "$CLUSTER_ARN" --secret-arn "$SECRET_ARN" --database alameda --sql "select name from schema_migrations"` | Lists `001_create_businesses.sql` | Passed (2026-10-26); `businesses` exists with 0 rows. Replaced on 2026-12-19: the script now writes to Neon |
 | Failure cases (unknown environment, failing migration exits non-zero, stack unreadable) | Covered by `backend/test/scripts/migrate.test.ts` | Passed (2026-10-26): 12 tests, full suite 67 passed |
 
 ### API Lambda, HTTP API, CORS, and logs (002-T4, spec AC-2.1 to AC-2.5, NFR-5)
@@ -602,6 +628,8 @@ API_URL=$(aws cloudformation describe-stacks --stack-name alameda-dev --query "S
 | Lambda errors are visible: `aws logs tail /aws/lambda/alameda-dev-api --since 1h` after a request | Request logs appear; a failed request logs `GET /businesses failed` with the error (NFR-5) | Passed (2026-10-27): `ERROR GET /businesses failed DatabaseResumingException: …` visible during the resume |
 
 The role permissions are checked under Security checks (002-T6).
+
+On 2026-12-19 the database moved to Neon and the function got 512 MB. The answers of a paused cluster, the `DATABASE_NAME` and `DATA_API_*` variables, and 256 MB in this table are history: "Neon in `dev`" has the current values.
 
 ### Seed data for `dev` (002-T5, spec AC-7.3; spec 001 AC-1.2, AC-2.3, FR-5, EC-4, EC-5, EC-6)
 
@@ -626,6 +654,8 @@ The role permissions are checked under Security checks (002-T6).
 ### Security checks (002-T6, spec AC-2.3, AC-3.1, AC-3.2, AC-3.3, NFR-2, completion criterion 4)
 
 The "Least privilege", "Database private", and "Encryption" checks of plan section 8, run against `dev`. `ROLE`, `SG`, `VPC`, and `ENDPOINT` come from the commands in the first column; no values are written to the repository.
+
+On 2026-12-19 the database moved to Neon. The statements on `rds-data` and `secretsmanager`, "Database private", and the three Aurora rows of "Encryption" are history: "Neon in `dev`" has the checks that replace them.
 
 #### Least privilege (AC-2.3)
 
@@ -704,10 +734,24 @@ Performance target (spec 001 NFR-1): on a typical mobile connection, the list is
 |---|---|---|
 | `curl -s -o /dev/null -w "%{time_total}\n" "$API_URL/businesses"`, three times in a row | Warm API answers well under 3 s | Passed (2026-11-02): 0.43 to 0.52 s warm; the first call after deploy took 1.9 s (Lambda cold start) |
 | Browser, private window, DevTools → Network → throttling **Fast 4G**, cache disabled, open `$FRONTEND_URL` | The list is visible within about 3 s (warm API) | Passed (2026-11-02): load in 2.5 s on Fast 4G |
-| Same, after the `dev` database has been idle for more than one hour (auto-pause, plan P-1) | The first load shows the error screen (`DatabaseResumingException`, plan P-12, R-3); **Reintentar** after about 30 s shows the list. Accepted for `dev` only; `prod` never pauses | Passed (2026-11-03): the error screen appeared after about 10 s; one **Reintentar** showed the list 2 to 3 s later. The logs show four `DatabaseResumingException` failures between 15:48:41 and 15:48:50 UTC (no timeouts): the first request and the 2 automatic retries of spec 001 AC-6.1, each taking 2 to 3 s, then the first **Reintentar**; the list loaded about 11 s after the first request |
+| Same, after the `dev` database has been idle for more than one hour (auto-pause, plan P-1) | The first load shows the error screen (`DatabaseResumingException`, plan P-12, R-3); **Reintentar** after about 30 s shows the list. Accepted for `dev` only; `prod` never pauses | Passed (2026-11-03): the error screen appeared after about 10 s; one **Reintentar** showed the list 2 to 3 s later. The logs show four `DatabaseResumingException` failures between 15:48:41 and 15:48:50 UTC (no timeouts): the first request and the 2 automatic retries of spec 001 AC-6.1, each taking 2 to 3 s, then the first **Reintentar**; the list loaded about 11 s after the first request. Replaced on 2026-12-19: Neon resumes by itself, with no error screen ("Neon in `dev`") |
 | Freshness: change one row in `backend/seeds/dev_businesses.sql`, run `node backend/scripts/migrate.ts dev --seed`, reload `$FRONTEND_URL`; then revert the file and run the seed again | The change appears on the next load with no deploy (spec 001 NFR-5); after the revert the original row is back | Passed (2026-11-02): "Panadería Doña Rosa (prueba T9)" appeared on reload; after the revert the API returns the original name |
 
-### Neon in `dev` (move-database-to-neon, task 3.3)
+### Neon in `dev` (move-database-to-neon, tasks 2.1 to 4.2)
+
+#### Functions, permissions, and database (tasks 2.1, 3.2, and 4.2)
+
+| Check | Expected (`dev`) | Result |
+|---|---|---|
+| `for name in api assistant; do aws lambda get-function-configuration --function-name "alameda-dev-$name" --query "{Memory:MemorySize,Vpc:VpcConfig.SubnetIds,Env:keys(Environment.Variables)}"; done` | Both: 512 MB, no VPC subnets, and `DATABASE_URL_PARAMETER`, `ANTHROPIC_API_KEY_PARAMETER`, and `NODE_OPTIONS`. The API function also has `ADMIN_KEY_PARAMETER`; the assistant, `VOYAGE_API_KEY_PARAMETER` and `FRONTEND_ORIGIN` | Passed (2026-12-19) |
+| `for name in api assistant; do role=$(aws lambda get-function-configuration --function-name "alameda-dev-$name" --query Role --output text); aws iam get-role-policy --role-name "${role##*/}" --policy-name "$name-access" --query "PolicyDocument.Statement"; done` | Three statements each: write to its own log group; `ssm:GetParameter` on three `/alameda/dev/` parameters; and `kms:Decrypt` only through SSM and only for those three. They are `database-url` and `anthropic-api-key`, plus `admin-key` for the API function or `voyage-api-key` for the assistant | Passed (2026-12-19), with no managed policy on either role |
+| `node backend/scripts/migrate.ts dev`, twice | The first run applies every migration, and the second prints `No pending migrations` | Passed (2026-12-19): 16 migrations applied on PostgreSQL 18.7 |
+| A connection without TLS, and one with a wrong password | Neon refuses both | Passed (2026-12-19): `connection is insecure (try using sslmode=require)` and `password authentication failed` |
+| Storage encrypted at rest | Stated in the [security overview of Neon](https://neon.com/docs/security/security-overview) | Checked in its documentation (2026-12-19): AES-256 |
+| `aws rds describe-db-instances --db-instance-identifier alameda-dev-db-writer --query "DBInstances[0].PubliclyAccessible"` and `aws ec2 describe-security-groups --filters Name=tag:Name,Values=alameda-dev-db-sg --query "SecurityGroups[].IpPermissions"` | The retired cluster is still private: `false`, and `[[]]`, one group with no inbound rules | Passed (2026-12-19) |
+| `aws cloudwatch get-metric-statistics --namespace AWS/RDS --metric-name ServerlessDatabaseCapacity --dimensions Name=DBClusterIdentifier,Value=alameda-dev-db --start-time "$(date -u -v-30M +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" --period 600 --statistics Maximum --query "sort_by(Datapoints,&Timestamp)[-1].Maximum"` (macOS `date`) | `0.0`, the latest capacity, once an hour has passed since the last query to Aurora | Passed (2026-12-19): the last query was at about 18:35 UTC, and the capacity went from 1 to 0 at about 19:38 UTC |
+
+#### Site and load times (tasks 3.3 and 3.4)
 
 Checked on 2026-12-19, after the first deploy that reads Neon. The load times come from one run each, in headless Chrome with a 390 px wide screen, **Fast 4G** throttling, and the cache disabled.
 
@@ -762,7 +806,7 @@ DEV_KEY_PARAMETER="arn:aws:ssm:us-east-1:$ACCOUNT:parameter/alameda/dev/admin-ke
 
 | Check | Expected | Result |
 |---|---|---|
-| `aws iam get-role-policy --role-name "${ROLE_ARN##*/}" --policy-name api-access` | The three statements of 002-T6, plus `ssm:GetParameter` on the two `/alameda/dev/` parameters and `kms:Decrypt` with the `kms:ViaService` and `kms:EncryptionContext:PARAMETER_ARN` conditions. Nothing else | |
+| `aws iam get-role-policy --role-name "${ROLE_ARN##*/}" --policy-name api-access` | The three statements that "Neon in `dev`" lists for the API function, since 2026-12-19. Nothing else | Passed (2026-12-19) |
 | `aws lambda get-function-configuration --function-name alameda-dev-api --query "Environment.Variables.[ADMIN_KEY_PARAMETER,ANTHROPIC_API_KEY_PARAMETER]"` | The two parameter names only, never a value | |
 | `aws iam simulate-principal-policy --policy-source-arn "$ROLE_ARN" --action-names ssm:GetParameter --resource-arns "$DEV_KEY_PARAMETER" "arn:aws:ssm:us-east-1:$ACCOUNT:parameter/alameda/prod/admin-key" "arn:aws:ssm:us-east-1:$ACCOUNT:parameter/other" --query "EvaluationResults[].[EvalResourceName,EvalDecision]"` | `allowed` for the `dev` parameter; `implicitDeny` for the `prod` one and for any other parameter | |
 | `aws iam simulate-principal-policy --policy-source-arn "$ROLE_ARN" --action-names kms:Decrypt --resource-arns "$SSM_KEY_ARN" --context-entries "ContextKeyName=kms:ViaService,ContextKeyValues=ssm.us-east-1.amazonaws.com,ContextKeyType=string" "ContextKeyName=kms:EncryptionContext:PARAMETER_ARN,ContextKeyValues=$DEV_KEY_PARAMETER,ContextKeyType=string" --query "EvaluationResults[].EvalDecision"` | `allowed` (SSM decrypting a `dev` parameter) | |
