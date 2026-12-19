@@ -421,15 +421,69 @@ Then dashboard → `alameda-dev` → **Settings** → **Variables and Secrets** 
 
 Copies in Cloudflare's cache and in browsers last 7 days at most (design D-6).
 
+### Neon project per environment (move-database-to-neon, design D-4, D-5, D-8)
+
+The database of each environment is one Neon project (infrastructure spec, "Managed database"). SAM cannot create it, so it is created once by hand in the [Neon console](https://console.neon.tech). Do not run `neon init`, which the console suggests: it writes the password to a `.env` file in this repository and adds packages that are not approved.
+
+**1. Create the project.** One organization holds both projects. The region and the PostgreSQL version are chosen here, so check them before creating it:
+
+| Setting | `alameda-dev` | `alameda-prod` |
+|---|---|---|
+| Region | AWS US East (N. Virginia), `aws-us-east-1` | The same |
+| PostgreSQL version (under **Services** → **Postgres database**) | 17 | 17 |
+| Other services | None | None |
+| Compute size (**Postgres database** → **Computes** → **Edit**) | 0.25 to 1 CU | 0.25 to 1 CU |
+| Scale to zero | After 5 minutes | After 5 minutes |
+| History window (**Settings** → **Postgres**) | The plan's default | 7 days, once the organization is on Launch |
+
+**2. Copy the connection string.** **Connect** → turn on **Connection pooling** → copy the string. Its host has `-pooler` in its name. It holds the password: never paste it into a file, a chat, or an issue.
+
+**3. Store it in SSM.** Run the first command alone, paste the string at the hidden prompt, and press Enter:
+
+```
+read -rs DATABASE_URL
+```
+
+Then store it. The command replaces the `sslmode=require` that Neon prints, because the backend refuses a string that does not check the server's certificate:
+
+```
+aws ssm put-parameter --region us-east-1 --name /alameda/<env>/database-url --type SecureString --overwrite \
+  --value "${DATABASE_URL/sslmode=require/sslmode=verify-full}"
+unset DATABASE_URL
+```
+
+**4. Check it** without showing the value. It prints `SecureString`:
+
+```
+aws ssm describe-parameters --region us-east-1 --query "Parameters[].Type" --output text \
+  --parameter-filters Key=Name,Values=/alameda/<env>/database-url
+```
+
+**Rotating the password.** Neon does not rotate it by itself. Rotate it at once if it may have leaked:
+
+1. Neon console → the project → its branch → **Postgres database** → **Roles** → the role's menu → **Reset password**. New connections with the old password fail from this moment, so do the next step right away.
+2. Copy the new pooled string and repeat steps 3 and 4 above. The next request uses it, with no deploy.
+3. After a leak, also restart the compute (**Postgres database** → **Computes** → **Restart compute**): a reset does not close the connections that are already open.
+
+**The plan.** The organization starts on **Free**. Each project has 100 CU-hours a month (about 400 hours awake at 0.25 CU), 1 GB of storage, and 5 GB of transfer, and can be restored to any moment of the last 6 hours. A project that uses up its CU-hours or its transfer stops until the next month.
+
+**Move to Launch before the first `prod` deploy**, since the infrastructure spec does not allow `prod` to stop that way and asks for 7 days of backups:
+
+1. **Billing** → **Change plan** → Launch. It needs a payment method and has no monthly minimum. It moves no data and changes no connection string.
+2. `alameda-prod` → **Settings** → **Postgres** → set the history window to 7 days.
+
+From then on both projects pay for what they use: on 2026-12-19, US$0.106 per CU-hour and US$0.35 per GB a month.
+
 ### Secret parameters (edit-opening-hours-with-natural-language, design D-8; add-directory-assistant)
 
-The editing routes need two secrets per environment, and the directory assistant needs the Voyage AI key too. CloudFormation cannot create `SecureString` parameters, so each one is stored once by hand from your terminal. Their values never go into a file, the template, or the Lambda environment variables, which hold only the parameter names (`ADMIN_KEY_PARAMETER`, `ANTHROPIC_API_KEY_PARAMETER`, `VOYAGE_API_KEY_PARAMETER`).
+The editing routes need two secrets per environment, the directory assistant needs the Voyage AI key too, and the database has its connection string ("Neon project per environment" above). CloudFormation cannot create `SecureString` parameters, so each one is stored once by hand from your terminal. Their values never go into a file, the template, or the Lambda environment variables, which hold only the parameter names (`ADMIN_KEY_PARAMETER`, `ANTHROPIC_API_KEY_PARAMETER`, `VOYAGE_API_KEY_PARAMETER`).
 
 | Parameter | Holds |
 |---|---|
 | `/alameda/<env>/admin-key` | The admin key of that environment: 32 random bytes in base64 |
 | `/alameda/<env>/anthropic-api-key` | An Anthropic API key used only by that environment |
 | `/alameda/<env>/voyage-api-key` | A Voyage AI API key used only by that environment (add-directory-assistant) |
+| `/alameda/<env>/database-url` | The pooled connection string of that environment's Neon project, with its password (move-database-to-neon) |
 
 All use the AWS managed key `aws/ssm` (the default for `--type SecureString`). `dev` and `prod` always have **different** values, so a `dev` key is rejected by `prod`.
 
