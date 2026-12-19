@@ -46,7 +46,7 @@ The import command SHALL accept only a JSON file of the form `{ "model", "prompt
 - **THEN** the file is refused
 
 ### Requirement: Catalog import command
-A person SHALL store a catalog file as the draft of one active business of `dev` with a command run from their machine, through the RDS Data API with their AWS credentials. The command SHALL refuse `prod`, since catalogs reach `prod` only by promotion. Without the apply option, it SHALL only check the file and print its summary, and SHALL write nothing.
+A person SHALL store a catalog file as the draft of one active business of `dev` with a command run from their machine, using the connection string of `dev`, read from SSM with their AWS credentials. The command SHALL refuse `prod`, since catalogs reach `prod` only by promotion. Without the apply option, it SHALL only check the file and print its summary, and SHALL write nothing.
 
 #### Scenario: Dry run
 - **WHEN** the command runs for `dev` with a business id and a file, without the apply option

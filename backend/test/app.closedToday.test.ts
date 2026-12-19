@@ -127,7 +127,7 @@ describe('PUT /businesses/{id}/closed-today', () => {
   });
 
   it('answers 500 internal_error and logs the failure when the date cannot be stored', async () => {
-    const failure = new Error('Data API unavailable');
+    const failure = new Error('Database unavailable');
     const app = fakes();
     app.updateClosedOn.mockRejectedValueOnce(failure);
 

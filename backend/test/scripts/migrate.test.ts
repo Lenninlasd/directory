@@ -1,23 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MigrationDatabase, MigrationFile } from '../../src/migrations/runMigrations.ts';
-import {
-  migrate,
-  parseStackSettings,
-  type MigrateDependencies,
-  type StackSettings,
-} from '../../scripts/migrate.ts';
-
-const settings: StackSettings = {
-  clusterArn: 'arn:aws:rds:us-east-1:000000000000:cluster:alameda-dev-db',
-  secretArn: 'arn:aws:secretsmanager:us-east-1:000000000000:secret:rds-db-credentials',
-  databaseName: 'alameda',
-};
+import { migrate, type MigrateDependencies } from '../../scripts/migrate.ts';
 
 const createTable: MigrationFile = { name: '001_create_a.sql', sql: 'CREATE TABLE a (id INT);' };
 const insertRow: MigrationFile = { name: '002_insert_a.sql', sql: 'INSERT INTO a VALUES (1);' };
 const seed: MigrationFile = { name: 'dev_businesses.sql', sql: 'INSERT INTO a VALUES (2);' };
 
-/** Fake Data API wrapper: nothing is recorded as applied, and `failOn` makes that SQL throw. */
+/** Fake database: nothing is recorded as applied, and `failOn` makes that SQL throw. */
 function fakeDatabase(options: { failOn?: string; alreadyApplied?: string[] } = {}) {
   const executed: string[] = [];
   const execute = async (sql: string) => {
@@ -37,8 +26,7 @@ function fakeDependencies(database: MigrationDatabase, overrides: Partial<Migrat
   const output: string[] = [];
   const errors: string[] = [];
   const dependencies: MigrateDependencies = {
-    readStackSettings: vi.fn(async () => settings),
-    createDatabase: vi.fn(() => database),
+    connect: vi.fn(async () => database),
     readMigrationFiles: () => [createTable, insertRow],
     readSeedFile: () => seed,
     log: (line) => output.push(line),
@@ -49,13 +37,13 @@ function fakeDependencies(database: MigrationDatabase, overrides: Partial<Migrat
 }
 
 describe('migrate arguments', () => {
-  it('rejects a missing environment without reading the stack', async () => {
+  it('rejects a missing environment without connecting', async () => {
     const { dependencies, errors } = fakeDependencies(fakeDatabase().database);
 
     expect(await migrate([], dependencies)).toBe(1);
 
     expect(errors.join('\n')).toMatch(/Usage: node backend\/scripts\/migrate\.ts <dev\|prod> \[--seed\]/);
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown environment', async () => {
@@ -64,7 +52,7 @@ describe('migrate arguments', () => {
     expect(await migrate(['staging'], dependencies)).toBe(1);
 
     expect(errors.join('\n')).toMatch(/Unknown environment "staging"/);
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown option', async () => {
@@ -73,29 +61,27 @@ describe('migrate arguments', () => {
     expect(await migrate(['dev', '--force'], dependencies)).toBe(1);
 
     expect(errors.join('\n')).toMatch(/Unknown option "--force"/);
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
   });
 
-  it('refuses --seed for prod before touching the stack or the database (spec 002 AC-7.3)', async () => {
+  it('refuses --seed for prod before connecting (spec 002 AC-7.3)', async () => {
     const { dependencies, errors } = fakeDependencies(fakeDatabase().database);
 
     expect(await migrate(['prod', '--seed'], dependencies)).toBe(1);
 
     expect(errors.join('\n')).toMatch(/--seed is only allowed for dev/);
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
-    expect(dependencies.createDatabase).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
   });
 });
 
 describe('migrate', () => {
-  it('reads the settings of the environment stack and lists the applied files', async () => {
+  it('connects to the database of the environment and lists the applied files', async () => {
     const { database } = fakeDatabase();
     const { dependencies, output } = fakeDependencies(database);
 
     expect(await migrate(['dev'], dependencies)).toBe(0);
 
-    expect(dependencies.readStackSettings).toHaveBeenCalledWith('alameda-dev');
-    expect(dependencies.createDatabase).toHaveBeenCalledWith(settings);
+    expect(dependencies.connect).toHaveBeenCalledExactlyOnceWith('dev');
     expect(output).toEqual(['Applied 001_create_a.sql', 'Applied 002_insert_a.sql']);
   });
 
@@ -105,7 +91,7 @@ describe('migrate', () => {
 
     expect(await migrate(['prod'], dependencies)).toBe(0);
 
-    expect(dependencies.readStackSettings).toHaveBeenCalledWith('alameda-prod');
+    expect(dependencies.connect).toHaveBeenCalledExactlyOnceWith('prod');
     expect(output).toEqual(['No pending migrations']);
   });
 
@@ -120,16 +106,16 @@ describe('migrate', () => {
     expect(executed).not.toContain(seed.sql);
   });
 
-  it('exits with a non-zero code when the stack cannot be read', async () => {
+  it('exits with a non-zero code when the connection string cannot be read', async () => {
     const { dependencies, errors } = fakeDependencies(fakeDatabase().database, {
-      readStackSettings: vi.fn(async () => {
-        throw new Error('Stack with id alameda-dev does not exist');
+      connect: vi.fn(async () => {
+        throw new Error('Parameter /alameda/dev/database-url could not be read: ParameterNotFound');
       }),
     });
 
     expect(await migrate(['dev'], dependencies)).toBe(1);
 
-    expect(errors.join('\n')).toMatch(/Stack with id alameda-dev does not exist/);
+    expect(errors.join('\n')).toMatch(/\/alameda\/dev\/database-url could not be read/);
   });
 
   it('runs the seed after the migrations with --seed in dev (spec 002 Q-9)', async () => {
@@ -152,36 +138,5 @@ describe('migrate', () => {
 
     expect(errors.join('\n')).toMatch(/dev_businesses\.sql must contain exactly one SQL statement/);
     expect(executed.some((sql) => sql.startsWith('DELETE'))).toBe(false);
-  });
-});
-
-describe('parseStackSettings', () => {
-  const describeStacksOutput = {
-    Stacks: [
-      {
-        Parameters: [
-          { ParameterKey: 'Environment', ParameterValue: 'dev' },
-          { ParameterKey: 'DatabaseName', ParameterValue: 'alameda' },
-        ],
-        Outputs: [
-          { OutputKey: 'Environment', OutputValue: 'dev' },
-          { OutputKey: 'ClusterArn', OutputValue: settings.clusterArn },
-          { OutputKey: 'SecretArn', OutputValue: settings.secretArn },
-        ],
-      },
-    ],
-  };
-
-  it('reads the cluster ARN, secret ARN, and database name from describe-stacks JSON', () => {
-    expect(parseStackSettings(JSON.stringify(describeStacksOutput))).toEqual(settings);
-  });
-
-  it('fails with a clear message when an output is missing', () => {
-    const [stack] = describeStacksOutput.Stacks;
-    const withoutSecret = {
-      Stacks: [{ ...stack, Outputs: stack?.Outputs.filter((output) => output.OutputKey !== 'SecretArn') }],
-    };
-
-    expect(() => parseStackSettings(JSON.stringify(withoutSecret))).toThrow('Stack output SecretArn is missing');
   });
 });

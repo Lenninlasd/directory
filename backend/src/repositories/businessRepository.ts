@@ -1,12 +1,12 @@
-import type { Execute } from '../db/dataApi.ts';
+import type { Execute } from '../db/database.ts';
 import type { BusinessRow } from '../domain/business.ts';
 
-/** Runs a SQL statement and returns its records as plain objects (RDS Data API, JSON format). */
+/** Runs a SQL statement and returns its records as plain objects (see `database.ts`). */
 export type QueryRecords = (sql: string) => Promise<Record<string, unknown>[]>;
 
 // `created_at` is formatted in SQL as ISO 8601 UTC with milliseconds, so the result
-// does not depend on how the Data API serializes timestamps (plan 001, R-2 and R-6).
-// `opening_hours` is cast to text for the same reason: the Data API documents text, not JSONB (design D-3).
+// does not depend on how the driver converts timestamps (plan 001, R-2 and R-6).
+// `opening_hours` is cast to text for the same reason: the driver would parse the JSONB value (design D-3).
 // The column list stays explicit, so the private columns of import-businesses design D-7 are never read.
 // `has_catalog` is true when the business has published products. Drafts never reach `products`, so a
 // business with only an open draft reads false (directory spec, "Business list API"; add-store-page design D-1).
@@ -128,7 +128,7 @@ export async function updateActiveBusinessOpeningHours(
 }
 
 // add-store-open-status design D-4: `is_active` in the UPDATE, so an inactive or unknown business is never written.
-// Data API parameters are text here, so clearing the date is its own statement with `NULL` in the SQL.
+// Parameters are always text, so clearing the date is its own statement with `NULL` in the SQL.
 const CLOSE_ACTIVE_BUSINESS_FOR_DAY_SQL = `
 UPDATE businesses SET closed_on = CAST(:closedOn AS date)
 WHERE id = CAST(:id AS uuid) AND is_active = true

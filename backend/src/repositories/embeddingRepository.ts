@@ -1,4 +1,4 @@
-import type { Execute } from '../db/dataApi.ts';
+import type { Execute } from '../db/database.ts';
 import {
   BUSINESS_TEXT_FIELDS,
   businessEmbeddingText,

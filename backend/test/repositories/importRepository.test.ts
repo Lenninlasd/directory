@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Execute } from '../../src/db/dataApi.ts';
+import type { Execute } from '../../src/db/database.ts';
 import type { HandoffBusiness } from '../../src/import/handoffFile.ts';
 import {
   deactivateImportedBusiness,
@@ -51,7 +51,7 @@ const business: HandoffBusiness = {
   },
 };
 
-// A record as the RDS Data API returns it with `formatRecordsAs: JSON`.
+// A record as `database.ts` returns it.
 const storedRecord = {
   id: '00000000-0000-4000-8000-0000000000aa',
   is_active: true,

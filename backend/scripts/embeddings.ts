@@ -1,8 +1,5 @@
-import { RDSDataClient } from '@aws-sdk/client-rds-data';
-import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import { createDataApi, type Execute } from '../src/db/dataApi.ts';
+import type { Database } from '../src/db/database.ts';
 import {
   findBusinessTexts,
   findProductTexts,
@@ -12,7 +9,8 @@ import {
 } from '../src/repositories/embeddingRepository.ts';
 import { EMBEDDING_MODEL } from '../src/search/searchSettings.ts';
 import { createVoyageClient, EmbeddingFailed, type Embed } from '../src/search/voyageClient.ts';
-import { describeError, readStackSettingsWithAwsCli, REGION, type StackSettings } from './migrate.ts';
+import { connectToDatabase, readParameter } from './awsParameters.ts';
+import { describeError } from './migrate.ts';
 
 /**
  * Recomputes every embedding of one environment, with the developer's AWS credentials (semantic-search spec,
@@ -29,8 +27,8 @@ const USAGE = 'Usage: node backend/scripts/embeddings.ts <dev|prod> [--apply]';
 const BATCH_SIZE = 128;
 
 export interface EmbeddingsDependencies {
-  readStackSettings(stackName: string): Promise<StackSettings>;
-  connect(settings: StackSettings): Execute;
+  /** The database of one environment. */
+  connect(environment: string): Promise<Database>;
   /** The Voyage AI key of one environment. */
   readVoyageKey(environment: string): Promise<string>;
   createEmbedder(apiKey: string): Embed;
@@ -38,21 +36,26 @@ export interface EmbeddingsDependencies {
   logError(line: string): void;
 }
 
-/** Embeds and writes the rows of one table, one batch at a time. */
-async function embedRows(execute: Execute, embed: Embed, table: EmbeddedTable, rows: RowText[]): Promise<void> {
+/**
+ * Embeds and writes the rows of one table, one batch at a time. Each batch is one transaction, so it uses one
+ * connection instead of one per row (move-database-to-neon design D-2), and the batches before a failure stay written.
+ */
+async function embedRows(database: Database, embed: Embed, table: EmbeddedTable, rows: RowText[]): Promise<void> {
   for (let start = 0; start < rows.length; start += BATCH_SIZE) {
     const batch = rows.slice(start, start + BATCH_SIZE);
     const vectors = await embed(
       batch.map((row) => row.text),
       'document',
     );
-    // `embed` returns one embedding per text, in the order of the texts.
-    for (const [position, embedding] of vectors.entries()) {
-      const row = batch[position];
-      if (row !== undefined) {
-        await saveEmbedding(execute, table, row.id, embedding);
+    await database.inTransaction(async (execute) => {
+      // `embed` returns one embedding per text, in the order of the texts.
+      for (const [position, embedding] of vectors.entries()) {
+        const row = batch[position];
+        if (row !== undefined) {
+          await saveEmbedding(execute, table, row.id, embedding);
+        }
       }
-    }
+    });
   }
 }
 
@@ -75,14 +78,14 @@ export async function embeddings(args: string[], dependencies: EmbeddingsDepende
     return 1;
   }
 
-  let execute: Execute;
+  let database: Database;
   let businesses: RowText[];
   let products: RowText[];
   let embed: Embed;
   try {
-    execute = dependencies.connect(await dependencies.readStackSettings(`alameda-${environment}`));
-    businesses = await findBusinessTexts(execute);
-    products = await findProductTexts(execute);
+    database = await dependencies.connect(environment);
+    businesses = await findBusinessTexts(database.execute);
+    products = await findProductTexts(database.execute);
 
     dependencies.log(`Embeddings for ${environment}, with ${EMBEDDING_MODEL}:`);
     dependencies.log(`  Businesses: ${businesses.length}`);
@@ -99,8 +102,8 @@ export async function embeddings(args: string[], dependencies: EmbeddingsDepende
   }
 
   try {
-    await embedRows(execute, embed, 'businesses', businesses);
-    await embedRows(execute, embed, 'products', products);
+    await embedRows(database, embed, 'businesses', businesses);
+    await embedRows(database, embed, 'products', products);
   } catch (error) {
     if (error instanceof EmbeddingFailed) {
       // Its message holds the HTTP status only.
@@ -120,39 +123,9 @@ export async function embeddings(args: string[], dependencies: EmbeddingsDepende
   return 0;
 }
 
-/** The database of a stack, through the Data API. Also used by assistantLocal.ts. */
-export function connectWithDataApi(settings: StackSettings): Execute {
-  return createDataApi(
-    { resourceArn: settings.clusterArn, secretArn: settings.secretArn, database: settings.databaseName },
-    new RDSDataClient({ region: REGION }),
-  ).execute;
-}
-
-/** Reads an API key of one environment with the developer's credentials. Also used by assistantLocal.ts. */
-export async function readApiKeyWithAwsCli(
-  environment: string,
-  name: 'voyage-api-key' | 'anthropic-api-key',
-): Promise<string> {
-  const { stdout } = await promisify(execFile)('aws', [
-    'ssm',
-    'get-parameter',
-    '--name',
-    `/alameda/${environment}/${name}`,
-    '--with-decryption',
-    '--query',
-    'Parameter.Value',
-    '--region',
-    REGION,
-    '--output',
-    'text',
-  ]);
-  return stdout.trim();
-}
-
 const dependencies: EmbeddingsDependencies = {
-  readStackSettings: readStackSettingsWithAwsCli,
-  connect: connectWithDataApi,
-  readVoyageKey: (environment) => readApiKeyWithAwsCli(environment, 'voyage-api-key'),
+  connect: connectToDatabase,
+  readVoyageKey: (environment) => readParameter(environment, 'voyage-api-key'),
   createEmbedder: (apiKey) => createVoyageClient(apiKey),
   log: (line) => console.log(line),
   logError: (line) => console.error(line),

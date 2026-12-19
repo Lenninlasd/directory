@@ -1,4 +1,4 @@
-import { GetParameterCommand } from '@aws-sdk/client-ssm';
+import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { describe, expect, it, vi } from 'vitest';
 import type { CatalogRouteDependencies, EditingDependencies } from '../../src/app.ts';
 import type { BusinessRow } from '../../src/domain/business.ts';
@@ -195,8 +195,38 @@ describe('GET /businesses handler', () => {
     expect(logged).not.toContain('test-agent');
   });
 
-  it('returns internal_error and logs a clear message when the Data API configuration is missing (001-T8)', async () => {
-    vi.stubEnv('DATA_API_CLUSTER_ARN', '');
+  // move-database-to-neon design D-4. The string is one that database.ts refuses, so no test opens a connection.
+  it('reads the connection string from its parameter on each request, and logs no part of it', async () => {
+    vi.stubEnv('DATABASE_URL_PARAMETER', '/alameda/dev/database-url');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const send = vi.spyOn(SSMClient.prototype, 'send').mockImplementation(async () => ({
+      Parameter: { Value: 'postgresql://example-role:example-password@db.example.com/alameda?sslmode=require' },
+    }));
+    try {
+      const { handler } = await import('../../src/handlers/lambda.ts');
+
+      for (const path of ['/businesses', '/businesses', `/businesses/${BUSINESS_ID}/catalog`]) {
+        const response = await invoke(handler, httpApiEvent(path));
+        expect(response.statusCode).toBe(500);
+        expect(response.body).toBe('{"error":"internal_error"}');
+      }
+
+      const inputs = send.mock.calls.map(([command]) => command.input);
+      expect(inputs).toEqual(Array(3).fill({ Name: '/alameda/dev/database-url', WithDecryption: true }));
+      const loggedErrors = consoleError.mock.calls.flat().filter((argument) => argument instanceof Error);
+      expect(loggedErrors.map((error) => error.message)).toEqual(
+        Array(3).fill('The database connection string must be a URL with sslmode=verify-full'),
+      );
+      expect(loggedErrors.map((error) => error.stack).join('\n')).not.toMatch(/example-role|example-password|db\.example/);
+    } finally {
+      send.mockRestore();
+      consoleError.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('returns internal_error and logs a clear message when the database parameter is missing (001-T8)', async () => {
+    vi.stubEnv('DATABASE_URL_PARAMETER', '');
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const { handler } = await import('../../src/handlers/lambda.ts');
@@ -206,7 +236,7 @@ describe('GET /businesses handler', () => {
       expect(response.statusCode).toBe(500);
       expect(response.body).toBe('{"error":"internal_error"}');
       const loggedErrors = consoleError.mock.calls.flat().filter((argument) => argument instanceof Error);
-      expect(loggedErrors.map((error) => error.message)).toContain('Missing environment variable DATA_API_CLUSTER_ARN');
+      expect(loggedErrors.map((error) => error.message)).toContain('Missing environment variable DATABASE_URL_PARAMETER');
     } finally {
       consoleError.mockRestore();
       vi.unstubAllEnvs();
