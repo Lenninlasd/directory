@@ -716,9 +716,10 @@ Checked on 2026-12-19, after the first deploy that reads Neon. The load times co
 | On `$FRONTEND_URL`: the list, a store page with a catalog, an opening hours edit, closed today on and off, a catalog draft, and an assistant question | Each one works, with no error | Passed (2026-12-19), checked by the owner |
 | First load after 6.5 idle minutes: database scaled to zero, warm Lambda | No error screen, and the list visible in about 3 s | Passed (2026-12-19): visible in 2.2 s; the API answered `200` in 1.2 s |
 | First load after 16 idle minutes: database scaled to zero, cold Lambda | No error screen, and the list visible in about 3 s | **Over the target** (2026-12-19): no error screen, but visible in 4.0 s; the API answered `200` in 2.9 s. The Lambda took 0.7 s to start and 1.7 s to answer, against 0.8 s in the row above |
+| The same with 512 MB for the API function instead of 256 MB (task 3.4), on the first visit after the deploy and 6.5 idle minutes | No error screen, and the list visible in about 3 s | **Over the target** (2026-12-19): no error screen, but visible in 3.9 s; the API answered `200` in 2.6 s. The Lambda took 0.7 s to start, as before, and 1.3 s to answer instead of 1.7 s |
 | Log entries of both functions since the deploy | No error, connection string, key, or detail of a row | Passed (2026-12-19): none. No query failed, so how a database error is logged is covered by the tests only |
 
-In both load checks, the start time that PostgreSQL reports (`pg_postmaster_start_time()`) was later than the start of the visit, so the database had been asleep.
+In the three load checks, the start time that PostgreSQL reports (`pg_postmaster_start_time()`) was later than the start of the visit, so the database had been asleep.
 
 ### Opening hours editing (edit-opening-hours-with-natural-language, tasks 6.1 and 6.2)
 
