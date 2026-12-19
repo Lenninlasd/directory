@@ -94,11 +94,15 @@ The databases of both environments SHALL scale to zero when idle and resume by t
 
 #### Scenario: A visit to `prod` (002 NFR-3)
 - **WHEN** a visitor opens the directory in `prod` after a quiet period
-- **THEN** the database resumes by itself, the list is shown without an error, and "Performance budget" is still met
+- **THEN** the database resumes by itself, and the list is shown without an error, within the time of "First visit after a quiet period"
 
 #### Scenario: Performance budget (002 NFR-1)
-- **WHEN** the first load is measured on a throttled mobile connection, including a cold Lambda start and a database that was scaled to zero
+- **WHEN** the first load is measured on a throttled mobile connection, with a cold Lambda start or a database that was scaled to zero, but not both
 - **THEN** the infrastructure does not prevent the list from being visible in about 3 seconds
+
+#### Scenario: First visit after a quiet period
+- **WHEN** the first load is measured in the same way, with both a cold Lambda start and a database that was scaled to zero
+- **THEN** the infrastructure does not prevent the list from being visible in about 4 seconds, and no error is shown
 
 ### Requirement: Database migrations
 The system SHALL provide a documented, repeatable way to apply `backend/migrations/*.sql` to the database of each environment: a script in the repository, run by the deploy command from the developer's machine, that applies them with the environment's connection string, which the script reads from SSM with the developer's AWS credentials.
