@@ -459,7 +459,7 @@ The database of each environment is one Neon project (infrastructure spec, "Mana
 | Other services | None | None |
 | Compute size (**Postgres database** → **Computes** → **Edit**) | 0.25 to 1 CU | 0.25 to 1 CU |
 | Scale to zero | After 5 minutes | After 5 minutes |
-| History window (**Settings** → **Postgres**) | The plan's default | 7 days, once the organization is on Launch |
+| History window (**Settings** → **Postgres**) | The plan's default | The plan's default; 7 days once on Launch |
 
 **2. Copy the connection string.** **Connect** → turn on **Connection pooling** → copy the string. Its host has `-pooler` in its name. It holds the password: never paste it into a file, a chat, or an issue.
 
@@ -490,9 +490,11 @@ aws ssm describe-parameters --region us-east-1 --query "Parameters[].Type" --out
 2. Copy the new pooled string and repeat steps 3 and 4 above. The next request uses it, with no deploy.
 3. After a leak, also restart the compute (**Postgres database** → **Computes** → **Restart compute**): a reset does not close the connections that are already open.
 
-**The plan.** The organization starts on **Free**. Each project has 100 CU-hours a month (about 400 hours awake at 0.25 CU), 1 GB of storage, and 5 GB of transfer, and can be restored to any moment of the last 6 hours. A project that uses up its CU-hours or its transfer stops until the next month.
+**The plan.** Both projects are on **Free** (finish-mvp-rollout, design D-7). Each project has 100 CU-hours a month (about 400 hours awake at 0.25 CU), 1 GB of storage, and 5 GB of transfer, and can be restored to any moment of the last 6 hours. A project that uses up its CU-hours or its transfer stops until the next month, and its site shows the load error.
 
-**Move to Launch before the first `prod` deploy**, since the infrastructure spec does not allow `prod` to stop that way and asks for 7 days of backups:
+**Checking the use.** Open `alameda-prod` in the Neon console and look at its CU-hours, a week after `prod` opens and then every month. More than 23 in a week does not last the month.
+
+**Moving to Launch,** if `prod` is running out of hours, has already stopped, or needs more than 6 hours of history:
 
 1. **Billing** → **Change plan** → Launch. It needs a payment method and has no monthly minimum. It moves no data and changes no connection string.
 2. `alameda-prod` → **Settings** → **Postgres** → set the history window to 7 days.

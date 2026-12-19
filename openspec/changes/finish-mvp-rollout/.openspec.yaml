@@ -7,4 +7,5 @@ x-approved: "2026-11-02, as tasks 002-T10 and 002-T11 of tasks 002; carried over
 # Revision of 2026-12-18: the photo bucket of prod (design D-5) and the assistant's key and embeddings (design D-6).
 # Revision of 2026-12-19: Neon instead of Aurora (design D-7), the address alamedapp.pages.dev (design D-8, task 0.1), and
 # no catalog in prod (design D-9). The address changes the infrastructure spec, so the change no longer sets skip_specs.
+# Second revision of 2026-12-19: prod opens on the Free plan of Neon (design D-7), which changes two more requirements.
 x-revision-approved: "2026-12-19, by the project owner in chat"
