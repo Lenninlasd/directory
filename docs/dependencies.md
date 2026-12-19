@@ -26,6 +26,8 @@ Version ranges live in each `package.json` and exact versions in `pnpm-lock.yaml
 | `@anthropic-ai/sdk` | backend | The official SDK for the Claude API, which interprets opening hours requests (edit-opening-hours-with-natural-language, design D-17) | 2026-11-11, owner in chat |
 | `@aws-sdk/client-ssm` | backend | Reads the admin key and the Anthropic API key from SSM Parameter Store. Kept on the same version as `@aws-sdk/client-rds-data`, so both share their internal packages (edit-opening-hours-with-natural-language, design D-17) | 2026-11-11, owner in chat |
 | `zod` | backend | Defines each tool of the directory assistant once: the JSON Schema sent to Claude, the validation of its input, and its TypeScript type (add-directory-assistant, design D-12). Version 4.6.7 was already in the lockfile through development tools | 2026-12-06, owner in chat |
+| `pg` | backend | The PostgreSQL driver: one connection over TLS for each statement or transaction, for the Lambdas and the scripts. Replaces `@aws-sdk/client-rds-data` (move-database-to-neon, design D-1) | 2026-12-19, owner in chat |
+| `@types/pg` | backend (dev) | Type definitions of `pg`, which strict TypeScript requires to import it (move-database-to-neon, design D-1) | 2026-12-19, owner in chat |
 
 ## Tools and services outside the lockfile
 
@@ -42,6 +44,7 @@ Version ranges live in each `package.json` and exact versions in `pnpm-lock.yaml
 | pgvector `0.8.2` (PostgreSQL extension `vector`) | Aurora PostgreSQL 17.11, created by migration `011` | Stores the embeddings of businesses and products in their own rows and computes the cosine distance of the hybrid search (add-directory-assistant, design D-1) | 2026-12-08, owner in chat |
 | `unaccent` `1.1` (PostgreSQL extension) | Aurora PostgreSQL 17.11, created by migration `012` | Makes the word search and the category filter ignore accents (add-directory-assistant, design D-4) | 2026-12-08, owner in chat |
 | Voyage AI (`voyage-4`, 1024 dimensions) | external service with free tokens, called by the backend with Node's `fetch`, no SDK package | Embeds the text of businesses and published products, and what the visitor types (add-directory-assistant, design D-6). The account does not opt out of training, so Voyage AI may use the text it receives to train its models (proposal, owner decision) | 2026-12-08, owner in chat |
+| Neon (PostgreSQL 18) | external service, one project per environment (`alameda-dev`, `alameda-prod`). Free plan, and Launch (paid by use) before the first `prod` deploy | The database of the directory. It stores all the business data, private fields included (move-database-to-neon, design D-8) | 2026-12-19, owner in chat |
 
 Tools outside the lockfile are documented with their required version in `infra/README.md`.
 
