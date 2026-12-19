@@ -1,10 +1,10 @@
-import { RDSDataClient } from '@aws-sdk/client-rds-data';
 import { SSMClient } from '@aws-sdk/client-ssm';
 import type { Writable } from 'node:stream';
 import { createAssistantDependencies } from '../assistant/assistantDependencies.ts';
 import { parseAssistantRequest } from '../assistant/assistantRequest.ts';
 import { runAssistant, type AssistantDependencies } from '../assistant/assistantService.ts';
-import { createDataApi, readDataApiConfig, requireVariable } from '../db/dataApi.ts';
+import { createDatabase } from '../db/database.ts';
+import { requireVariable } from './requireVariable.ts';
 import { readSecureParameter } from './secureParameter.ts';
 
 /**
@@ -56,14 +56,15 @@ export function createAssistantHandler(createDependencies: CreateDependencies) {
   };
 }
 
-/** Reads the configuration and the keys on every request, so no state is kept between invocations (AGENTS.md). */
+/** Reads the connection string and the keys on every request, so no state is kept between invocations (AGENTS.md). */
 async function createRealDependencies(visitorLeft: AbortSignal): Promise<AssistantDependencies> {
   const ssmClient = new SSMClient({});
-  const [voyageApiKey, anthropicApiKey] = await Promise.all([
+  const [connectionString, voyageApiKey, anthropicApiKey] = await Promise.all([
+    readSecureParameter(ssmClient, process.env, 'DATABASE_URL_PARAMETER'),
     readSecureParameter(ssmClient, process.env, 'VOYAGE_API_KEY_PARAMETER'),
     readSecureParameter(ssmClient, process.env, 'ANTHROPIC_API_KEY_PARAMETER'),
   ]);
-  const { execute } = createDataApi(readDataApiConfig(process.env), new RDSDataClient({}));
+  const { execute } = createDatabase(connectionString);
   return createAssistantDependencies({ execute, voyageApiKey, anthropicApiKey }, visitorLeft);
 }
 

@@ -1,4 +1,4 @@
-import type { Execute } from '../db/dataApi.ts';
+import type { Execute } from '../db/database.ts';
 import type { BusinessRow } from '../domain/business.ts';
 import { BUSINESS_ROW_COLUMNS, toBusinessRow } from './businessRepository.ts';
 import { readBoolean, readString } from './catalogRecords.ts';
@@ -51,7 +51,7 @@ export async function findBusiness(execute: Execute, id: string): Promise<Busine
 
 /**
  * The active businesses with these ids, in any order, with what "Business list API" needs. There is one parameter per
- * id, since the Data API takes no list.
+ * id, since a parameter is one string, never a list.
  */
 export async function findCardRows(execute: Execute, ids: readonly string[]): Promise<BusinessRow[]> {
   if (ids.length === 0) {

@@ -2,7 +2,7 @@ import type { CatalogCurrency } from '../domain/catalogPrice.ts';
 import { isPhotoName } from '../domain/photoName.ts';
 
 /**
- * Readers of the records the RDS Data API returns for the catalog tables, shared by `catalogRepository.ts` and
+ * Readers of the records of the catalog tables, shared by `catalogRepository.ts` and
  * `catalogPromotionRepository.ts`. Each one throws on a value of another type. The error names the column, never
  * the value, since a value belongs to a menu.
  */

@@ -2,8 +2,7 @@ import express from 'express';
 import { createAssistantDependencies } from '../src/assistant/assistantDependencies.ts';
 import { parseAssistantRequest } from '../src/assistant/assistantRequest.ts';
 import { runAssistant } from '../src/assistant/assistantService.ts';
-import { connectWithDataApi, readApiKeyWithAwsCli } from './embeddings.ts';
-import { readStackSettingsWithAwsCli } from './migrate.ts';
+import { connectToDatabase, readParameter } from './awsParameters.ts';
 
 /**
  * Runs the assistant on the developer's machine, over the data of `dev` (add-directory-assistant design D-33).
@@ -14,9 +13,9 @@ import { readStackSettingsWithAwsCli } from './migrate.ts';
 const PORT = 3001;
 
 const connections = {
-  execute: connectWithDataApi(await readStackSettingsWithAwsCli('alameda-dev')),
-  voyageApiKey: await readApiKeyWithAwsCli('dev', 'voyage-api-key'),
-  anthropicApiKey: await readApiKeyWithAwsCli('dev', 'anthropic-api-key'),
+  execute: (await connectToDatabase('dev')).execute,
+  voyageApiKey: await readParameter('dev', 'voyage-api-key'),
+  anthropicApiKey: await readParameter('dev', 'anthropic-api-key'),
 };
 
 const app = express();

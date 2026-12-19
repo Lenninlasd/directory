@@ -1,4 +1,4 @@
-import type { Execute } from '../db/dataApi.ts';
+import type { Execute } from '../db/database.ts';
 import type { FingerprintProduct } from '../domain/catalogFingerprint.ts';
 import type { CatalogCurrency } from '../domain/catalogPrice.ts';
 import { SOURCE_KINDS, type SourceKind } from '../import/catalogFile.ts';

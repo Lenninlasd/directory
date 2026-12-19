@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Execute } from '../../src/db/dataApi.ts';
+import type { Execute } from '../../src/db/database.ts';
 import { findBusiness, findCardRows, listBusinesses } from '../../src/repositories/assistantRepository.ts';
 
 // directory-assistant spec, "Tool search_businesses", "Tool get_business", and "Grounded citations"; add-directory-

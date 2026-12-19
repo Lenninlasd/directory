@@ -1,10 +1,9 @@
-import { RDSDataClient } from '@aws-sdk/client-rds-data';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { createDataApi, type DataApi } from '../src/db/dataApi.ts';
+import type { Database } from '../src/db/database.ts';
 import { contentFingerprint, type FingerprintProduct } from '../src/domain/catalogFingerprint.ts';
 import { photoNameFor } from '../src/domain/photoName.ts';
 import {
@@ -15,7 +14,8 @@ import {
   type PlaceCatalog,
   type PublishedImport,
 } from '../src/repositories/catalogPromotionRepository.ts';
-import { describeError, readStackSettingsWithAwsCli, REGION, type StackSettings } from './migrate.ts';
+import { connectToDatabase } from './awsParameters.ts';
+import { describeError } from './migrate.ts';
 import { createPhotoStorage, PHOTO_BUCKETS, runProcess, type PhotoStorage } from './photoStorage.ts';
 
 /**
@@ -33,8 +33,8 @@ import { createPhotoStorage, PHOTO_BUCKETS, runProcess, type PhotoStorage } from
 const USAGE = 'Usage: node backend/scripts/promote-catalog.ts <google-place-id> [--apply]';
 
 export interface PromotionDependencies {
-  readStackSettings(stackName: string): Promise<StackSettings>;
-  createDatabase(settings: StackSettings): DataApi;
+  /** The database of one environment. */
+  connect(environment: string): Promise<Database>;
   /** Asks a question in the terminal and returns the answer. */
   askConfirmation(question: string): Promise<string>;
   photoStorage: PhotoStorage;
@@ -54,7 +54,7 @@ class RollbackReason extends Error {}
 class PhotoCopyFailure extends Error {}
 
 interface Plan {
-  prod: DataApi;
+  prod: Database;
   devCatalog: PlaceCatalog;
   devImport: PublishedImport;
   devProducts: FingerprintProduct[];
@@ -65,8 +65,8 @@ interface Plan {
 
 /** Reads both environments. Returns the plan, or the line that explains why nothing can be promoted. */
 async function readPlan(placeId: string, dependencies: PromotionDependencies): Promise<Plan | string> {
-  const dev = dependencies.createDatabase(await dependencies.readStackSettings('alameda-dev'));
-  const prod = dependencies.createDatabase(await dependencies.readStackSettings('alameda-prod'));
+  const dev = await dependencies.connect('dev');
+  const prod = await dependencies.connect('prod');
   const devCatalog = await findPlaceCatalog(dev.execute, placeId);
   if (devCatalog === null) {
     return `Refused: no active business of dev has the place id ${placeId}. Nothing was written.`;
@@ -178,7 +178,7 @@ export async function promoteCatalog(args: string[], dependencies: PromotionDepe
     return 0;
   }
 
-  // Asked before the transaction begins, so its 3-minute idle limit is never reached.
+  // Asked before the transaction begins, so it never waits open for an answer.
   const answer = await dependencies.askConfirmation("Promoting this catalog to prod. Type 'prod' to continue: ");
   if (answer.trim() !== 'prod') {
     dependencies.log('Stopped. prod was not changed.');
@@ -236,12 +236,7 @@ export async function promoteCatalog(args: string[], dependencies: PromotionDepe
 }
 
 const dependencies: PromotionDependencies = {
-  readStackSettings: readStackSettingsWithAwsCli,
-  createDatabase: (settings) =>
-    createDataApi(
-      { resourceArn: settings.clusterArn, secretArn: settings.secretArn, database: settings.databaseName },
-      new RDSDataClient({ region: REGION }),
-    ),
+  connect: connectToDatabase,
   async askConfirmation(question) {
     const terminal = createInterface({ input: process.stdin, output: process.stdout });
     try {

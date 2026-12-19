@@ -1,4 +1,4 @@
-import type { Execute } from '../db/dataApi.ts';
+import type { Execute } from '../db/database.ts';
 import type { FingerprintProduct } from '../domain/catalogFingerprint.ts';
 import type { DraftItem, SavedProductFields } from '../domain/catalogItem.ts';
 import type { CatalogCurrency } from '../domain/catalogPrice.ts';
@@ -17,7 +17,7 @@ import {
 /**
  * SQL of the business catalog (business-catalog spec; add-catalog-api design D-1, D-6, D-7, and D-12;
  * add-product-photos design D-23).
- * Every value is a named string parameter, since `dataApi.ts` sends only strings, and every id comes from
+ * Every value is a named string parameter, since `database.ts` sends only strings, and every id comes from
  * the caller, never from a request body. Values that may be null travel as one JSON parameter.
  */
 

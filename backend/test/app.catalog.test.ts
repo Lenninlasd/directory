@@ -401,7 +401,7 @@ describe.each(adminRoutes)('admin catalog rules on %s', (_name, route, send) => 
 
   it('answers 500 internal_error and keeps the details in the logs (scenario "Server failure")', async () => {
     const failing = async () => {
-      throw new Error('Data API timeout');
+      throw new Error('Database timeout');
     };
     const app = fakes({}, { readCatalogDraft: failing, saveCatalogDraftItem: failing, publishCatalogDraft: failing });
 
@@ -826,7 +826,7 @@ describe('PUT /businesses/{id}/catalog/photo (requirement "Product photo update"
   it('answers 500 internal_error when the database fails, and keeps the details in the logs (scenario "Logs and failures")', async () => {
     const app = photoFakes({}, {
       updateProductPhoto: async () => {
-        throw new Error('Data API timeout');
+        throw new Error('Database timeout');
       },
     });
 

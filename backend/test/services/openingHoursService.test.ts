@@ -204,7 +204,7 @@ describe('interpretBusinessOpeningHours', () => {
 
   it('lets a database failure through, without reading the key', async () => {
     const fakes = interpretationFakes();
-    const failure = new Error('Data API unavailable');
+    const failure = new Error('Database unavailable');
     fakes.findOpeningHours.mockRejectedValue(failure);
 
     await expect(
@@ -290,7 +290,7 @@ describe('saveBusinessOpeningHours', () => {
 
   it('lets a database failure through', async () => {
     const fakes = saveFakes();
-    const failure = new Error('Data API unavailable');
+    const failure = new Error('Database unavailable');
     fakes.updateOpeningHours.mockRejectedValue(failure);
 
     await expect(

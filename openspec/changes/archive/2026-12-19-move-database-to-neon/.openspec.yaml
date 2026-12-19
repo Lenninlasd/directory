@@ -1,0 +1,12 @@
+schema: spec-driven
+created: 2026-12-19
+# Approved with the proposed answers to owner decisions A, B, and C, and with one change asked for in the same
+# message: the Aurora cluster of dev is kept, and a later change removes it (design D-11, D-12).
+x-approved: "2026-12-19, by the project owner in chat"
+# Revision of 2026-12-19: start on the Free plan of Neon and move to Launch before the first prod deploy (decision A,
+# design D-8), and use PostgreSQL 18 instead of 17 in both projects (design D-8).
+# Second revision of 2026-12-19: 512 MB for the API function, because a first load with a cold Lambda and a sleeping
+# database took 4.0 s (design D-13, task 3.4).
+# Third revision of 2026-12-19: about 4 seconds are accepted for a first visit with both a cold Lambda and a sleeping
+# database, which took 3.9 s with 512 MB (design D-14, tasks 3.3 and 3.4).
+x-revision-approved: "2026-12-19, by the project owner in chat"

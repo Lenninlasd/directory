@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Execute } from '../../src/db/dataApi.ts';
+import type { Execute } from '../../src/db/database.ts';
 import {
   findActiveBusinessOpeningHours,
   findActiveBusinessRows,
@@ -21,7 +21,7 @@ function fakeQuery(records: Record<string, unknown>[]): { query: QueryRecords; c
   return { query, calls };
 }
 
-// A record as the RDS Data API returns it with `formatRecordsAs: JSON` (plan 002, V-5).
+// A record as `database.ts` returns it.
 const sampleRecord = {
   id: '0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10',
   name: 'Panadería La Esquina',
@@ -108,7 +108,7 @@ describe('findActiveBusinessRows', () => {
     expect(calls[0]?.sql).toBe(calls[1]?.sql);
   });
 
-  it('converts a Data API record to a BusinessRow with correct types', async () => {
+  it('converts a database record to a BusinessRow with correct types', async () => {
     const { query } = fakeQuery([sampleRecord]);
 
     const rows = await findActiveBusinessRows(query);
@@ -151,7 +151,7 @@ describe('findActiveBusinessRows', () => {
     expect(rows[0]?.whatsappNumber).toBeNull();
   });
 
-  // Design D-3: the Data API documents text as a string, but not the shape of a JSONB value.
+  // Design D-3: the driver would parse a JSONB value, and the service expects its text.
   it('reads the opening hours as text', async () => {
     const { query, calls } = fakeQuery([]);
 

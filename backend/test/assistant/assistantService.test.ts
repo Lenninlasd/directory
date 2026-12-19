@@ -462,12 +462,12 @@ describe('runAssistant: the log line', () => {
   it('names an error that has no HTTP status', async () => {
     const dependencies = setUp();
     dependencies.searchProducts.mockRejectedValue(
-      Object.assign(new Error('database is paused'), { name: 'DatabaseResumingException' }),
+      Object.assign(new Error('connection refused'), { name: 'DatabaseError' }),
     );
 
     await run(dependencies);
 
-    expect(logOf(dependencies)).toMatchObject({ outcome: 'error', reason: 'DatabaseResumingException' });
+    expect(logOf(dependencies)).toMatchObject({ outcome: 'error', reason: 'DatabaseError' });
   });
 
   it('holds no text (scenario "No text in the logs")', async () => {

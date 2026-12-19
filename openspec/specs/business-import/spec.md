@@ -6,7 +6,7 @@ Loads the businesses that the business pipeline hands off into the database of o
 ## Requirements
 
 ### Requirement: Import command
-A person SHALL load businesses into one environment with a command run from their machine. It reads the pipeline's handoff file from a path outside the repository and writes through the RDS Data API with that person's AWS credentials. Without the apply option, the command SHALL only check the file and print its plan, and SHALL write nothing.
+A person SHALL load businesses into one environment with a command run from their machine. It reads the pipeline's handoff file from a path outside the repository and writes with that environment's connection string, read from SSM with that person's AWS credentials. Without the apply option, the command SHALL only check the file and print its plan, and SHALL write nothing.
 
 #### Scenario: Dry run
 - **WHEN** the command runs for `dev` or `prod` without the apply option

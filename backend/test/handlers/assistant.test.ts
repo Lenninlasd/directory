@@ -1,4 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk';
+import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { PassThrough, type Writable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssistantDependencies } from '../../src/assistant/assistantService.ts';
@@ -28,7 +29,7 @@ vi.stubGlobal('awslambda', {
   },
 });
 vi.stubEnv('FRONTEND_ORIGIN', 'https://frontend.test');
-const { createAssistantHandler } = await import('../../src/handlers/assistant.ts');
+const { createAssistantHandler, handler: exportedHandler } = await import('../../src/handlers/assistant.ts');
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -147,5 +148,49 @@ describe('the assistant handler', () => {
     const logged = logs.flatMap((spy) => spy.mock.calls);
     expect(logged).toHaveLength(1);
     expect(JSON.stringify(logged)).not.toContain('secreta');
+  });
+});
+
+// move-database-to-neon design D-4: the handler that the Lambda runs, with its real dependencies.
+describe('the connections of the exported handler', () => {
+  const VOYAGE_PARAMETER = '/alameda/dev/voyage-api-key';
+  const ANTHROPIC_PARAMETER = '/alameda/dev/anthropic-api-key';
+  const DATABASE_PARAMETER = '/alameda/dev/database-url';
+
+  // `streamifyResponse` is stubbed above, so the exported handler is the plain function.
+  const invokeExported = (stream: Writable) =>
+    (exportedHandler as unknown as ReturnType<typeof createAssistantHandler>)({ body: BODY, isBase64Encoded: false }, stream);
+
+  function stubParameters(databaseParameter: string) {
+    vi.stubEnv('VOYAGE_API_KEY_PARAMETER', VOYAGE_PARAMETER);
+    vi.stubEnv('ANTHROPIC_API_KEY_PARAMETER', ANTHROPIC_PARAMETER);
+    vi.stubEnv('DATABASE_URL_PARAMETER', databaseParameter);
+    // A string that database.ts refuses, so no test opens a connection.
+    return vi.spyOn(SSMClient.prototype, 'send').mockImplementation(async () => ({
+      Parameter: { Value: 'postgresql://example-role:example-password@db.example.com/alameda?sslmode=require' },
+    }));
+  }
+
+  it('reads the connection string with the keys on each request', async () => {
+    const send = stubParameters(DATABASE_PARAMETER);
+
+    for (let request = 0; request < 2; request += 1) {
+      await expect(invokeExported(new PassThrough())).rejects.toThrow(
+        'The database connection string must be a URL with sslmode=verify-full',
+      );
+    }
+
+    const names = send.mock.calls.map(([command]) => (command as GetParameterCommand).input.Name);
+    expect(names.toSorted()).toEqual(
+      [ANTHROPIC_PARAMETER, ANTHROPIC_PARAMETER, DATABASE_PARAMETER, DATABASE_PARAMETER, VOYAGE_PARAMETER, VOYAGE_PARAMETER],
+    );
+  });
+
+  it('fails before it starts the answer when the database parameter is missing, and says which one', async () => {
+    stubParameters('');
+
+    await expect(invokeExported(new PassThrough())).rejects.toThrow('Missing environment variable DATABASE_URL_PARAMETER');
+
+    expect(metadata).not.toHaveBeenCalled();
   });
 });

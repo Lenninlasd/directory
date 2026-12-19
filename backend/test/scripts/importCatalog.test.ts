@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DataApi, Execute } from '../../src/db/dataApi.ts';
+import type { Database, Execute } from '../../src/db/database.ts';
 import { importCatalog, type CatalogImportDependencies } from '../../scripts/import-catalog.ts';
-import type { StackSettings } from '../../scripts/migrate.ts';
 
 // business-catalog spec, "Catalog import command", "All or nothing for catalogs", "One open draft per business",
 // "Import record for catalogs", and "Photos kept by an import"; add-catalog-api design D-1 and D-11;
@@ -54,7 +53,7 @@ const invalidFile = JSON.stringify({
 });
 
 interface FakeDatabase {
-  database: DataApi;
+  database: Database;
   executed: string[];
   parameters: Record<string, string>[];
   transactions: number;
@@ -69,7 +68,7 @@ function fakeDatabase(
     insertResult?: Record<string, unknown>[];
   } = {},
 ): FakeDatabase {
-  const fake: FakeDatabase = { database: undefined as unknown as DataApi, executed: [], parameters: [], transactions: 0, rolledBack: 0 };
+  const fake: FakeDatabase = { database: undefined as unknown as Database, executed: [], parameters: [], transactions: 0, rolledBack: 0 };
   const business =
     options.business === undefined
       ? { name: 'Panadería Ejemplo', import_id: null, revision: null, currency: null, imported_at: null, product_count: 0 }
@@ -110,14 +109,11 @@ function fakeDatabase(
 
 const writes = (fake: FakeDatabase) => fake.executed.filter((sql) => /^(INSERT|UPDATE|DELETE|WITH)/.test(sql));
 
-const settings: StackSettings = { clusterArn: 'arn:example:cluster', secretArn: 'arn:example:secret', databaseName: 'alameda' };
-
 function fakeDependencies(fake: FakeDatabase = fakeDatabase(), file: string = validFile) {
   const output: string[] = [];
   const errors: string[] = [];
   const dependencies: CatalogImportDependencies = {
-    readStackSettings: vi.fn(async () => settings),
-    createDatabase: vi.fn(() => fake.database),
+    connect: vi.fn(async () => fake.database),
     readFile: vi.fn(() => new TextEncoder().encode(file)),
     log: (line) => output.push(line),
     logError: (line) => errors.push(line),
@@ -151,7 +147,7 @@ describe('scenario "Dry run"', () => {
 
     await importCatalog(['dev', BUSINESS_ID, 'menu.json'], dependencies);
 
-    expect(dependencies.readStackSettings).toHaveBeenCalledExactlyOnceWith('alameda-dev');
+    expect(dependencies.connect).toHaveBeenCalledExactlyOnceWith('dev');
     expect(writes(fake)).toEqual([]);
     expect(fake.transactions).toBe(0);
   });
@@ -230,7 +226,7 @@ describe('scenario "Importing into prod"', () => {
 
     expect(code).toBe(1);
     expect(dependencies.readFile).not.toHaveBeenCalled();
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
     expect(errors.join('\n')).toContain('promote-catalog');
   });
 });
@@ -251,7 +247,7 @@ describe('scenario "Wrong arguments"', () => {
     expect(code).toBe(1);
     expect(errors.join('\n')).toContain('Usage: node backend/scripts/import-catalog.ts dev <business-id> <file> [--apply]');
     expect(dependencies.readFile).not.toHaveBeenCalled();
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
   });
 
   it('says why when the file cannot be read, and reads no environment', async () => {
@@ -264,7 +260,7 @@ describe('scenario "Wrong arguments"', () => {
 
     expect(code).toBe(1);
     expect(errors.join('\n')).toContain('Cannot read the file: ENOENT');
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
   });
 });
 
@@ -276,7 +272,7 @@ describe('scenario "An unknown or inactive business"', () => {
 
     expect(code).toBe(1);
     expect(errors.join('\n')).toContain('is not a business id');
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
   });
 
   it('refuses an id of no active business of dev, and writes nothing', async () => {
@@ -304,7 +300,7 @@ describe('scenario "One invalid product" (All or nothing for catalogs)', () => {
       'Product at position 0, price: must be null or a number from 0 to 9999999999.99 with at most two decimals',
       'Refused: 1 problem. Nothing was written.',
     ]);
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
     expect(fake.executed).toEqual([]);
   });
 });
@@ -408,7 +404,7 @@ describe('requirement "Photos kept by an import"', () => {
 
     expect(code).toBe(1);
     expect(errors.at(-1)).toMatch(/^Refused: /);
-    expect(dependencies.readStackSettings).not.toHaveBeenCalled();
+    expect(dependencies.connect).not.toHaveBeenCalled();
     expect(fake.executed).toEqual([]);
   });
 
