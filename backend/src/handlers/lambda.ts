@@ -1,9 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { RDSDataClient } from '@aws-sdk/client-rds-data';
 import { SSMClient } from '@aws-sdk/client-ssm';
 import serverless from 'serverless-http';
 import { createApp, type CatalogRouteDependencies, type EditingDependencies } from '../app.ts';
-import { createDataApi, readDataApiConfig, type Execute } from '../db/dataApi.ts';
+import { createDatabase, type Execute } from '../db/database.ts';
 import type { CallModel } from '../interpretation/openingHoursInterpretation.ts';
 import {
   findActiveBusinessOpeningHours,
@@ -61,15 +60,11 @@ export function createAnthropicClient(apiKey: string): Anthropic {
 }
 
 /**
- * Reads the configuration and creates each client on every request, so no state is kept between
+ * Reads the connection string and creates each client on every request, so no state is kept between
  * invocations (AGENTS.md) and configuration errors reach the error handler as `internal_error`.
  */
-const executeThroughDataApi: Execute = (sql, parameters) =>
-  createDataApi(readDataApiConfig(process.env), new RDSDataClient({})).execute(sql, parameters);
-
-async function findRowsThroughDataApi() {
-  return findActiveBusinessRows(executeThroughDataApi);
-}
+const executeOnDatabase: Execute = async (sql, parameters) =>
+  createDatabase(await readParameter('DATABASE_URL_PARAMETER')).execute(sql, parameters);
 
 function readParameter(variableName: string): Promise<string> {
   return readSecureParameter(new SSMClient({}), process.env, variableName);
@@ -80,37 +75,37 @@ function createCallModel(apiKey: string): CallModel {
   return (params) => client.messages.create(params);
 }
 
-/** The catalog repository through the Data API. Each call is one statement, so the role needs no transaction. */
+/** The catalog repository on the database. Each call is one statement, so none needs a transaction. */
 const catalogRepository: CatalogDependencies = {
-  findPublicCatalog: (businessId) => findPublicCatalog(executeThroughDataApi, businessId),
-  findCatalogBusiness: (businessId) => findCatalogBusiness(executeThroughDataApi, businessId),
-  findDraft: (businessId) => findDraft(executeThroughDataApi, businessId),
-  saveDraftItem: (businessId, position, fields) => saveDraftItem(executeThroughDataApi, businessId, position, fields),
-  publishDraft: (publication) => publishDraft(executeThroughDataApi, publication),
-  findPublishedCatalog: (businessId) => findPublishedCatalog(executeThroughDataApi, businessId),
-  savePublishedPhoto: (update) => savePublishedPhoto(executeThroughDataApi, update),
+  findPublicCatalog: (businessId) => findPublicCatalog(executeOnDatabase, businessId),
+  findCatalogBusiness: (businessId) => findCatalogBusiness(executeOnDatabase, businessId),
+  findDraft: (businessId) => findDraft(executeOnDatabase, businessId),
+  saveDraftItem: (businessId, position, fields) => saveDraftItem(executeOnDatabase, businessId, position, fields),
+  publishDraft: (publication) => publishDraft(executeOnDatabase, publication),
+  findPublishedCatalog: (businessId) => findPublishedCatalog(executeOnDatabase, businessId),
+  savePublishedPhoto: (update) => savePublishedPhoto(executeOnDatabase, update),
 };
 
 export const handler = createHandler({
-  findRows: findRowsThroughDataApi,
+  findRows: () => findActiveBusinessRows(executeOnDatabase),
   // Each failure with its cause, for CloudWatch. It never receives headers, keys, or request text.
   logError: (error) => console.error('Request failed', error),
   editing: {
     readAdminKey: () => readParameter('ADMIN_KEY_PARAMETER'),
     interpretBusinessOpeningHours: (input) =>
       interpretBusinessOpeningHours(input, {
-        findOpeningHours: (id) => findActiveBusinessOpeningHours(executeThroughDataApi, id),
+        findOpeningHours: (id) => findActiveBusinessOpeningHours(executeOnDatabase, id),
         readAnthropicApiKey: () => readParameter('ANTHROPIC_API_KEY_PARAMETER'),
         createCallModel,
       }),
     saveBusinessOpeningHours: (input) =>
       saveBusinessOpeningHours(input, {
         updateOpeningHours: (id, openingHoursJson) =>
-          updateActiveBusinessOpeningHours(executeThroughDataApi, id, openingHoursJson),
+          updateActiveBusinessOpeningHours(executeOnDatabase, id, openingHoursJson),
       }),
     saveBusinessClosedToday: (input) =>
       saveBusinessClosedToday(input, {
-        updateClosedOn: (id, closedOn) => updateActiveBusinessClosedOn(executeThroughDataApi, id, closedOn),
+        updateClosedOn: (id, closedOn) => updateActiveBusinessClosedOn(executeOnDatabase, id, closedOn),
         now: () => new Date(),
       }),
     // One JSON line per editing request, for CloudWatch Logs Insights (design D-12).
