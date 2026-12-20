@@ -772,6 +772,24 @@ Checked on 2026-12-19, after the first deploy that reads Neon. The load times co
 
 In the three load checks, the start time that PostgreSQL reports (`pg_postmaster_start_time()`) was later than the start of the visit, so the database had been asleep.
 
+### Production deploy (finish-mvp-rollout, task 1.1)
+
+Checked on 2026-12-19, after the first `infra/deploy.sh prod`, with the commands of the sections above and `prod` in place of `dev`. The database was still empty.
+
+| Check | Expected (`prod`) | Result |
+|---|---|---|
+| Resources of the stack `alameda-prod` | None of type `AWS::RDS::*`, `AWS::EC2::*`, or `AWS::SecretsManager::*` | Passed: only API Gateway, Lambda, IAM roles, and log groups |
+| Functions and permissions, as in "Neon in `dev`" | The same as in `dev`, only with `/alameda/prod/` parameters; 5 runs reserved for the assistant | Passed |
+| `node backend/scripts/migrate.ts prod`, after the deploy applied the migrations | `No pending migrations`, and no row in any business or catalog table | Passed, on PostgreSQL 18.7 |
+| A connection without TLS, and one with a wrong password | Neon refuses both | Passed |
+| `https://alamedapp.pages.dev`, and the same over HTTP | The title "Directorio de Alameda del Río"; HTTP redirects to HTTPS; the cache headers of 002-T7 | Passed |
+| The published JavaScript | It has the two API addresses of `prod`, and none of `dev` | Passed |
+| `GET /businesses` | `200 {"businesses":[]}` over HTTPS, and no answer over HTTP | Passed |
+| Both APIs from `https://alameda-dev.pages.dev` and from `https://example.com` | Neither origin is allowed | Passed: the HTTP API sends no header, and the assistant's preflight always names `https://alamedapp.pages.dev`, so the browser blocks any other |
+| The admin key of `dev` on `prod`, that of `prod` on `dev`, and no key | `401` in the three | Passed. The key of `prod` gets past the check on `prod` (`400` for an invalid body, which writes nothing) |
+| `GET /photos/` followed by 64 zeros and `.jpg`, and `POST /photos` | `404` in both, with `PHOTOS` connected to `alameda-prod-photos` and no `ADMIN_KEY` in the Pages project | Passed |
+| Log entries of both functions since the deploy | No error, connection string, or key | Passed. The assistant had no entries yet |
+
 ### Opening hours editing (edit-opening-hours-with-natural-language, tasks 6.1 and 6.2)
 
 First store the two `dev` parameters (One-time manual setup, "Secret parameters") and deploy `dev`. Then set these variables; the values stay in your shell and are never written to the repository:
