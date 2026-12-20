@@ -790,6 +790,21 @@ Checked on 2026-12-19, after the first `infra/deploy.sh prod`, with the commands
 | `GET /photos/` followed by 64 zeros and `.jpg`, and `POST /photos` | `404` in both, with `PHOTOS` connected to `alameda-prod-photos` and no `ADMIN_KEY` in the Pages project | Passed |
 | Log entries of both functions since the deploy | No error, connection string, or key | Passed. The assistant had no entries yet |
 
+#### Business data in `prod` (task 2.1)
+
+Checked on 2026-12-19, after the owner ran the import and the embeddings command. Counts only. The load times are one run each, measured as in "Site and load times" of `dev`.
+
+| Check | Expected (`prod`) | Result |
+|---|---|---|
+| `GET /businesses` | The businesses of the approved file, in "Business order", with only the public fields and `hasCatalog` `false` in all | Passed: 52, with no seed row |
+| Rows in the database | One import record, an embedding in each business, and no product or catalog | Passed: 1, 52, 0, and 0 |
+| `?admin`: an opening hours edit by text, and its save | The API returns the new hours | Passed, done by the owner. It was the one edit of `dev` to repeat |
+| Assistant: two questions with something to find, and one with nothing | A written answer, with business cards in the first two | Passed, the one timed in 3.0 s. See the note below |
+| First load after 17 idle minutes: cold Lambda, and database scaled to zero | No error screen, and the list visible in about 4 s | Passed: visible in 3.3 s; the API answered `200` in 2.4 s |
+| The same load again, with everything awake | The list visible in about 3 s | Passed: visible in 1.3 s; the API answered in 0.4 s |
+
+The first Anthropic key of `prod` was accepted when it only listed the models, but every question got an error 400, which the log keeps without its message. The assistant showed its fallback, and the interpretation of opening hours was unavailable. The owner stored another key, of the same Anthropic organization as `dev`, and the next request worked with no deploy. So check a new key with a question to the assistant, not only by listing models.
+
 ### Opening hours editing (edit-opening-hours-with-natural-language, tasks 6.1 and 6.2)
 
 First store the two `dev` parameters (One-time manual setup, "Secret parameters") and deploy `dev`. Then set these variables; the values stay in your shell and are never written to the repository:

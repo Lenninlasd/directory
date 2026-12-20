@@ -25,7 +25,7 @@ Tasks 1.1 and 2.1 were carried over from the archived [tasks 002](../archive/202
 
 ## 2. Initial business data (002-T11)
 
-- [ ] 2.1 Import into `prod` the file the owner approved in `dev` (`import-businesses`, task 5.3), as `infra/README.md` describes (design D-4). Starts after task 1.1.
+- [x] 2.1 Import into `prod` the file the owner approved in `dev` (`import-businesses`, task 5.3), as `infra/README.md` describes (design D-4). Starts after task 1.1.
   - First the dry run, `node backend/scripts/import-businesses.ts prod <file>`: it reports that the file matches the last `dev` import, and lists any business whose hours were edited in `dev`.
   - Then `--apply`, typing `prod` to confirm. The owner repeats the listed hours edits in `prod` with `?admin`, which also checks that a save works there. If none is listed, they save one business's hours unchanged.
   - Then recompute the embeddings, so the assistant finds the businesses by meaning (design D-6): `node backend/scripts/embeddings.ts prod`, and again with `--apply`.
@@ -33,6 +33,7 @@ Tasks 1.1 and 2.1 were carried over from the archived [tasks 002](../archive/202
   - Then the first load of the site, spec 001 manual check 5, against the times of "Performance budget" and "First visit after a quiet period" of the infrastructure spec. It is measured here, with the real list.
   - Covers infrastructure spec "Business data loading" and business-import spec "Review in dev before prod".
   - Verify: `GET /businesses` in `prod` lists the imported businesses in "Business order", with no seed rows, no private field, and `hasCatalog` `false` in all of them. The embeddings command writes as many businesses as were imported, and no product. A question to the assistant in `prod` gets a written answer with business cards. Results are recorded with counts only.
+  - Result (2026-12-19): the owner imported the 52 businesses and recomputed their embeddings, and every check passed ("Business data in `prod`" in `infra/README.md`). The first load took 3.3 s with a cold Lambda and a sleeping database, and 1.3 s with both awake. The first Anthropic key of `prod` answered every question with an error 400, so the owner replaced it.
 
 ## Workflow follow-up
 
