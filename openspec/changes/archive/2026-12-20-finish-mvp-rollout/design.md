@@ -2,7 +2,7 @@
 
 ## Context
 
-Task 1.1 carries out the archived [plan 002](../archive/2026-10-23-002-infrastructure/plan.md) (template, parameters, deploy script, migrations) and the deployment guide in `infra/README.md`. Task 2.1 carries out the import of `import-businesses`. Since `move-database-to-neon`, the Aurora parts of that plan no longer hold: the database of `prod` is the Neon project `alameda-prod`, which the owner has already created. On 2026-12-19 `prod` had no stack and no SSM parameter. The decisions below set the order of the work, where each step belongs, and the address of the site.
+Task 1.1 carries out the archived [plan 002](../2026-10-23-002-infrastructure/plan.md) (template, parameters, deploy script, migrations) and the deployment guide in `infra/README.md`. Task 2.1 carries out the import of `import-businesses`. Since `move-database-to-neon`, the Aurora parts of that plan no longer hold: the database of `prod` is the Neon project `alameda-prod`, which the owner has already created. On 2026-12-19 `prod` had no stack and no SSM parameter. The decisions below set the order of the work, where each step belongs, and the address of the site.
 
 ## Goals / Non-Goals
 

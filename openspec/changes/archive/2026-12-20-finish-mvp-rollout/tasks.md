@@ -1,6 +1,6 @@
 # Tasks: Finish the MVP rollout
 
-Tasks 1.1 and 2.1 were carried over from the archived [tasks 002](../archive/2026-10-23-002-infrastructure/tasks.md) with their original ids, and keep their numbers because archived changes cite them. So the task added before them on 2026-12-19 is 0.1. Task 1.1 gained the steps of design D-3 and D-5 to D-7, and task 2.1 was rewritten on 2026-11-22 (design D-4) and gained the embeddings on 2026-12-18 (design D-6). Ids such as AC-1.2 and NFR-4 refer to the archived spec 002; the same ids appear in scenario names of `openspec/specs/infrastructure/spec.md`. How to work an infrastructure task is described at the top of the archived task list.
+Tasks 1.1 and 2.1 were carried over from the archived [tasks 002](../2026-10-23-002-infrastructure/tasks.md) with their original ids, and keep their numbers because archived changes cite them. So the task added before them on 2026-12-19 is 0.1. Task 1.1 gained the steps of design D-3 and D-5 to D-7, and task 2.1 was rewritten on 2026-11-22 (design D-4) and gained the embeddings on 2026-12-18 (design D-6). Ids such as AC-1.2 and NFR-4 refer to the archived spec 002; the same ids appear in scenario names of `openspec/specs/infrastructure/spec.md`. How to work an infrastructure task is described at the top of the archived task list.
 
 ## 0. Address of the `prod` site
 
