@@ -10,7 +10,11 @@ The system SHALL have two environments, `dev` and `prod`, each with its own full
 
 #### Scenario: Separate resources (002 I-1)
 - **WHEN** a resource is created for one environment
-- **THEN** it is not shared with the other environment, and its name, and its tags in AWS, identify its environment
+- **THEN** it is not shared with the other environment, and its name, and its tags in AWS, identify its environment, except the Pages project of "Address of the `prod` site"
+
+#### Scenario: Address of the `prod` site
+- **WHEN** the frontend of `prod` is published
+- **THEN** it goes to the Pages project `alamedapp`, and visitors open it at `https://alamedapp.pages.dev`
 
 #### Scenario: One template for both (002 AC-1.2)
 - **WHEN** the template is deployed to `dev` or to `prod`
@@ -146,7 +150,7 @@ The repository SHALL contain no credentials, tokens, account IDs, or database pa
 - **THEN** the entry has the database's message and error code, and never the connection string or the detail that quotes a stored row
 
 ### Requirement: Database capacity and cost
-The databases of both environments SHALL scale to zero when idle and resume by themselves on the next query. Each SHALL use the smallest compute size available as its minimum, and a fixed maximum that limits the cost. `prod` SHALL NOT be suspended for using up a monthly allowance.
+The databases of both environments SHALL scale to zero when idle and resume by themselves on the next query. Each SHALL use the smallest compute size available as its minimum, and a fixed maximum that limits the cost. On a plan with a monthly allowance of compute, a person SHALL check its use and move to a plan without one before `prod` runs out.
 
 #### Scenario: Idle `dev` (002 NFR-3)
 - **WHEN** `dev` receives no queries for 5 minutes
@@ -167,6 +171,10 @@ The databases of both environments SHALL scale to zero when idle and resume by t
 #### Scenario: First visit after a quiet period
 - **WHEN** the first load is measured in the same way, with both a cold Lambda start and a database that was scaled to zero
 - **THEN** the infrastructure does not prevent the list from being visible in about 4 seconds, and no error is shown
+
+#### Scenario: The monthly allowance runs out
+- **WHEN** a database has used up the compute that its plan allows in a month
+- **THEN** the site shows its load error until the next month or until a person moves to a plan without an allowance, which needs no deploy and loses no data
 
 ### Requirement: Frontend hosting
 The system SHALL host the built frontend as static files on Cloudflare Pages, in one Pages project per environment, deployed by direct upload from the developer's machine. No AWS resource stores or serves the frontend. The site SHALL be served over HTTPS. A path with no matching file SHALL be answered with the app's page, so the app decides what to show, except `/photos` and the photo addresses.
@@ -437,8 +445,8 @@ The system SHALL use one Neon project per environment, with PostgreSQL 18, as it
 - **THEN** storage is encrypted at rest and connections are encrypted in transit
 
 #### Scenario: Backups (002 AC-3.4)
-- **WHEN** `prod` is running
-- **THEN** its data can be restored to any moment of the last 7 days, and `dev` may keep less
+- **WHEN** the data of an environment has to be restored
+- **THEN** it can be restored to any moment of the last 6 hours, or longer if its plan allows it, and the businesses can be imported again from their file
 
 #### Scenario: Engine version (002 AC-3.5)
 - **WHEN** the PostgreSQL version or an extension is chosen or changed

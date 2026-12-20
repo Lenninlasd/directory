@@ -16,8 +16,8 @@ The frontend is on Cloudflare Pages (002-T7), the backend is in one AWS stack pe
               v                                              v
    +----------------------+                      +--------------------------+
    | Cloudflare Pages     |                      | API Gateway HTTP API     |
-   | alameda-<env>        |                      | GET /businesses          |
-   | .pages.dev           |                      | CORS: FrontendOrigin     |
+   | alameda-dev, or      |                      | GET /businesses          |
+   | alamedapp for `prod` |                      | CORS: FrontendOrigin     |
    | React + Tailwind     |                      +------------+-------------+
    +----------------------+                                   v
                                                  +--------------------------+
@@ -336,7 +336,7 @@ A rollback puts the previous version back. It never undoes a migration.
 
 ### Frontend only (fastest)
 
-Cloudflare keeps every deployment (plan C-5). In the Cloudflare dashboard, open the `alameda-<env>` Pages project → **Deployments** → **All deployments** → the three-dot menu on the previous production deployment → **Rollback to this deployment**. It is live in seconds and nothing is rebuilt. The next `infra/deploy.sh` replaces it again.
+Cloudflare keeps every deployment (plan C-5). In the Cloudflare dashboard, open the Pages project (`alameda-dev`, or `alamedapp` for `prod`) → **Deployments** → **All deployments** → the three-dot menu on the previous production deployment → **Rollback to this deployment**. It is live in seconds and nothing is rebuilt. The next `infra/deploy.sh` replaces it again.
 
 ### Backend, or frontend and backend together
 
@@ -403,7 +403,9 @@ pnpm dlx wrangler@4.151.1 pages project create alameda-dev --production-branch m
 
 1. Note the URL it prints (`https://alameda-dev.pages.dev`, or with a suffix if the name was taken).
 2. Put that URL in `FrontendOrigin` in the `dev` section of `infra/samconfig.toml` (`parameter_overrides`), then run `sam deploy --config-env dev` so the API allows it (CORS).
-3. For `prod`, do the same with `alameda-prod` when the directory launches (002-T10).
+3. The project of `prod` is `alamedapp`, so visitors open `https://alamedapp.pages.dev` (infrastructure spec, "Address of the `prod` site"). Create it the same way, with that name. `infra/deploy.sh` and the `prod` section of `infra/samconfig.toml` already have it.
+
+The address cannot be changed later: Cloudflare only allows deleting the project and creating another ([known issues](https://developers.cloudflare.com/pages/platform/known-issues/)).
 
 ### Photo storage per environment (add-product-photos, design D-1, D-7, D-22)
 
@@ -429,7 +431,7 @@ aws ssm get-parameter --name /alameda/dev/admin-key --with-decryption --query Pa
 
 Then dashboard → `alameda-dev` → **Settings** → **Variables and Secrets** → **Add** → type **Secret** (encrypted), name `ADMIN_KEY`, paste the value, and save. Clear the clipboard afterwards (`pbcopy < /dev/null`). The value never goes into a file, the chat, or the repository. It takes effect on the next deployment.
 
-**`prod`.** When `finish-mvp-rollout` creates it, repeat steps 2 and 3 with `alameda-prod-photos` and `alameda-prod`, before the first promotion of a catalog with photos. Skip step 4: without `ADMIN_KEY`, `POST /photos` answers `404`, which is how `prod` refuses uploads.
+**`prod`.** When `finish-mvp-rollout` creates it, repeat steps 2 and 3 with the bucket `alameda-prod-photos` and the Pages project `alamedapp`, before the first promotion of a catalog with photos. Skip step 4: without `ADMIN_KEY`, `POST /photos` answers `404`, which is how `prod` refuses uploads.
 
 **Withdrawing a photo.** When a business asks to remove a photo (infrastructure spec, "Withdrawing a photo"):
 
@@ -457,7 +459,7 @@ The database of each environment is one Neon project (infrastructure spec, "Mana
 | Other services | None | None |
 | Compute size (**Postgres database** → **Computes** → **Edit**) | 0.25 to 1 CU | 0.25 to 1 CU |
 | Scale to zero | After 5 minutes | After 5 minutes |
-| History window (**Settings** → **Postgres**) | The plan's default | 7 days, once the organization is on Launch |
+| History window (**Settings** → **Postgres**) | The plan's default | The plan's default; 7 days once on Launch |
 
 **2. Copy the connection string.** **Connect** → turn on **Connection pooling** → copy the string. Its host has `-pooler` in its name. It holds the password: never paste it into a file, a chat, or an issue.
 
@@ -488,12 +490,16 @@ aws ssm describe-parameters --region us-east-1 --query "Parameters[].Type" --out
 2. Copy the new pooled string and repeat steps 3 and 4 above. The next request uses it, with no deploy.
 3. After a leak, also restart the compute (**Postgres database** → **Computes** → **Restart compute**): a reset does not close the connections that are already open.
 
-**The plan.** The organization starts on **Free**. Each project has 100 CU-hours a month (about 400 hours awake at 0.25 CU), 1 GB of storage, and 5 GB of transfer, and can be restored to any moment of the last 6 hours. A project that uses up its CU-hours or its transfer stops until the next month.
+**The plan.** Both projects are on **Free** (finish-mvp-rollout, design D-7). Each project has 100 CU-hours a month (about 400 hours awake at 0.25 CU), 1 GB of storage, and 5 GB of transfer, and can be restored to any moment of the last 6 hours. A project that uses up its CU-hours or its transfer stops until the next month, and its site shows the load error.
 
-**Move to Launch before the first `prod` deploy**, since the infrastructure spec does not allow `prod` to stop that way and asks for 7 days of backups:
+**Checking the use.** Open `alameda-prod` in the Neon console and look at its CU-hours, a week after `prod` opens and then every month. More than 23 in a week does not last the month.
+
+**Moving to Launch,** if `prod` is running out of hours, has already stopped, or needs more than 6 hours of history:
 
 1. **Billing** → **Change plan** → Launch. It needs a payment method and has no monthly minimum. It moves no data and changes no connection string.
 2. `alameda-prod` → **Settings** → **Postgres** → set the history window to 7 days.
+3. `alameda-prod` → **Branches** → its default branch → **Protect** (or, in its three-dot menu, **Set as protected**). Neither the branch nor the project can then be deleted by mistake ([protected branches](https://neon.com/docs/guides/protected-branches)).
+4. **Billing** → set a monthly [spending limit](https://neon.com/docs/introduction/spending-limits) of US$10 and turn its suspension **off**. It is on by default, and it would stop `prod` until the next month. With it off, Neon only sends an email at 80% and at 100% of the limit.
 
 From then on both projects pay for what they use: on 2026-12-19, US$0.106 per CU-hour and US$0.35 per GB a month.
 
@@ -685,7 +691,7 @@ On 2026-12-19 the database moved to Neon. The statements on `rds-data` and `secr
 
 ### Cloudflare Pages and CORS origin (002-T7, spec AC-1.3a, AC-2.4, AC-4.1, AC-4.2; plan P-7, P-14)
 
-The frontend is a static site on Cloudflare Pages, one project per environment (`alameda-dev`, `alameda-prod`). Nothing on AWS stores or serves it. The template parameter `FrontendOrigin` holds the project's URL (set in `samconfig.toml`), and the API CORS configuration allows only that origin. Cache headers (P-7): `frontend/public/_headers` gives files under `assets/` (hashed names from Vite) a one-year `immutable` cache; `index.html` keeps the Pages default `max-age=0, must-revalidate`, so a new deploy is visible on reload.
+The frontend is a static site on Cloudflare Pages, one project per environment (`alameda-dev`, and `alamedapp` for `prod`). Nothing on AWS stores or serves it. The template parameter `FrontendOrigin` holds the project's URL (set in `samconfig.toml`), and the API CORS configuration allows only that origin. Cache headers (P-7): `frontend/public/_headers` gives files under `assets/` (hashed names from Vite) a one-year `immutable` cache; `index.html` keeps the Pages default `max-age=0, must-revalidate`, so a new deploy is visible on reload.
 
 Set these variables first (stack outputs, no values are written to the repository):
 
@@ -765,6 +771,39 @@ Checked on 2026-12-19, after the first deploy that reads Neon. The load times co
 | Log entries of both functions since the deploy | No error, connection string, key, or detail of a row | Passed (2026-12-19): none. No query failed, so how a database error is logged is covered by the tests only |
 
 In the three load checks, the start time that PostgreSQL reports (`pg_postmaster_start_time()`) was later than the start of the visit, so the database had been asleep.
+
+### Production deploy (finish-mvp-rollout, task 1.1)
+
+Checked on 2026-12-19, after the first `infra/deploy.sh prod`, with the commands of the sections above and `prod` in place of `dev`. The database was still empty.
+
+| Check | Expected (`prod`) | Result |
+|---|---|---|
+| Resources of the stack `alameda-prod` | None of type `AWS::RDS::*`, `AWS::EC2::*`, or `AWS::SecretsManager::*` | Passed: only API Gateway, Lambda, IAM roles, and log groups |
+| Functions and permissions, as in "Neon in `dev`" | The same as in `dev`, only with `/alameda/prod/` parameters; 5 runs reserved for the assistant | Passed |
+| `node backend/scripts/migrate.ts prod`, after the deploy applied the migrations | `No pending migrations`, and no row in any business or catalog table | Passed, on PostgreSQL 18.7 |
+| A connection without TLS, and one with a wrong password | Neon refuses both | Passed |
+| `https://alamedapp.pages.dev`, and the same over HTTP | The title "Directorio de Alameda del Río"; HTTP redirects to HTTPS; the cache headers of 002-T7 | Passed |
+| The published JavaScript | It has the two API addresses of `prod`, and none of `dev` | Passed |
+| `GET /businesses` | `200 {"businesses":[]}` over HTTPS, and no answer over HTTP | Passed |
+| Both APIs from `https://alameda-dev.pages.dev` and from `https://example.com` | Neither origin is allowed | Passed: the HTTP API sends no header, and the assistant's preflight always names `https://alamedapp.pages.dev`, so the browser blocks any other |
+| The admin key of `dev` on `prod`, that of `prod` on `dev`, and no key | `401` in the three | Passed. The key of `prod` gets past the check on `prod` (`400` for an invalid body, which writes nothing) |
+| `GET /photos/` followed by 64 zeros and `.jpg`, and `POST /photos` | `404` in both, with `PHOTOS` connected to `alameda-prod-photos` and no `ADMIN_KEY` in the Pages project | Passed |
+| Log entries of both functions since the deploy | No error, connection string, or key | Passed. The assistant had no entries yet |
+
+#### Business data in `prod` (task 2.1)
+
+Checked on 2026-12-19, after the owner ran the import and the embeddings command. Counts only. The load times are one run each, measured as in "Site and load times" of `dev`.
+
+| Check | Expected (`prod`) | Result |
+|---|---|---|
+| `GET /businesses` | The businesses of the approved file, in "Business order", with only the public fields and `hasCatalog` `false` in all | Passed: 52, with no seed row |
+| Rows in the database | One import record, an embedding in each business, and no product or catalog | Passed: 1, 52, 0, and 0 |
+| `?admin`: an opening hours edit by text, and its save | The API returns the new hours | Passed, done by the owner. It was the one edit of `dev` to repeat |
+| Assistant: two questions with something to find, and one with nothing | A written answer, with business cards in the first two | Passed, the one timed in 3.0 s. See the note below |
+| First load after 17 idle minutes: cold Lambda, and database scaled to zero | No error screen, and the list visible in about 4 s | Passed: visible in 3.3 s; the API answered `200` in 2.4 s |
+| The same load again, with everything awake | The list visible in about 3 s | Passed: visible in 1.3 s; the API answered in 0.4 s |
+
+The first Anthropic key of `prod` was accepted when it only listed the models, but every question got an error 400, which the log keeps without its message. The assistant showed its fallback, and the interpretation of opening hours was unavailable. The owner stored another key, of the same Anthropic organization as `dev`, and the next request worked with no deploy. So check a new key with a question to the assistant, not only by listing models.
 
 ### Opening hours editing (edit-opening-hours-with-natural-language, tasks 6.1 and 6.2)
 
