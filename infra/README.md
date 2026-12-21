@@ -301,6 +301,41 @@ With `--apply` and `prod` typed, it writes the `dev` products in one `prod` tran
 
 **Errors.** As with the business import, a database that cannot be reached stops the command before it writes anything, and a failed write rolls back and prints the error name only, since a database message can quote a menu value.
 
+### Give a store a name (add-store-slugs)
+
+A business with a published catalog always has its store page at `/store/{id}`. A store name gives it a second, readable address, such as `https://alamedapp.pages.dev/store/coffe_cake`, and the tiles and the assistant's cards link there (directory spec, "Store page address"; business-catalog spec, "Store name command"). Names are optional: a business has none until you give it one.
+
+**Valid names.** The rules of an Instagram username: 1 to 30 letters from `a` to `z`, digits, periods, or underscores, with no period at the start or the end and no two periods together, such as `coffe_cake`, `coffe.cake`, or `pan2`. No accents, `ñ`, spaces, or hyphens. Capital letters count as small ones: `Coffe_Cake` is stored as `coffe_cake`, and `/store/Coffe_Cake` opens the same page. Each name is unique in its environment, among active and inactive businesses.
+
+**Find the place id.** The command names the business by its Google place id, the only id it has in both environments, as `promote-catalog` does. An imported business has it as the `query_place_id` of its `mapsUrl` in `GET /businesses`, and as `googlePlaceId` in the pipeline's file. The seed businesses of `dev` have no place id, so they cannot get a name.
+
+```
+curl -s "$API_URL/businesses" | jq -r '.businesses[] | select(.hasCatalog) | "\(.name)\t\(.mapsUrl)"'
+```
+
+**Set, change, or remove a name.** One environment per run. Without `--apply` it is a dry run that writes nothing. With `--apply`, `prod` asks you to type `prod`. The example uses the invented place id `EXAMPLE_PLACE_ID_1`:
+
+```
+node backend/scripts/set-store-name.ts dev EXAMPLE_PLACE_ID_1 Coffe_Cake            # dry run
+node backend/scripts/set-store-name.ts dev EXAMPLE_PLACE_ID_1 Coffe_Cake --apply
+node backend/scripts/set-store-name.ts prod EXAMPLE_PLACE_ID_1 coffe_cake --apply   # asks you to type prod
+node backend/scripts/set-store-name.ts dev EXAMPLE_PLACE_ID_1 --remove --apply      # back to /store/{id} only
+```
+
+```
+Business: Panadería Ejemplo
+Current store name: none
+New store name: coffe_cake
+Published catalog: yes
+Dry run: nothing was written. Run again with --apply to write it.
+```
+
+It prints only the business's name and store names. A name in use prints `Refused: the store name coffe_cake belongs to <business>.`, and the same name again prints `<business> already has the store name coffe_cake. Nothing was written.` A business without a published catalog still gets the name, and its store page appears once a catalog is published. Until then `/store/{name}` shows "No encontramos este negocio".
+
+**A changed name breaks the links shared with it.** When a business already has a name, the dry run and the apply print `Warning: the address /store/<old name> will stop working.` After the change, the old address shows "No encontramos este negocio", as any name no business has. `/store/{id}` keeps working whatever happens to the name, so use it where a link must last, such as a printed poster.
+
+**`prod`.** Give a name in `prod` after its catalog is promoted there. The name is not copied by `promote-catalog`: run this command once in each environment.
+
 ### Embeddings (add-directory-assistant)
 
 The directory assistant finds businesses and products by meaning, with one embedding in each row (semantic-search spec). This command recomputes every embedding of one environment with Voyage AI. Run it in an environment after every business import, catalog publication, or catalog promotion there, and after the embedding model changes. Until then, new products are found only by their words, and a changed business is found by its previous text.
