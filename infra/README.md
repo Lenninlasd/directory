@@ -981,3 +981,26 @@ Checked on the deployment of commit `4b7a37c` to `alameda-dev`, which also appli
 | A photo name of another form, an id that is not published, an unknown business, and no key | `400 invalid_photo`, `409 catalog_changed`, `404 not_found`, `401 unauthorized` | Passed (2026-12-18) |
 | Import the file again, then give the photo to "Pan de bono" | The open draft's "Pan de bono" has the photo and its revision is 1 higher; publishing the old revision answers `409 draft_changed`, the new one `200`, and the published "Pan de bono" keeps the photo; the stored fingerprint equals the computed one | Passed (2026-12-18). The two "Napoleón" lost their photo on that publish, since the import does not keep photos until task 3.1 |
 | CloudWatch Logs of `alameda-dev-api` for the requests above | One line per request with the route, outcome, and latency; the photo name appears in none | Passed (2026-12-18) |
+
+### Store names in `dev` (add-store-slugs, task 4.1)
+
+Checked on 2026-12-21 on the `dev` site, after the deploy of tasks 3.1 and 3.2, in a headless Chrome with a phone viewport (390 × 844) and a desktop one (1440 × 900). Delipostres Venecia - Alameda del Río got the store name `delipostres` with `set-store-name.ts`, typed as `Delipostres`, and keeps it. It has no WhatsApp number, so its page has no order controls ("No WhatsApp number"). The order checks used Carrot Cake & Coffee, a seed business with WhatsApp but no place id, which got `carrot.cake` with a direct `UPDATE` for the check only and lost it right after. Its page clock was set to an opening hour, since a closed store adds nothing ("Store page while closed").
+
+| Check (directory spec, "Store page address" and "Store page states") | Phone | Desktop |
+|---|---|---|
+| The tile links to `/store/delipostres`, and a click opens the page there, titled with the business | Passed | Passed |
+| The tile of the business the assistant cites, asked for one of its products, links to `/store/delipostres` and opens it | Passed | Passed |
+| `/store/{id}` of the business with a name opens the page and keeps its address | Passed | Passed |
+| `/store/Delipostres` opens the same page | Passed | Passed |
+| A unit added at `/store/{id}` shows at `/store/{name}` in the same tab, one added there shows back at `/store/{id}`, and both are kept under the business id, none under the name | Passed | Passed |
+| `/store/nombre_que_no_existe` shows "No encontramos este negocio" | Passed | Passed |
+| `/store/delipostres?admin` and `/store/{id}?admin` show the page in admin mode, with "Volver al directorio" to `/?admin` | Passed | Passed |
+
+**First load (directory spec, "Store page accessibility", scenario "First load"; design D-5).** Each address opened directly in a new profile, with no cache, on Chrome's "Fast 4G" (165 ms latency, 9 Mbps down) and the phone viewport, three times each, alternating, with the API and the database awake. The time is when the business name became visible.
+
+| Address | Page visible | Business list | Catalog |
+|---|---|---|---|
+| `/store/delipostres` | 1.60 to 2.35 s, median 1.76 s | 585 to 717 ms | 245 to 310 ms, after the list |
+| `/store/{id}` | 1.31 to 1.58 s, median 1.54 s | 587 to 744 ms | 615 to 657 ms, at the same time as the list |
+
+Both stay under the 3 s of the scenario. The address with a name waits for the list before it asks for the catalog, which costs about 0.2 s at the median, less than the 0.4 s the design expected, so its fallback D-5 (a) is not needed. A first load with a cold function and a sleeping database adds the wake-up measured for the directory in "Site and load times", as it does for any page.

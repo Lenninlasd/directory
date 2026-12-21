@@ -33,7 +33,7 @@ Every task ends with lint, type check, the full test suite, and `pnpm spec:valid
 
 ## 4. Release
 
-- [ ] 4.1 `dev`: document and check (design risks).
+- [x] 4.1 `dev`: document and check (design risks).
   - In `infra/README.md`: the command, how to find a business's place id, and that a changed name breaks the links shared with it.
   - Deploy `dev`, give a name to one business with a catalog, and check on a phone and on a desktop: the tile and an assistant card open `/store/{name}`; the id address still works; an order is kept across both addresses; a wrong name shows "No encontramos este negocio"; `?admin` works on both addresses.
   - Measure the first load of `/store/{name}` on Fast 4G, opened directly, against "First load" of "Store page accessibility". If it is over about 3 s, stop and propose design D-5 (a).
