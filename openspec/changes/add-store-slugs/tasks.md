@@ -22,7 +22,7 @@ Every task ends with lint, type check, the full test suite, and `pnpm spec:valid
 
 ## 3. Frontend
 
-- [ ] 3.1 Links with the name (design D-6; directory spec, "Business tile" and "Store page address").
+- [x] 3.1 Links with the name (design D-6; directory spec, "Business tile" and "Store page address").
   - Tests first: a tile and a card of a business with `storeName` link to `/store/{name}`, with `?admin` in admin mode; without it, to `/store/{id}` as today. They fail because the link uses the id.
   - Then `storeName` in the `Business` and `AssistantCardData` types, and in `OpenBusinessControl`.
   - Verify: the tests pass.

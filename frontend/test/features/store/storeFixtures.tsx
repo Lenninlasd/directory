@@ -35,6 +35,7 @@ export function storeBusiness(overrides: Partial<Business> = {}): Business {
     instagramUrl: 'https://www.instagram.com/laesquina',
     hasCatalog: true,
     closedOn: null,
+    storeName: null,
     ...overrides,
   };
 }

@@ -41,6 +41,7 @@ const store: Business = {
   instagramUrl: null,
   hasCatalog: true,
   closedOn: null,
+  storeName: null,
 };
 
 /** A promise the test settles by hand, to look at the saving state. */

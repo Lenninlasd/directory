@@ -16,6 +16,7 @@ const businesses: Business[] = [
     instagramUrl: null,
     hasCatalog: true,
     closedOn: '2026-12-06',
+    storeName: null,
   },
   {
     id: '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22',
@@ -31,6 +32,7 @@ const businesses: Business[] = [
     instagramUrl: null,
     hasCatalog: false,
     closedOn: null,
+    storeName: null,
   },
 ];
 

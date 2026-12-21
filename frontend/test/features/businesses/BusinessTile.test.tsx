@@ -24,6 +24,7 @@ const bakery: Business = {
   instagramUrl: null,
   hasCatalog: false,
   closedOn: null,
+  storeName: null,
 };
 
 const desserts: Business = {
@@ -40,6 +41,7 @@ const desserts: Business = {
   instagramUrl: null,
   hasCatalog: false,
   closedOn: null,
+  storeName: null,
 };
 
 describe('BusinessTile', () => {
@@ -210,6 +212,36 @@ describe('BusinessTile of a business with a catalog', () => {
     expect(onOpen).toHaveBeenCalledWith(link);
     await waitFor(() => expect(router.state.location.href).toBe(`/store/${bakery.id}?admin`));
     expect(isFromDirectory(router.state.location.state)).toBe(true);
+  });
+
+  // directory spec, "Business tile" and "Store page address": the store address is the one with the name when the
+  // business has one (add-store-slugs design D-6).
+  describe('with a store name', () => {
+    const namedBakery: Business = { ...catalogBakery, storeName: 'la_esquina' };
+
+    it('links to /store/{name}', async () => {
+      renderWithRouter(<BusinessTile business={namedBakery} onOpen={() => {}} />);
+
+      expect(await screen.findByRole('link', { name: catalogLinkName })).toHaveAttribute('href', '/store/la_esquina');
+    });
+
+    it('links to /store/{name}?admin in admin mode', async () => {
+      renderWithRouter(<BusinessTile business={namedBakery} adminMode onOpen={() => {}} />, { path: '/?admin' });
+
+      expect(await screen.findByRole('link', { name: catalogLinkName })).toHaveAttribute(
+        'href',
+        '/store/la_esquina?admin',
+      );
+    });
+
+    it('opens /store/{name} from the directory on a plain click', async () => {
+      const { router } = renderWithRouter(<BusinessTile business={namedBakery} onOpen={() => {}} />);
+
+      fireEvent.click(await screen.findByRole('link', { name: catalogLinkName }));
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/store/la_esquina'));
+      expect(isFromDirectory(router.state.location.state)).toBe(true);
+    });
   });
 
   it('keeps the "Ver detalles" button in admin mode for a business without a catalog', async () => {

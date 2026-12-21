@@ -22,6 +22,7 @@ export interface AssistantCardData
     | 'hasCatalog'
     | 'openingHours'
     | 'closedOn'
+    | 'storeName'
   > {
   product: AssistantProduct | null;
 }

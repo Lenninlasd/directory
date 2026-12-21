@@ -12,6 +12,7 @@ export function card(changes: Partial<AssistantCardData> = {}): AssistantCardDat
     hasCatalog: false,
     openingHours: [],
     closedOn: null,
+    storeName: null,
     product: null,
     ...changes,
   };

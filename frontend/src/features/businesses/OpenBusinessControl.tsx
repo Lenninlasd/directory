@@ -6,7 +6,7 @@ import { adminSearch } from './adminMode.ts';
 import { opensStorePage } from './directory.ts';
 
 interface OpenBusinessControlProps {
-  business: Pick<Business, 'id' | 'name' | 'hasCatalog'>;
+  business: Pick<Business, 'id' | 'name' | 'hasCatalog' | 'storeName'>;
   /** The link to the store page keeps admin mode (directory spec, "Store page address"). */
   adminMode: boolean;
   /**
@@ -22,14 +22,16 @@ const className =
 
 /**
  * The control that covers a tile, whose box must be `relative`: a router link to the store page
- * for a business with a catalog, and otherwise the button that opens the dialog (add-store-page design D-6).
+ * for a business with a catalog, and otherwise the button that opens the dialog (add-store-page design D-6). The link
+ * goes to the store address: the one with the store name when the business has one, and the one with its id otherwise.
+ * Both open the same page, and neither is replaced by the other (add-store-slugs design D-6).
  */
 export function OpenBusinessControl({ business, adminMode, onOpen }: OpenBusinessControlProps) {
   return opensStorePage(business) ? (
     // A real link: a plain click navigates in the app, and a click with Ctrl or Cmd opens a new tab.
     <Link
       to={STORE_ROUTE_PATH}
-      params={{ businessId: business.id }}
+      params={{ businessId: business.storeName ?? business.id }}
       search={adminSearch(adminMode)}
       state={fromDirectoryState()}
       onClick={(event) => {
