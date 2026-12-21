@@ -38,6 +38,6 @@ Every task ends with lint, type check, the full test suite, and `pnpm spec:valid
   - Deploy `dev`, give a name to one business with a catalog, and check on a phone and on a desktop: the tile and an assistant card open `/store/{name}`; the id address still works; an order is kept across both addresses; a wrong name shows "No encontramos este negocio"; `?admin` works on both addresses.
   - Measure the first load of `/store/{name}` on Fast 4G, opened directly, against "First load" of "Store page accessibility". If it is over about 3 s, stop and propose design D-5 (a).
   - Verify: results are recorded in `infra/README.md`.
-- [ ] 4.2 `prod`: deploy, so the column exists there (infrastructure spec, "Database migrations").
+- [x] 4.2 `prod`: deploy, so the column exists there (infrastructure spec, "Database migrations").
   - The owner runs `node backend/scripts/migrate.ts prod` first, then `infra/deploy.sh prod`. The deploy updates the backend before it migrates, and the new backend reads `store_name`, so migrating first keeps `GET /businesses` working in between; the deployed backend ignores the new column. No name is given in `prod` until a catalog is promoted there.
   - Verify: `017` is applied before the stack update, the deploy's migration step prints `No pending migrations`, `GET /businesses` returns `"storeName": null` for every business, and the site shows the same list and the same tiles as before.

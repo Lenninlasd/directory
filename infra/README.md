@@ -1004,3 +1004,16 @@ Checked on 2026-12-21 on the `dev` site, after the deploy of tasks 3.1 and 3.2, 
 | `/store/{id}` | 1.31 to 1.58 s, median 1.54 s | 587 to 744 ms | 615 to 657 ms, at the same time as the list |
 
 Both stay under the 3 s of the scenario. The address with a name waits for the list before it asks for the catalog, which costs about 0.2 s at the median, less than the 0.4 s the design expected, so its fallback D-5 (a) is not needed. A first load with a cold function and a sleeping database adds the wake-up measured for the directory in "Site and load times", as it does for any page.
+
+### Store names in `prod` (add-store-slugs, task 4.2)
+
+Deployed on 2026-12-21. Read from `prod` after the deploy, with no write:
+
+| Check | Expected | Result |
+|---|---|---|
+| `schema_migrations` and the constraints of `businesses` | `017` applied, with the `UNIQUE` and the `CHECK` of design D-1 | Passed: applied at 17:16:33 UTC |
+| `GET /businesses` | Every business has the fourteen fields, with `"storeName": null` | Passed: 53 businesses, 14 fields, no store name |
+| The site | The same list and tiles as before; the store page link keeps the id | Passed: 53 tiles in "Todos los negocios", no error, the business with a catalog links to `/store/{id}` |
+| Function logs from 17:10 UTC | No error | Passed: no `ERROR`, `does not exist`, or `internal_error` line |
+
+**Order of the steps.** Task 4.2 asks for `migrate.ts prod` before `infra/deploy.sh prod`. The stack events and `schema_migrations` show that `017` was applied by the deploy's own migration step instead: the new functions were live at 17:16:24 UTC and the column existed at 17:16:33 UTC. During those 9 seconds, `GET /businesses` would have answered `500`. The logs show no request and no error in that window, so no visitor saw it. For the next migration that a new backend reads, run `node backend/scripts/migrate.ts prod` first and check that it prints `Applied <file>` before deploying.
