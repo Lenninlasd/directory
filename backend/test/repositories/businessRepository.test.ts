@@ -37,6 +37,7 @@ const sampleRecord = {
   instagram_url: 'https://www.instagram.com/example.panaderia/',
   has_catalog: true,
   closed_on: '2026-12-06',
+  store_name: 'coffe_cake',
 };
 
 describe('findActiveBusinessRows', () => {
@@ -67,6 +68,7 @@ describe('findActiveBusinessRows', () => {
       'maps_url',
       'name',
       'opening_hours',
+      'store_name',
       'website_url',
       'whatsapp_number',
     ]);
@@ -129,8 +131,18 @@ describe('findActiveBusinessRows', () => {
         instagramUrl: 'https://www.instagram.com/example.panaderia/',
         hasCatalog: true,
         closedOn: '2026-12-06',
+        storeName: 'coffe_cake',
       },
     ]);
+  });
+
+  // directory spec, "Business list API", scenario "No store name" (add-store-slugs design D-3).
+  it('keeps a NULL store name as null', async () => {
+    const { query } = fakeQuery([{ ...sampleRecord, store_name: null }]);
+
+    const rows = await findActiveBusinessRows(query);
+
+    expect(rows[0]?.storeName).toBeNull();
   });
 
   it('keeps a NULL Maps link, description, and Instagram link as null', async () => {

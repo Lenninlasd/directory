@@ -139,6 +139,7 @@ describe('findCardRows', () => {
     maps_url: null,
     instagram_url: null,
     has_catalog: true,
+    store_name: 'barberia.norte',
   };
 
   it('reads the active businesses with one named parameter per id', async () => {
@@ -177,6 +178,7 @@ describe('findCardRows', () => {
       'maps_url',
       'name',
       'opening_hours',
+      'store_name',
       'website_url',
       'whatsapp_number',
     ]);
@@ -194,6 +196,7 @@ describe('findCardRows', () => {
         mapsUrl: null,
         instagramUrl: null,
         hasCatalog: true,
+        storeName: 'barberia.norte',
       },
     ]);
   });

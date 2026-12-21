@@ -147,6 +147,7 @@ function toRow(business: EvalBusiness): BusinessRow {
     mapsUrl: null,
     instagramUrl: null,
     hasCatalog: business.products.length > 0,
+    storeName: null,
   };
 }
 

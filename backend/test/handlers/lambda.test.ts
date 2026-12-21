@@ -68,6 +68,7 @@ function row(overrides: Partial<BusinessRow> & Pick<BusinessRow, 'id'>): Busines
     instagramUrl: null,
     hasCatalog: false,
     closedOn: null,
+    storeName: null,
     ...overrides,
   };
 }
@@ -85,6 +86,7 @@ describe('GET /businesses handler', () => {
           whatsappNumber: null,
           createdAt: new Date('2026-09-01T00:00:00Z'),
           hasCatalog: true,
+          storeName: 'dulces.de.ana',
         }),
         row({
           id: '0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10',
@@ -123,6 +125,7 @@ describe('GET /businesses handler', () => {
           instagramUrl: 'https://www.instagram.com/example.panaderia/',
           hasCatalog: false,
           closedOn: null,
+          storeName: null,
         },
         {
           id: '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22',
@@ -138,12 +141,13 @@ describe('GET /businesses handler', () => {
           instagramUrl: null,
           hasCatalog: true,
           closedOn: null,
+          storeName: 'dulces.de.ana',
         },
       ],
     });
-    // Directory spec, "Business list API": each business has exactly the thirteen fields.
+    // Directory spec, "Business list API": each business has exactly the fourteen fields.
     for (const business of JSON.parse(response.body).businesses as object[]) {
-      expect(Object.keys(business)).toHaveLength(13);
+      expect(Object.keys(business)).toHaveLength(14);
     }
   });
 

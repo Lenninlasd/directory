@@ -23,6 +23,7 @@ function row(id: string, changes: Partial<BusinessRow> = {}): BusinessRow {
     instagramUrl: null,
     hasCatalog: true,
     closedOn: '2026-12-07',
+    storeName: 'negocio_a',
     ...changes,
   };
 }
@@ -71,6 +72,7 @@ describe('buildCards', () => {
       hasCatalog: true,
       openingHours: [{ dayOfWeek: 1, opens: '08:00', closes: '18:00' }],
       closedOn: '2026-12-07',
+      storeName: 'negocio_a',
       product: {
         id: 'p',
         name: 'Pizza hawaiana',
@@ -80,6 +82,13 @@ describe('buildCards', () => {
         currency: 'COP',
       },
     });
+  });
+
+  // directory-assistant spec, "Grounded citations": the card links where the tile does (add-store-slugs design D-3).
+  it('carries a null store name for a business without one', async () => {
+    const [card] = await buildCards([cited('a')], rowsOf(row('a', { storeName: null })));
+
+    expect(card?.storeName).toBeNull();
   });
 
   it('has no product when the business was cited without one', async () => {

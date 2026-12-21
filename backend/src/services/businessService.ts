@@ -55,6 +55,7 @@ export function toBusiness(row: BusinessRow): Business {
     instagramUrl: normalizeInstagramUrl(row.instagramUrl),
     hasCatalog: row.hasCatalog,
     closedOn: normalizeClosedOn(row.closedOn),
+    storeName: row.storeName,
   };
 }
 

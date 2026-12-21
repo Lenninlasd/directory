@@ -216,6 +216,20 @@ describe('upsertImportedBusiness', () => {
     }
   });
 
+  // business-import spec, "Matching stored businesses": the file has no store name, so an import of a known business
+  // keeps it. The statement names its columns, so it never writes store_name (add-store-slugs design D-7).
+  it('never writes the store name, on insert or on update', async () => {
+    const { execute, calls } = fakeExecute();
+
+    await upsertImportedBusiness(execute, business, { writeHours: true });
+    await upsertImportedBusiness(execute, business, { writeHours: false });
+
+    for (const call of calls) {
+      expect(call.sql).not.toContain('store_name');
+      expect(call.sql).not.toContain('storeName');
+    }
+  });
+
   it('makes the business active again on update (scenario "A business that comes back")', async () => {
     const { execute, calls } = fakeExecute();
 

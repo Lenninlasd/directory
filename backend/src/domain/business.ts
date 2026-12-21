@@ -22,6 +22,8 @@ export interface BusinessRow {
   hasCatalog: boolean;
   /** Raw text of the `closed_on` date column; validated by the service (add-store-open-status design D-2). */
   closedOn: string | null;
+  /** The store name, in the form the `CHECK` of migration 017 guarantees (add-store-slugs design D-3). */
+  storeName: string | null;
 }
 
 /** A business as returned by `GET /businesses` (plan 001 section 3). */
@@ -50,4 +52,9 @@ export interface Business {
    * invalid. Past dates are returned too; readers compare it with today (add-store-open-status design D-2).
    */
   closedOn: string | null;
+  /**
+   * The name of the store page address `/store/{name}`, or `null` when the business has none (directory spec,
+   * "Business list API" and "Store page address"; add-store-slugs design D-3).
+   */
+  storeName: string | null;
 }
