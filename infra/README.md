@@ -307,7 +307,7 @@ A business with a published catalog always has its store page at `/store/{id}`. 
 
 **Valid names.** The rules of an Instagram username: 1 to 30 letters from `a` to `z`, digits, periods, or underscores, with no period at the start or the end and no two periods together, such as `coffe_cake`, `coffe.cake`, or `pan2`. No accents, `ñ`, spaces, or hyphens. Capital letters count as small ones: `Coffe_Cake` is stored as `coffe_cake`, and `/store/Coffe_Cake` opens the same page. Each name is unique in its environment, among active and inactive businesses.
 
-**Find the place id.** The command names the business by its Google place id, the only id it has in both environments, as `promote-catalog` does. An imported business has it as the `query_place_id` of its `mapsUrl` in `GET /businesses`, and as `googlePlaceId` in the pipeline's file. The seed businesses of `dev` have no place id, so they cannot get a name.
+**Find the place id.** The command names the business by its Google place id, the only id it has in both environments, as `promote-catalog` does. An imported business has it as the `query_place_id` of its `mapsUrl` in `GET /businesses`, and as `googlePlaceId` in the pipeline's file. A business without a `mapsUrl` can still have one, for example a seed business of `dev` given a place id by hand, whose place id may start with `manual:` instead of being Google's. Its place id is then only in the database: read the `google_place_id` column of `businesses` in the Neon SQL Editor of the environment's project. A business whose `google_place_id` is empty cannot get a name. The dry run prints the business's name, so check it before `--apply`.
 
 ```
 curl -s "$API_URL/businesses" | jq -r '.businesses[] | select(.hasCatalog) | "\(.name)\t\(.mapsUrl)"'
@@ -984,7 +984,7 @@ Checked on the deployment of commit `4b7a37c` to `alameda-dev`, which also appli
 
 ### Store names in `dev` (add-store-slugs, task 4.1)
 
-Checked on 2026-12-21 on the `dev` site, after the deploy of tasks 3.1 and 3.2, in a headless Chrome with a phone viewport (390 × 844) and a desktop one (1440 × 900). Delipostres Venecia - Alameda del Río got the store name `delipostres` with `set-store-name.ts`, typed as `Delipostres`, and keeps it. It has no WhatsApp number, so its page has no order controls ("No WhatsApp number"). The order checks used Carrot Cake & Coffee, a seed business with WhatsApp but no place id, which got `carrot.cake` with a direct `UPDATE` for the check only and lost it right after. Its page clock was set to an opening hour, since a closed store adds nothing ("Store page while closed").
+Checked on 2026-12-21 on the `dev` site, after the deploy of tasks 3.1 and 3.2, in a headless Chrome with a phone viewport (390 × 844) and a desktop one (1440 × 900). Delipostres Venecia - Alameda del Río got the store name `delipostres` with `set-store-name.ts`, typed as `Delipostres`, and keeps it. It has no WhatsApp number, so its page has no order controls ("No WhatsApp number"). The order checks used Carrot Cake & Coffee, a seed business with WhatsApp, which got `carrot.cake` with a direct `UPDATE` for the check only and lost it right after. Its place id, given by hand, is not in its `mapsUrl`, so it was missed then; the command can name it (see "Find the place id"). Its page clock was set to an opening hour, since a closed store adds nothing ("Store page while closed").
 
 | Check (directory spec, "Store page address" and "Store page states") | Phone | Desktop |
 |---|---|---|
