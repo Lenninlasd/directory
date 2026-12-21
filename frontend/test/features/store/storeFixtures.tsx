@@ -71,13 +71,13 @@ export const storeCatalog: Catalog = {
  * that address the history state of a navigation from a directory tile (design D-3), and `adminMode` gives it `?admin`.
  */
 export function renderStorePage(
-  businessId: string = BUSINESS_ID,
+  address: string = BUSINESS_ID,
   { fromTile = false, adminMode = false }: { fromTile?: boolean; adminMode?: boolean } = {},
 ) {
-  const path = `/store/${businessId}${adminMode ? '?admin' : ''}`;
+  const path = `/store/${address}${adminMode ? '?admin' : ''}`;
   return renderWithRouter(
     <QueryClientProvider client={createQueryClient()}>
-      <StorePage businessId={businessId} />
+      <StorePage address={address} />
     </QueryClientProvider>,
     fromTile ? { path, state: fromDirectoryState() } : { path },
   );

@@ -31,7 +31,7 @@ export function OpenBusinessControl({ business, adminMode, onOpen }: OpenBusines
     // A real link: a plain click navigates in the app, and a click with Ctrl or Cmd opens a new tab.
     <Link
       to={STORE_ROUTE_PATH}
-      params={{ businessId: business.storeName ?? business.id }}
+      params={{ address: business.storeName ?? business.id }}
       search={adminSearch(adminMode)}
       state={fromDirectoryState()}
       onClick={(event) => {

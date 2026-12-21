@@ -25,11 +25,15 @@ import { openStatus } from './openStatus.ts';
 import { todayHours } from './todayHours.ts';
 import { useActiveSection } from './useActiveSection.ts';
 import { useOrder } from './useOrder.ts';
+import { findStoreBusiness } from './storeAddress.ts';
 import { isBusinessId, useCatalog } from './useCatalog.ts';
 
 interface StorePageProps {
-  /** The `{id}` of the address, as written: it may not be a UUID (directory spec, "Store page states"). */
-  businessId: string;
+  /**
+   * The last part of the address, as written: a business id or a store name, in any case of letters (directory spec,
+   * "Store page address" and "Store page states").
+   */
+  address: string;
 }
 
 /** Whether a query has no data yet and is still loading it, a retry after an error included. */
@@ -66,10 +70,19 @@ const buttonClassName =
 // The store page of a business (directory spec, "Store page states"; add-store-page design D-7, D-13). The business
 // comes from the directory's list, in the same cache, and the catalog from its own query. It always shows one of the
 // page, "Cargando…", the not-found message, or the load error.
-export function StorePage({ businessId }: StorePageProps) {
+//
+// add-store-slugs design D-5: at /store/{id} the catalog loads at the same time as the list. At /store/{name} the page
+// waits for the list, finds the business with that name, and only then loads its catalog by id. The catalog query and
+// the order memory use the business id, never the address, so the two addresses of one store share them.
+export function StorePage({ address }: StorePageProps) {
   const businesses = useBusinesses();
-  const catalog = useCatalog(businessId);
-  const business = businesses.data?.find((candidate) => candidate.id === businessId) ?? null;
+  const isIdAddress = isBusinessId(address);
+  const business = businesses.data === undefined ? null : findStoreBusiness(businesses.data, address);
+  // A store name opens a page only for a business with a published catalog (business-catalog spec, "Store name command",
+  // scenario "A business without a catalog"), so its catalog is not asked for otherwise.
+  const businessId = isIdAddress ? address : business?.hasCatalog === true ? business.id : null;
+  // A name not found yet is not a UUID, so its query is never sent.
+  const catalog = useCatalog(businessId ?? address);
   const businessName = business?.name ?? null;
   const sections = useMemo(() => buildCatalogView(catalog.data?.products ?? []), [catalog.data]);
   // Once for the page: only a catalog with a photo gives its products a square (add-product-photos design D-15).
@@ -123,10 +136,11 @@ export function StorePage({ businessId }: StorePageProps) {
     };
   }, [businessName]);
 
+  // directory spec, "Store page states", scenario "Not found": no business has the id or the name, or the catalog route
+  // answers 404.
   const isNotFound =
-    !isBusinessId(businessId) ||
     catalog.error instanceof CatalogNotFoundError ||
-    (businesses.data !== undefined && business === null);
+    (businesses.data !== undefined && (business === null || (!isIdAddress && !business.hasCatalog)));
 
   const openInfo = (trigger: HTMLButtonElement) => {
     infoOpenerRef.current = trigger;
@@ -156,7 +170,7 @@ export function StorePage({ businessId }: StorePageProps) {
   let pageState: PageState;
   let content;
   if (isNotFound) {
-    // Shown at once: a 404 is never retried and an id that is not a UUID is never sent (design D-7).
+    // Shown at once: a 404 is never retried, and a name is looked up in the list, with no request of its own (design D-7).
     pageState = 'notFound';
     content = (
       <div className="flex flex-col items-start gap-4 py-10">

@@ -26,7 +26,7 @@ Every task ends with lint, type check, the full test suite, and `pnpm spec:valid
   - Tests first: a tile and a card of a business with `storeName` link to `/store/{name}`, with `?admin` in admin mode; without it, to `/store/{id}` as today. They fail because the link uses the id.
   - Then `storeName` in the `Business` and `AssistantCardData` types, and in `OpenBusinessControl`.
   - Verify: the tests pass.
-- [ ] 3.2 The store page by name (design D-5; directory spec, "Store page address" and "Store page states").
+- [x] 3.2 The store page by name (design D-5; directory spec, "Store page address" and "Store page states").
   - Tests first, with a fresh `QueryClient` and a mocked API: `/store/{name}` shows the page of the business with that name and keeps its address, also when written with capital letters; the catalog is asked for by id only after the list arrives; `/store/{id}` of a business with a name still works; a name no business has, or a business without a catalog, shows the not-found message at once; the order is the same by either address; reloading by name works. They fail on the current route.
   - Then the route parameter `$address`, and the lookup in `StorePage`, with the catalog query and the order memory keyed by the business id.
   - Verify: the tests pass, and the existing store page tests pass unchanged, apart from the parameter name.
