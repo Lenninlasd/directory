@@ -174,7 +174,7 @@ The answer SHALL cite with the references of "References", which are removed fro
 
 #### Scenario: Card fields
 - **WHEN** a card is sent
-- **THEN** it has exactly `id`, `name`, `category`, `locationSummary`, `hasPhysicalStore`, `whatsappNumber`, `hasCatalog`, `openingHours`, `closedOn`, and `product`, where the first nine follow "Business list API" of the directory spec, and `product` is `null` or `{ "id", "name", "variant", "price", "priceNote", "currency" }`
+- **THEN** it has exactly `id`, `name`, `category`, `locationSummary`, `hasPhysicalStore`, `whatsappNumber`, `hasCatalog`, `openingHours`, `closedOn`, `storeName`, and `product`, where the first ten follow "Business list API" of the directory spec, and `product` is `null` or `{ "id", "name", "variant", "price", "priceNote", "currency" }`
 
 ### Requirement: Assistant cards
 The directory SHALL show the business of each card of the final event as a tile of the one list of results, joined as "Full list" of the directory spec defines, with the cited product of "Business tile". The assistant section SHALL show no business itself.
