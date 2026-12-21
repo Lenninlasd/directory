@@ -34,6 +34,11 @@ export interface Business {
    * equal to today in the directory's time zone closes the store (directory spec, "Store open status").
    */
   closedOn: string | null;
+  /**
+   * The name of its store address `/store/{name}`, or `null` when it has none and its store address is `/store/{id}`
+   * (directory spec, "Business list API" and "Store page address").
+   */
+  storeName: string | null;
 }
 
 interface BusinessesResponse {

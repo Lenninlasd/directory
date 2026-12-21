@@ -9,6 +9,7 @@ import {
   type MigrationFile,
 } from '../../src/migrations/runMigrations.ts';
 import { PHOTO_NAME } from '../../src/domain/photoName.ts';
+import { STORE_NAME_FORM, STORE_NAME_PERIODS } from '../../src/domain/storeName.ts';
 
 /**
  * In-memory stand-in for the database: statements run inside a transaction
@@ -428,6 +429,26 @@ describe('migration files in backend/migrations', () => {
   ])('%s adds one nullable photo column to %s, checked with the form of photoName.ts', (file, table) => {
     expect(statementOf(file)).toBe(
       `ALTER TABLE ${table} ADD COLUMN photo TEXT NULL CHECK (photo ~ '${PHOTO_NAME.source}');`,
+    );
+  });
+
+  it('017 is applied after 016_add_product_photo.sql (add-store-slugs design D-1)', async () => {
+    const migrations = files.map((name) => ({ name, sql: readFileSync(join(directory, name), 'utf8') }));
+    const throughPhotos = files.filter((name) => name <= '016_add_product_photo.sql');
+    const { database } = fakeDatabase({ alreadyApplied: throughPhotos });
+
+    const applied = await runMigrations(database, migrations);
+
+    expect(applied[0]).toBe('017_add_business_store_name.sql');
+  });
+
+  // business-catalog spec, "Store name": empty, or unique and of the stored form of storeName.ts, so the database
+  // refuses what the code would refuse, a capital letter included (add-store-slugs design D-1). No default, so the
+  // deployed backend keeps working (infrastructure spec, "Database migrations").
+  it('017_add_business_store_name.sql adds one nullable, unique store name column, checked with storeName.ts', () => {
+    expect(statementOf('017_add_business_store_name.sql')).toBe(
+      'ALTER TABLE businesses ADD COLUMN store_name TEXT NULL UNIQUE ' +
+        `CHECK (store_name ~ '${STORE_NAME_FORM.source}' AND store_name !~ '${STORE_NAME_PERIODS.source}');`,
     );
   });
 });

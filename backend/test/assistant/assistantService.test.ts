@@ -48,6 +48,7 @@ function row(id: string): BusinessRow {
     mapsUrl: null,
     instagramUrl: null,
     hasCatalog: true,
+    storeName: null,
   };
 }
 

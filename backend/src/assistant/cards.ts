@@ -21,6 +21,7 @@ type CardBusiness = Pick<
   | 'hasCatalog'
   | 'openingHours'
   | 'closedOn'
+  | 'storeName'
 >;
 
 type CardProduct = Pick<ProductMatch, 'id' | 'name' | 'variant' | 'price' | 'priceNote' | 'currency'>;
@@ -44,6 +45,7 @@ function toCard(row: BusinessRow, product: ProductMatch | null): Card {
     hasCatalog: business.hasCatalog,
     openingHours: business.openingHours,
     closedOn: business.closedOn,
+    storeName: business.storeName,
     product: product && {
       id: product.id,
       name: product.name,

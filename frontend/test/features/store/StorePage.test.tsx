@@ -138,8 +138,9 @@ describe('StorePage states', () => {
       expect(screen.queryByText('Cargando…')).not.toBeInTheDocument();
     }
 
-    it('shows at once for an id that is not a UUID, which is never sent to the catalog API', async () => {
-      fetchBusinessesMock.mockReturnValue(never());
+    // add-store-slugs design D-5: an address that is not an id is a store name, so the list decides.
+    it('shows for an address that is not an id and no business has as its store name, never asking the catalog API', async () => {
+      fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
 
       renderStorePage('abc');
 
@@ -158,7 +159,7 @@ describe('StorePage states', () => {
 
     // Scenario "Not found in admin mode".
     it('links to the directory in admin mode when the page is in admin mode', async () => {
-      fetchBusinessesMock.mockReturnValue(never());
+      fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
 
       renderStorePage('abc', { adminMode: true });
 
@@ -192,6 +193,112 @@ describe('StorePage states', () => {
     expect(screen.queryByRole('navigation', { name: 'Categorías del catálogo' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Tu pedido' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ver pedido' })).not.toBeInTheDocument();
+  });
+});
+
+// directory spec, "Store page address" and "Store page states", with a store name; add-store-slugs design D-5.
+describe('StorePage by store name', () => {
+  const OTHER_ID = '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22';
+  const heading = { level: 1, name: 'Panadería La Esquina' } as const;
+  const named = (overrides: Partial<Business> = {}) => storeBusiness({ storeName: 'la_esquina', ...overrides });
+  const other = storeBusiness({ id: OTHER_ID, name: 'Otra Tienda', storeName: 'otra_tienda' });
+
+  async function expectNotFoundWithoutCatalog() {
+    expect(await screen.findByText('No encontramos este negocio')).toBeInTheDocument();
+    expect(fetchCatalogMock).not.toHaveBeenCalled();
+  }
+
+  // Scenario "Opening the address with a name".
+  it('shows the page of the business with that name, asks for its catalog by id, and keeps the address', async () => {
+    fetchBusinessesMock.mockResolvedValue([other, named()]);
+    fetchCatalogMock.mockResolvedValue(storeCatalog);
+
+    const { router } = renderStorePage('la_esquina');
+
+    expect(await screen.findByRole('heading', heading)).toBeInTheDocument();
+    expect(fetchCatalogMock).toHaveBeenCalledTimes(1);
+    expect(fetchCatalogMock).toHaveBeenCalledWith(BUSINESS_ID);
+    expect(router.state.location.pathname).toBe('/store/la_esquina');
+    expect(document.title).toBe('Panadería La Esquina · Directorio de Alameda del Río');
+  });
+
+  it('asks for the catalog only after the list arrives, showing "Cargando…" until then', async () => {
+    let answerList: (businesses: Business[]) => void = () => {};
+    fetchBusinessesMock.mockReturnValue(new Promise((resolve) => (answerList = resolve)));
+    fetchCatalogMock.mockResolvedValue(storeCatalog);
+
+    renderStorePage('la_esquina');
+
+    expect(await screen.findByText('Cargando…')).toBeInTheDocument();
+    expect(fetchCatalogMock).not.toHaveBeenCalled();
+    await act(async () => answerList([named()]));
+    expect(await screen.findByRole('heading', heading)).toBeInTheDocument();
+    expect(fetchCatalogMock).toHaveBeenCalledWith(BUSINESS_ID);
+  });
+
+  // Scenario "A name written with capital letters".
+  it('finds the name written with capital letters, and keeps the address as written', async () => {
+    fetchBusinessesMock.mockResolvedValue([named()]);
+    fetchCatalogMock.mockResolvedValue(storeCatalog);
+
+    const { router } = renderStorePage('La_Esquina');
+
+    expect(await screen.findByRole('heading', heading)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/store/La_Esquina');
+  });
+
+  // Scenario "The address with the id of a business with a name".
+  it('still shows the page at /store/{id} of a business with a name, and keeps that address', async () => {
+    fetchBusinessesMock.mockResolvedValue([named()]);
+    fetchCatalogMock.mockResolvedValue(storeCatalog);
+
+    const { router } = renderStorePage(BUSINESS_ID);
+
+    expect(await screen.findByRole('heading', heading)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/store/${BUSINESS_ID}`);
+  });
+
+  // Scenarios "Not found" and "A name that was changed".
+  it('shows the not-found message for a name no business has, without asking for a catalog', async () => {
+    fetchBusinessesMock.mockResolvedValue([named(), other]);
+
+    renderStorePage('nombre_viejo');
+
+    await expectNotFoundWithoutCatalog();
+  });
+
+  it('shows the not-found message for the name of a business without a published catalog', async () => {
+    fetchBusinessesMock.mockResolvedValue([named({ hasCatalog: false })]);
+
+    renderStorePage('la_esquina');
+
+    await expectNotFoundWithoutCatalog();
+  });
+
+  // Scenario "Opening the address directly in admin mode".
+  it('shows the page in admin mode at /store/{name}?admin', async () => {
+    fetchBusinessesMock.mockResolvedValue([named()]);
+    fetchCatalogMock.mockResolvedValue(storeCatalog);
+
+    const { router } = renderStorePage('la_esquina', { adminMode: true });
+
+    expect(await screen.findByRole('heading', heading)).toBeInTheDocument();
+    expect(router.state.location.href).toBe('/store/la_esquina?admin');
+    expect(screen.getByRole('link', { name: 'Volver al directorio' })).toHaveAttribute('href', '/?admin');
+  });
+
+  // Scenario "The same page by either address": the order is kept by business id ("Store page order memory").
+  it('keeps the same order at /store/{id} and /store/{name}', async () => {
+    const byId = await renderLoadedPage(named());
+    fireEvent.click(within(catalogSection('Bebidas')).getByRole('button', { name: 'Agregar Limonada' }));
+    byId.unmount();
+
+    renderStorePage('la_esquina');
+
+    expect(await screen.findByRole('button', { name: 'Ver pedido' })).toHaveTextContent(/^1Ver pedido/);
+    fireEvent.click(within(catalogSection('Bebidas')).getByRole('button', { name: 'Agregar Limonada' }));
+    expect(JSON.parse(sessionStorage.getItem(`alameda.order.v1.${BUSINESS_ID}`) ?? 'null')).toEqual({ limonada: 2 });
+    expect(sessionStorage.getItem('alameda.order.v1.la_esquina')).toBeNull();
   });
 });
 
@@ -244,7 +351,7 @@ describe('StorePage scroll and focus', () => {
   });
 
   it('opened from a tile, focuses the not-found message', async () => {
-    fetchBusinessesMock.mockReturnValue(never());
+    fetchBusinessesMock.mockResolvedValue([storeBusiness()]);
 
     renderStorePage('abc', { fromTile: true });
 

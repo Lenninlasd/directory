@@ -37,26 +37,46 @@ function writeSavedOrder(key: string, order: Order): void {
   }
 }
 
+/** The order of one business, with the storage key it was read from, or `null` while the business id is unknown. */
+interface KeptOrder {
+  key: string | null;
+  order: Order;
+}
+
+function readKeptOrder(key: string | null): KeptOrder {
+  return { key, order: key === null ? {} : readSavedOrder(key) };
+}
+
 /**
- * The order of a store page (add-store-page design D-20). It is read once from the tab when the page opens, so
- * StorePage is keyed by business id, and written on every change. Names and prices always come from `products`, the
- * catalog being shown: a product no longer in it leaves the lines without a message.
+ * The order of a store page (add-store-page design D-20). It is read from the tab once the business id is known, and
+ * written on every change. At /store/{name} the id is `null` until the business list arrives (add-store-slugs design
+ * D-5): until then nothing is read or written, so the order kept for the business is never replaced by an empty one.
+ * StorePage is keyed by its address, so the id changes at most once, from `null`. Names and prices always come from
+ * `products`, the catalog being shown: a product no longer in it leaves the lines without a message.
  */
-export function useOrder(businessId: string, products: readonly CatalogProduct[]) {
-  const key = orderStorageKey(businessId);
-  const [order, setOrder] = useState<Order>(() => readSavedOrder(key));
+export function useOrder(businessId: string | null, products: readonly CatalogProduct[]) {
+  const key = businessId === null ? null : orderStorageKey(businessId);
+  const [kept, setKept] = useState<KeptOrder>(() => readKeptOrder(key));
   // Whether the visitor changed the order on this page: only changes are announced (design D-22).
   const [hasChanged, setHasChanged] = useState(false);
+  // Read again during the render when the id becomes known, the way React adjusts state to a changed prop, so no
+  // render shows or writes the order of no business under the key of the real one.
+  if (kept.key !== key) {
+    setKept(readKeptOrder(key));
+  }
+  const order = kept.order;
 
   useEffect(() => {
-    writeSavedOrder(key, order);
-  }, [key, order]);
+    if (kept.key !== null) {
+      writeSavedOrder(kept.key, kept.order);
+    }
+  }, [kept]);
 
   const lines = useMemo(() => orderLines(order, products), [order, products]);
   const summary = useMemo(() => orderSummary(lines), [lines]);
 
   const change = (next: (current: Order) => Order) => {
-    setOrder(next);
+    setKept((current) => ({ key: current.key, order: next(current.order) }));
     setHasChanged(true);
   };
 

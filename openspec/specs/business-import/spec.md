@@ -110,7 +110,7 @@ The command SHALL match each business of the file to a stored one by its place i
 
 #### Scenario: A known business
 - **WHEN** the file has the place id of a stored business
-- **THEN** the stored business takes the file's public and private fields and becomes active, and its id and creation time do not change
+- **THEN** the stored business takes the file's public and private fields and becomes active, and its id, creation time, and store name do not change, since the file has no store name
 
 #### Scenario: A business missing from the file
 - **WHEN** a stored business has a place id that is not in the file

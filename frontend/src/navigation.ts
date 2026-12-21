@@ -3,8 +3,11 @@ import { stringifySearchWith, type HistoryState } from '@tanstack/react-router';
 // The route path, the way an address is written, and the history state that the directory and the store page share. They live apart from
 // `router.tsx`, which imports both screens, so neither screen imports the router module back.
 
-/** The path of the store page, in the router's syntax (directory spec, "Store page address"). */
-export const STORE_ROUTE_PATH = '/store/$businessId';
+/**
+ * The path of the store page, in the router's syntax (directory spec, "Store page address"). The address is the
+ * business id or its store name (add-store-slugs design D-5).
+ */
+export const STORE_ROUTE_PATH = '/store/$address';
 
 const stringifySearchValues = stringifySearchWith(JSON.stringify, JSON.parse);
 

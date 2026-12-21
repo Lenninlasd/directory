@@ -26,11 +26,11 @@ The directory SHALL be open to anyone without an account or login, and SHALL NOT
 - **THEN** its text is not sent anywhere
 
 ### Requirement: Business list API
-The API SHALL expose `GET /businesses`, with no parameters and no authentication, and return every active business in one JSON response. Each business SHALL have exactly these fields: `id`, `name`, `category`, `locationSummary`, `hasPhysicalStore`, `whatsappNumber`, `websiteUrl`, `openingHours`, `mapsUrl`, `description`, `instagramUrl`, `hasCatalog`, and `closedOn`.
+The API SHALL expose `GET /businesses`, with no parameters and no authentication, and return every active business in one JSON response. Each business SHALL have exactly these fields: `id`, `name`, `category`, `locationSummary`, `hasPhysicalStore`, `whatsappNumber`, `websiteUrl`, `openingHours`, `mapsUrl`, `description`, `instagramUrl`, `hasCatalog`, `closedOn`, and `storeName`.
 
 #### Scenario: Active businesses are returned in one request (001 AC-1.1)
 - **WHEN** a client calls `GET /businesses`
-- **THEN** the response is `200` with a body of the form `{ "businesses": [ { "id": "0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10", "name": "Panadería La Esquina", "category": "Panadería", "locationSummary": "Centro Comercial Plaza, local 12", "hasPhysicalStore": true, "whatsappNumber": "573001234567", "websiteUrl": "https://example.com/panaderia", "openingHours": [ { "dayOfWeek": 1, "opens": "07:00", "closes": "19:00" } ], "mapsUrl": "https://www.google.com/maps/search/?api=1&query=Panader%C3%ADa%20La%20Esquina&query_place_id=EXAMPLE_PLACE_ID", "description": "Pan artesanal y tortas por encargo.", "instagramUrl": "https://www.instagram.com/example.panaderia/", "hasCatalog": false, "closedOn": null } ] }`
+- **THEN** the response is `200` with a body of the form `{ "businesses": [ { "id": "0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10", "name": "Panadería La Esquina", "category": "Panadería", "locationSummary": "Centro Comercial Plaza, local 12", "hasPhysicalStore": true, "whatsappNumber": "573001234567", "websiteUrl": "https://example.com/panaderia", "openingHours": [ { "dayOfWeek": 1, "opens": "07:00", "closes": "19:00" } ], "mapsUrl": "https://www.google.com/maps/search/?api=1&query=Panader%C3%ADa%20La%20Esquina&query_place_id=EXAMPLE_PLACE_ID", "description": "Pan artesanal y tortas por encargo.", "instagramUrl": "https://www.instagram.com/example.panaderia/", "hasCatalog": false, "closedOn": null, "storeName": null } ] }`
 - **AND** it contains every active business
 
 #### Scenario: Inactive businesses are never returned (001 AC-1.2)
@@ -43,7 +43,7 @@ The API SHALL expose `GET /businesses`, with no parameters and no authentication
 
 #### Scenario: No other attributes are returned (001 AC-2.4)
 - **WHEN** a client reads a business from the response
-- **THEN** it has only the thirteen fields of this requirement, and no active flag, creation time, private field of the business-import spec, or other attribute
+- **THEN** it has only the fourteen fields of this requirement, and no active flag, creation time, private field of the business-import spec, or other attribute
 
 #### Scenario: A business with a published catalog
 - **WHEN** an active business has a published catalog, as defined by "Public catalog" of the business-catalog spec
@@ -56,6 +56,14 @@ The API SHALL expose `GET /businesses`, with no parameters and no authentication
 #### Scenario: Closed for a day
 - **WHEN** a business was last closed through "Closed today update" of the business-editing spec on 2026-12-06
 - **THEN** its `closedOn` is `"2026-12-06"`, on that date and after it, until it is closed on another day or reopened
+
+#### Scenario: A store name
+- **WHEN** a business was given the store name `coffe_cake` with "Store name command" of the business-catalog spec
+- **THEN** its `storeName` is `"coffe_cake"`
+
+#### Scenario: No store name
+- **WHEN** a business was never given a store name, or it was removed
+- **THEN** its `storeName` is `null`
 
 #### Scenario: Never closed
 - **WHEN** a business has never been closed for a day, or was reopened
@@ -371,7 +379,7 @@ The system SHALL display each business as a tile with a cover in the category co
 
 #### Scenario: A tile is a link to its store page
 - **WHEN** a business has `hasCatalog` `true`
-- **THEN** its tile is a link to `/store/{id}`, or to `/store/{id}?admin` in admin mode, so it can be opened in a new tab or copied like any link
+- **THEN** its tile is a link to its store address ("Store page address"), with `?admin` in admin mode, so it can be opened in a new tab or copied like any link
 
 #### Scenario: Catalog label
 - **WHEN** a business has `hasCatalog` `true`
@@ -653,7 +661,7 @@ The directory SHALL NOT include the features in the table of the first scenario.
 | Pagination, "load more", infinite scroll | All active businesses come in one request. To be revisited when the number of businesses requires it. |
 | Other filters, selecting several categories, sort options | Only the single category filter and the fixed order exist. |
 | Typo-tolerant search, or search by location summary or description, in the browser | The local filter matches name and category. The assistant searches on the server, by meaning and by words, over names, categories, descriptions, and published products (directory-assistant spec). |
-| A page or URL for a business without a published catalog, readable addresses (slugs), search or category kept in the URL | Those businesses open in a dialog. A business with a catalog has its store page at `/store/{id}` ("Store page address"). |
+| A page or URL for a business without a published catalog, search or category kept in the URL | Those businesses open in a dialog. A business with a catalog has its store page at `/store/{id}`, and at `/store/{name}` when it has a store name ("Store page address"). |
 | Extended business attributes | Logo, cover image, photos of the business, exact address, coordinates, email, catalog link, home delivery flag, payment methods, verification status. They need API and data model changes. Coordinates are stored by the import but never shown (business-import spec). Products, their prices, and their photos are shown on the store page ("Store page catalog", "Store page product photos"), and products and prices on a tile only for the product the assistant cites ("Business tile"). |
 | Online payment, order tracking, or orders received or stored by the site | An order is a WhatsApp message the visitor sends ("Store page order message"). The site keeps the order only in the visitor's browser tab ("Store page order memory"). |
 | Searching or filtering inside a catalog | The category bar only scrolls to a section. |
@@ -848,26 +856,42 @@ While a business has a description, the detail dialog SHALL show it as plain tex
 - **THEN** the dialog shows those characters as they are, with no bold text
 
 ### Requirement: Store page address
-A business with a published catalog SHALL have a store page at `/store/{id}`, where `{id}` is its id. Opening that address directly, reloading it, or moving to it with the browser's back and forward buttons SHALL show the same page. Any other path SHALL show the directory. In admin mode the address SHALL keep the `admin` query parameter.
+A business with a published catalog SHALL have a store page at `/store/{id}`, where `{id}` is its id, and also at `/store/{name}` when it has a store name. Its store address SHALL be the one with the name when it has one, and the one with the id otherwise. Opening either address directly, reloading it, or moving to it with the browser's back and forward buttons SHALL show the same page. Any other path SHALL show the directory. In admin mode the address SHALL keep the `admin` query parameter.
 
 #### Scenario: Opening from a tile
 - **WHEN** the user activates the tile of a business with `hasCatalog` `true`
-- **THEN** the page address becomes `/store/{id}`, the store page is shown from its top, and the directory is no longer visible
+- **THEN** the page address becomes its store address, the store page is shown from its top, and the directory is no longer visible
 
 #### Scenario: Opening from a tile in admin mode
 - **WHEN** the user activates the tile of a business with `hasCatalog` `true` in admin mode
-- **THEN** the page address becomes `/store/{id}?admin`, and the store page is shown in admin mode
+- **THEN** the page address becomes its store address with `?admin`, and the store page is shown in admin mode
 
 #### Scenario: Opening the address directly
 - **WHEN** a person opens or reloads `/store/{id}` of a business with a published catalog
 - **THEN** the store page of that business is shown
 
+#### Scenario: Opening the address with a name
+- **WHEN** a person opens or reloads `/store/coffe_cake`, and an active business with a published catalog has the store name `coffe_cake`
+- **THEN** the store page of that business is shown, and the address stays `/store/coffe_cake`
+
+#### Scenario: A name written with capital letters
+- **WHEN** a person opens `/store/Coffe_Cake`
+- **THEN** the store page of the business named `coffe_cake` is shown, since a capital letter counts as the small one, as on Instagram
+
+#### Scenario: The address with the id of a business with a name
+- **WHEN** a person opens or reloads `/store/{id}` of a business that also has a store name
+- **THEN** its store page is shown, and the address stays `/store/{id}`, so links shared before the name was given keep working
+
+#### Scenario: The same page by either address
+- **WHEN** a person adds products on `/store/{id}` and then opens `/store/{name}` of the same business in the same tab
+- **THEN** the order is the same, since it is kept per business ("Store page order memory")
+
 #### Scenario: Opening the address directly in admin mode
-- **WHEN** a person opens or reloads `/store/{id}?admin` of a business with a published catalog
+- **WHEN** a person opens or reloads `/store/{id}?admin` or `/store/{name}?admin` of a business with a published catalog
 - **THEN** the store page of that business is shown in admin mode
 
 #### Scenario: Any other path
-- **WHEN** a person opens a path that is neither `/` nor `/store/{id}`
+- **WHEN** a person opens a path that is neither `/` nor `/store/` followed by one segment
 - **THEN** the directory is shown, as if they had opened `/`
 
 #### Scenario: Browser title
@@ -1120,8 +1144,12 @@ The store page SHALL always show one of: the page, "Cargando…", the not-found 
 - **THEN** "No pudimos cargar el catálogo. Inténtalo de nuevo." and a "Reintentar" button are shown, with no technical detail, and "Reintentar" loads both again
 
 #### Scenario: Not found
-- **WHEN** the id is not a UUID, the list has no active business with it, or the catalog route answers `404`
+- **WHEN** the address holds a business id and the list has no active business with it, or holds anything else and no active business has it as its store name, or the catalog route answers `404`
 - **THEN** "No encontramos este negocio" and the link "Ver todos los negocios" to `/` are shown at once, with no automatic retry
+
+#### Scenario: A name that was changed
+- **WHEN** a person opens `/store/{name}` with a name that a business had before it was changed or removed
+- **THEN** the not-found message is shown, as for any name no business has
 
 #### Scenario: Not found in admin mode
 - **WHEN** the not-found message is shown in admin mode

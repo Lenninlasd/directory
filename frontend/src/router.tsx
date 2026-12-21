@@ -28,8 +28,8 @@ function RootLayout() {
 
 // The key gives each business its own state: its order, its open dialog, and its expanded description (design D-4).
 function StoreRoute() {
-  const { businessId } = storeRoute.useParams();
-  return <StorePage key={businessId} businessId={businessId} />;
+  const { address } = storeRoute.useParams();
+  return <StorePage key={address} address={address} />;
 }
 
 // add-store-page design D-2: two routes defined in code, so the router needs no plugin or CLI.

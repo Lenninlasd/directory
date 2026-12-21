@@ -17,6 +17,7 @@ function row(overrides: Partial<BusinessRow> & Pick<BusinessRow, 'id'>): Busines
     instagramUrl: null,
     hasCatalog: false,
     closedOn: null,
+    storeName: null,
     ...overrides,
   };
 }
@@ -207,7 +208,7 @@ describe('listActiveBusinesses', () => {
     expect(result.map((business) => business.closedOn)).toEqual([null, null, null, null, null, null, null, null]);
   });
 
-  it('returns exactly the thirteen API fields (AC-2.4)', async () => {
+  it('returns exactly the fourteen API fields (AC-2.4)', async () => {
     const result = await listActiveBusinesses(findRowsReturning([row({ id: 'a' })]));
 
     expect(result).toEqual([
@@ -225,6 +226,7 @@ describe('listActiveBusinesses', () => {
         instagramUrl: null,
         hasCatalog: false,
         closedOn: null,
+        storeName: null,
       },
     ]);
     expect(Object.keys(result[0] ?? {}).sort()).toEqual([
@@ -239,9 +241,20 @@ describe('listActiveBusinesses', () => {
       'mapsUrl',
       'name',
       'openingHours',
+      'storeName',
       'websiteUrl',
       'whatsappNumber',
     ]);
+  });
+
+  // directory spec, "Business list API", scenarios "A store name" and "No store name": returned as stored, since the
+  // database checks its form (add-store-slugs design D-3).
+  it('returns the store name as stored, and null when there is none', async () => {
+    const result = await listActiveBusinesses(
+      findRowsReturning([row({ id: 'a', name: 'A', storeName: 'coffe_cake' }), row({ id: 'b', name: 'B' })]),
+    );
+
+    expect(result.map((business) => business.storeName)).toEqual(['coffe_cake', null]);
   });
 
   it('does not modify the rows it receives', async () => {

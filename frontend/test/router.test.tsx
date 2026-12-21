@@ -45,10 +45,10 @@ function storeMatch(router: Awaited<ReturnType<typeof routerAt>>) {
 
 // directory spec, "Store page address"; add-store-page design D-2.
 describe('route tree', () => {
-  it.each([`/store/${BUSINESS_ID}`, '/store/abc'])('matches the store route for %s, with its business id', async (path) => {
+  it.each([`/store/${BUSINESS_ID}`, '/store/abc', '/store/La_Esquina'])('matches the store route for %s, with its address', async (path) => {
     const router = await routerAt(path);
 
-    expect(storeMatch(router)?.params).toEqual({ businessId: path.slice('/store/'.length) });
+    expect(storeMatch(router)?.params).toEqual({ address: path.slice('/store/'.length) });
   });
 
   it.each(['/', '/store', '/store/', '/otra', `/negocios/${BUSINESS_ID}`, '/businesses/x'])(
@@ -81,7 +81,7 @@ describe('search', () => {
     renderAppRouter(router);
     await waitFor(() => expect(router.state.status).toBe('idle'));
 
-    await act(() => router.navigate({ to: STORE_ROUTE_PATH, params: { businessId: BUSINESS_ID }, search }));
+    await act(() => router.navigate({ to: STORE_ROUTE_PATH, params: { address: BUSINESS_ID }, search }));
 
     expect(router.history.location.href).toBe(`/store/${BUSINESS_ID}${address}`);
   });
@@ -106,7 +106,7 @@ describe('history state', () => {
     await waitFor(() => expect(router.state.status).toBe('idle'));
 
     await act(() =>
-      router.navigate({ to: STORE_ROUTE_PATH, params: { businessId: BUSINESS_ID }, state: fromDirectoryState() }),
+      router.navigate({ to: STORE_ROUTE_PATH, params: { address: BUSINESS_ID }, state: fromDirectoryState() }),
     );
 
     expect(router.state.location.pathname).toBe(`/store/${BUSINESS_ID}`);
@@ -166,7 +166,7 @@ describe('scroll', () => {
 describe('renderWithRouter', () => {
   it('renders a component that uses a router link, at the given path', async () => {
     const { router } = renderWithRouter(
-      <Link to={STORE_ROUTE_PATH} params={{ businessId: BUSINESS_ID }}>
+      <Link to={STORE_ROUTE_PATH} params={{ address: BUSINESS_ID }}>
         Ir a la tienda
       </Link>,
       { path: '/otra' },

@@ -29,6 +29,7 @@ const businesses: Business[] = [
     instagramUrl: null,
     hasCatalog: false,
     closedOn: null,
+    storeName: null,
   },
   {
     id: '7c1d0f35-2b8e-4e57-a1a4-5f0e3b9c6d22',
@@ -44,15 +45,16 @@ const businesses: Business[] = [
     instagramUrl: null,
     hasCatalog: false,
     closedOn: null,
+    storeName: null,
   },
 ];
 
 // Spec 003 data: categories with spelling variants, stores, and delivery-only businesses.
 const neighborhood: Business[] = [
-  { id: 'cafe', name: 'Café del Río', category: 'Cafetería', locationSummary: 'Torre 1', hasPhysicalStore: true, whatsappNumber: '573001111111', websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
-  { id: 'bakery', name: 'La Esquina', category: 'Panadería', locationSummary: 'Torre 2', hasPhysicalStore: true, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
-  { id: 'desserts', name: 'Dulces de Ana', category: 'Postres', locationSummary: 'Torre 3', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
-  { id: 'coffee', name: 'Tinto Express', category: 'cafeteria', locationSummary: 'Torre 4', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null },
+  { id: 'cafe', name: 'Café del Río', category: 'Cafetería', locationSummary: 'Torre 1', hasPhysicalStore: true, whatsappNumber: '573001111111', websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null, storeName: null },
+  { id: 'bakery', name: 'La Esquina', category: 'Panadería', locationSummary: 'Torre 2', hasPhysicalStore: true, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null, storeName: null },
+  { id: 'desserts', name: 'Dulces de Ana', category: 'Postres', locationSummary: 'Torre 3', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null, storeName: null },
+  { id: 'coffee', name: 'Tinto Express', category: 'cafeteria', locationSummary: 'Torre 4', hasPhysicalStore: false, whatsappNumber: null, websiteUrl: null, openingHours: [], mapsUrl: null, description: null, instagramUrl: null, hasCatalog: false, closedOn: null, storeName: null },
 ];
 
 const errorMessage = 'No pudimos cargar los negocios. Inténtalo de nuevo.';
@@ -591,6 +593,24 @@ describe('Directory: the assistant', () => {
 
     expect(tileNames(resultsSection('Resultados'))).toEqual(['Café del Río', 'Tinto Express', 'Dulces de Ana']);
     expect(within(resultsSection('Resultados')).getByRole('status')).toHaveTextContent('3 negocios');
+  });
+
+  // directory-assistant spec, "Grounded citations": a card links where the tile of its business does, to its store
+  // address with the name (directory spec, "Store page address"; add-store-slugs design D-6).
+  it('links the tile of a cited business with a store name to /store/{name}', async () => {
+    const named = neighborhood.map((business) =>
+      business.id === 'desserts' ? { ...business, hasCatalog: true, storeName: 'dulces_de_ana' } : business,
+    );
+    const { runs, ask } = await renderLoaded(named);
+    await ask('pizza hawaiana');
+
+    runs[0]?.answer('Dulces de Ana vende pizza hawaiana.', [card({ id: 'desserts', hasCatalog: true, storeName: 'dulces_de_ana' })]);
+    const tile = await findTile('Dulces de Ana');
+
+    expect(within(tile).getByRole('link', { name: 'Ver catálogo de Dulces de Ana' })).toHaveAttribute(
+      'href',
+      '/store/dulces_de_ana',
+    );
   });
 
   it('adds the retrieved businesses of a fallback', async () => {

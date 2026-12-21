@@ -301,6 +301,41 @@ With `--apply` and `prod` typed, it writes the `dev` products in one `prod` tran
 
 **Errors.** As with the business import, a database that cannot be reached stops the command before it writes anything, and a failed write rolls back and prints the error name only, since a database message can quote a menu value.
 
+### Give a store a name (add-store-slugs)
+
+A business with a published catalog always has its store page at `/store/{id}`. A store name gives it a second, readable address, such as `https://alamedapp.pages.dev/store/coffe_cake`, and the tiles and the assistant's cards link there (directory spec, "Store page address"; business-catalog spec, "Store name command"). Names are optional: a business has none until you give it one.
+
+**Valid names.** The rules of an Instagram username: 1 to 30 letters from `a` to `z`, digits, periods, or underscores, with no period at the start or the end and no two periods together, such as `coffe_cake`, `coffe.cake`, or `pan2`. No accents, `ñ`, spaces, or hyphens. Capital letters count as small ones: `Coffe_Cake` is stored as `coffe_cake`, and `/store/Coffe_Cake` opens the same page. Each name is unique in its environment, among active and inactive businesses.
+
+**Find the place id.** The command names the business by its Google place id, the only id it has in both environments, as `promote-catalog` does. An imported business has it as the `query_place_id` of its `mapsUrl` in `GET /businesses`, and as `googlePlaceId` in the pipeline's file. A business without a `mapsUrl` can still have one, for example a seed business of `dev` given a place id by hand, whose place id may start with `manual:` instead of being Google's. Its place id is then only in the database: read the `google_place_id` column of `businesses` in the Neon SQL Editor of the environment's project. A business whose `google_place_id` is empty cannot get a name. The dry run prints the business's name, so check it before `--apply`.
+
+```
+curl -s "$API_URL/businesses" | jq -r '.businesses[] | select(.hasCatalog) | "\(.name)\t\(.mapsUrl)"'
+```
+
+**Set, change, or remove a name.** One environment per run. Without `--apply` it is a dry run that writes nothing. With `--apply`, `prod` asks you to type `prod`. The example uses the invented place id `EXAMPLE_PLACE_ID_1`:
+
+```
+node backend/scripts/set-store-name.ts dev EXAMPLE_PLACE_ID_1 Coffe_Cake            # dry run
+node backend/scripts/set-store-name.ts dev EXAMPLE_PLACE_ID_1 Coffe_Cake --apply
+node backend/scripts/set-store-name.ts prod EXAMPLE_PLACE_ID_1 coffe_cake --apply   # asks you to type prod
+node backend/scripts/set-store-name.ts dev EXAMPLE_PLACE_ID_1 --remove --apply      # back to /store/{id} only
+```
+
+```
+Business: Panadería Ejemplo
+Current store name: none
+New store name: coffe_cake
+Published catalog: yes
+Dry run: nothing was written. Run again with --apply to write it.
+```
+
+It prints only the business's name and store names. A name in use prints `Refused: the store name coffe_cake belongs to <business>.`, and the same name again prints `<business> already has the store name coffe_cake. Nothing was written.` A business without a published catalog still gets the name, and its store page appears once a catalog is published. Until then `/store/{name}` shows "No encontramos este negocio".
+
+**A changed name breaks the links shared with it.** When a business already has a name, the dry run and the apply print `Warning: the address /store/<old name> will stop working.` After the change, the old address shows "No encontramos este negocio", as any name no business has. `/store/{id}` keeps working whatever happens to the name, so use it where a link must last, such as a printed poster.
+
+**`prod`.** Give a name in `prod` after its catalog is promoted there. The name is not copied by `promote-catalog`: run this command once in each environment.
+
 ### Embeddings (add-directory-assistant)
 
 The directory assistant finds businesses and products by meaning, with one embedding in each row (semantic-search spec). This command recomputes every embedding of one environment with Voyage AI. Run it in an environment after every business import, catalog publication, or catalog promotion there, and after the embedding model changes. Until then, new products are found only by their words, and a changed business is found by its previous text.
@@ -946,3 +981,39 @@ Checked on the deployment of commit `4b7a37c` to `alameda-dev`, which also appli
 | A photo name of another form, an id that is not published, an unknown business, and no key | `400 invalid_photo`, `409 catalog_changed`, `404 not_found`, `401 unauthorized` | Passed (2026-12-18) |
 | Import the file again, then give the photo to "Pan de bono" | The open draft's "Pan de bono" has the photo and its revision is 1 higher; publishing the old revision answers `409 draft_changed`, the new one `200`, and the published "Pan de bono" keeps the photo; the stored fingerprint equals the computed one | Passed (2026-12-18). The two "Napoleón" lost their photo on that publish, since the import does not keep photos until task 3.1 |
 | CloudWatch Logs of `alameda-dev-api` for the requests above | One line per request with the route, outcome, and latency; the photo name appears in none | Passed (2026-12-18) |
+
+### Store names in `dev` (add-store-slugs, task 4.1)
+
+Checked on 2026-12-21 on the `dev` site, after the deploy of tasks 3.1 and 3.2, in a headless Chrome with a phone viewport (390 × 844) and a desktop one (1440 × 900). Delipostres Venecia - Alameda del Río got the store name `delipostres` with `set-store-name.ts`, typed as `Delipostres`, and keeps it. It has no WhatsApp number, so its page has no order controls ("No WhatsApp number"). The order checks used Carrot Cake & Coffee, a seed business with WhatsApp, which got `carrot.cake` with a direct `UPDATE` for the check only and lost it right after. Its place id, given by hand, is not in its `mapsUrl`, so it was missed then; the command can name it (see "Find the place id"). Its page clock was set to an opening hour, since a closed store adds nothing ("Store page while closed").
+
+| Check (directory spec, "Store page address" and "Store page states") | Phone | Desktop |
+|---|---|---|
+| The tile links to `/store/delipostres`, and a click opens the page there, titled with the business | Passed | Passed |
+| The tile of the business the assistant cites, asked for one of its products, links to `/store/delipostres` and opens it | Passed | Passed |
+| `/store/{id}` of the business with a name opens the page and keeps its address | Passed | Passed |
+| `/store/Delipostres` opens the same page | Passed | Passed |
+| A unit added at `/store/{id}` shows at `/store/{name}` in the same tab, one added there shows back at `/store/{id}`, and both are kept under the business id, none under the name | Passed | Passed |
+| `/store/nombre_que_no_existe` shows "No encontramos este negocio" | Passed | Passed |
+| `/store/delipostres?admin` and `/store/{id}?admin` show the page in admin mode, with "Volver al directorio" to `/?admin` | Passed | Passed |
+
+**First load (directory spec, "Store page accessibility", scenario "First load"; design D-5).** Each address opened directly in a new profile, with no cache, on Chrome's "Fast 4G" (165 ms latency, 9 Mbps down) and the phone viewport, three times each, alternating, with the API and the database awake. The time is when the business name became visible.
+
+| Address | Page visible | Business list | Catalog |
+|---|---|---|---|
+| `/store/delipostres` | 1.60 to 2.35 s, median 1.76 s | 585 to 717 ms | 245 to 310 ms, after the list |
+| `/store/{id}` | 1.31 to 1.58 s, median 1.54 s | 587 to 744 ms | 615 to 657 ms, at the same time as the list |
+
+Both stay under the 3 s of the scenario. The address with a name waits for the list before it asks for the catalog, which costs about 0.2 s at the median, less than the 0.4 s the design expected, so its fallback D-5 (a) is not needed. A first load with a cold function and a sleeping database adds the wake-up measured for the directory in "Site and load times", as it does for any page.
+
+### Store names in `prod` (add-store-slugs, task 4.2)
+
+Deployed on 2026-12-21. Read from `prod` after the deploy, with no write:
+
+| Check | Expected | Result |
+|---|---|---|
+| `schema_migrations` and the constraints of `businesses` | `017` applied, with the `UNIQUE` and the `CHECK` of design D-1 | Passed: applied at 17:16:33 UTC |
+| `GET /businesses` | Every business has the fourteen fields, with `"storeName": null` | Passed: 53 businesses, 14 fields, no store name |
+| The site | The same list and tiles as before; the store page link keeps the id | Passed: 53 tiles in "Todos los negocios", no error, the business with a catalog links to `/store/{id}` |
+| Function logs from 17:10 UTC | No error | Passed: no `ERROR`, `does not exist`, or `internal_error` line |
+
+**Order of the steps.** Task 4.2 asks for `migrate.ts prod` before `infra/deploy.sh prod`. The stack events and `schema_migrations` show that `017` was applied by the deploy's own migration step instead: the new functions were live at 17:16:24 UTC and the column existed at 17:16:33 UTC. During those 9 seconds, `GET /businesses` would have answered `500`. The logs show no request and no error in that window, so no visitor saw it. For the next migration that a new backend reads, run `node backend/scripts/migrate.ts prod` first and check that it prints `Applied <file>` before deploying.

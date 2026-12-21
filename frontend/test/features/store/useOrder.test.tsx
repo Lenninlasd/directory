@@ -25,6 +25,23 @@ describe('useOrder', () => {
     expect(orderStorageKey(BUSINESS_A)).toBe(`alameda.order.v1.${BUSINESS_A}`);
   });
 
+  // add-store-slugs design D-5: at /store/{name} the id is known only once the business list arrives.
+  it('reads and writes nothing while the business id is unknown, then starts from the order kept for it', () => {
+    sessionStorage.setItem(orderStorageKey(BUSINESS_A), '{"limonada":2}');
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+
+    const { result, rerender } = renderHook(({ businessId }) => useOrder(businessId, products), {
+      initialProps: { businessId: null as string | null },
+    });
+    expect(result.current.order).toEqual({});
+    expect(removeItem).not.toHaveBeenCalled();
+
+    rerender({ businessId: BUSINESS_A });
+
+    expect(result.current.order).toEqual({ limonada: 2 });
+    expect(sessionStorage.getItem(orderStorageKey(BUSINESS_A))).toBe('{"limonada":2}');
+  });
+
   it('starts empty, with nothing stored', () => {
     const { result } = renderUseOrder();
 
