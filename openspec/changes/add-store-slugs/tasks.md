@@ -4,7 +4,7 @@ Every task ends with lint, type check, the full test suite, and `pnpm spec:valid
 
 ## 1. Data and API
 
-- [ ] 1.1 The store name in the database (design D-1, D-2; business-catalog spec, "Store name").
+- [x] 1.1 The store name in the database (design D-1, D-2; business-catalog spec, "Store name").
   - Tests first: `backend/test/domain/storeName.test.ts` with every valid and invalid case of "Store name" and capital letters turned into small ones, and a migration test that checks `017` is the next file and holds the `UNIQUE` and the `CHECK`. They fail because neither exists.
   - Then `backend/src/domain/storeName.ts` (`toStoreName`) and `backend/migrations/017_add_business_store_name.sql`, with a comment that cites the PostgreSQL 18 documentation checked.
   - Verify: the tests pass. `node backend/scripts/migrate.ts dev` applies `017`, and a second run prints `No pending migrations`. In `dev`, an `UPDATE` of a seed row to `Coffe_Cake`, to `coffe-cake`, and to `coffe..cake` is refused by the database, run in a transaction that is rolled back.
@@ -39,5 +39,5 @@ Every task ends with lint, type check, the full test suite, and `pnpm spec:valid
   - Measure the first load of `/store/{name}` on Fast 4G, opened directly, against "First load" of "Store page accessibility". If it is over about 3 s, stop and propose design D-5 (a).
   - Verify: results are recorded in `infra/README.md`.
 - [ ] 4.2 `prod`: deploy, so the column exists there (infrastructure spec, "Database migrations").
-  - The owner runs `infra/deploy.sh prod`. No name is given in `prod` until a catalog is promoted there.
-  - Verify: `017` is applied, `GET /businesses` returns `"storeName": null` for every business, and the site shows the same list and the same tiles as before.
+  - The owner runs `node backend/scripts/migrate.ts prod` first, then `infra/deploy.sh prod`. The deploy updates the backend before it migrates, and the new backend reads `store_name`, so migrating first keeps `GET /businesses` working in between; the deployed backend ignores the new column. No name is given in `prod` until a catalog is promoted there.
+  - Verify: `017` is applied before the stack update, the deploy's migration step prints `No pending migrations`, `GET /businesses` returns `"storeName": null` for every business, and the site shows the same list and the same tiles as before.
