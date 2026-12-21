@@ -15,7 +15,7 @@ Every task ends with lint, type check, the full test suite, and `pnpm spec:valid
 
 ## 2. Command
 
-- [ ] 2.1 `backend/scripts/set-store-name.ts` (design D-4; business-catalog spec, "Store name command").
+- [x] 2.1 `backend/scripts/set-store-name.ts` (design D-4; business-catalog spec, "Store name command").
   - Tests first, in `backend/test/scripts/setStoreName.test.ts`, with injected dependencies and no database: every scenario of "Store name command", including the dry run, setting, changing with the warning, removing, a name in use, the same name, a business without a catalog, each refused input, and the `prod` confirmation. Each one also checks that nothing but business names and store names is printed.
   - Then the script and its repository functions, with parameterized SQL.
   - Verify: the tests pass. In `dev`, a dry run and an apply on one business with a catalog, then `--remove`, and `GET /businesses` shows the name and then `null`.
