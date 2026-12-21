@@ -35,8 +35,8 @@ The API SHALL expose `GET /businesses`, with no parameters and no authentication
 - **THEN** its `closedOn` is `"2026-12-06"`, on that date and after it, until it is closed on another day or reopened
 
 #### Scenario: A store name
-- **WHEN** a business was given the store name `coffe-cake` with "Store name command" of the business-catalog spec
-- **THEN** its `storeName` is `"coffe-cake"`
+- **WHEN** a business was given the store name `coffe_cake` with "Store name command" of the business-catalog spec
+- **THEN** its `storeName` is `"coffe_cake"`
 
 #### Scenario: No store name
 - **WHEN** a business was never given a store name, or it was removed
@@ -116,8 +116,12 @@ A business with a published catalog SHALL have a store page at `/store/{id}`, wh
 - **THEN** the store page of that business is shown
 
 #### Scenario: Opening the address with a name
-- **WHEN** a person opens or reloads `/store/coffe-cake`, and an active business with a published catalog has the store name `coffe-cake`
-- **THEN** the store page of that business is shown, and the address stays `/store/coffe-cake`
+- **WHEN** a person opens or reloads `/store/coffe_cake`, and an active business with a published catalog has the store name `coffe_cake`
+- **THEN** the store page of that business is shown, and the address stays `/store/coffe_cake`
+
+#### Scenario: A name written with capital letters
+- **WHEN** a person opens `/store/Coffe_Cake`
+- **THEN** the store page of the business named `coffe_cake` is shown, since a capital letter counts as the small one, as on Instagram
 
 #### Scenario: The address with the id of a business with a name
 - **WHEN** a person opens or reloads `/store/{id}` of a business that also has a store name

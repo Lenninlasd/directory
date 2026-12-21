@@ -3,15 +3,19 @@
 ## ADDED Requirements
 
 ### Requirement: Store name
-A business MAY have a store name, which gives its store page a readable address ("Store page address" of the directory spec). A valid name SHALL have 3 to 60 characters, lowercase letters from `a` to `z`, digits, and single hyphens, and SHALL start and end with a letter or a digit. A name with the form of a business id SHALL NOT be valid. No two businesses of one environment SHALL have the same name.
+A business MAY have a store name, which gives its store page a readable address ("Store page address" of the directory spec). A valid name SHALL follow the rules of an Instagram username: 1 to 30 characters, each a letter `a` to `z`, a digit, a period, or an underscore, with no period at the start or the end and no two periods together. Capital letters SHALL count as small ones, and the name SHALL be stored in small letters. No two businesses of one environment SHALL have the same name.
 
 #### Scenario: Valid names
-- **WHEN** a name is `coffe-cake`, `panaderia-la-esquina-2`, or `abc`
+- **WHEN** a name is `coffe_cake`, `coffe.cake`, `pan2`, `_dulce_`, or `p`
 - **THEN** it is valid
 
+#### Scenario: Capital letters
+- **WHEN** a person gives the name `Coffe_Cake`
+- **THEN** it is stored as `coffe_cake`, and it is the same name as `coffe_cake` for every rule of this requirement
+
 #### Scenario: Invalid names
-- **WHEN** a name is `ab`, has more than 60 characters, has a capital letter, an accent, a space, an underscore, or a period, starts or ends with a hyphen, has two hyphens together, or has the form of a business id such as `0b9f6c1e-6d0a-4c43-9f43-3a6c1d2e8a10`
-- **THEN** it is not valid, and the database refuses it too
+- **WHEN** a name is empty, has more than 30 characters, has an accent, an `ñ`, a space, a hyphen, or any other sign, starts or ends with a period, or has two periods together, as in `café`, `coffe-cake`, `.coffe`, or `coffe..cake`
+- **THEN** it is not valid, and the database refuses it too, as it refuses a stored name with a capital letter
 
 #### Scenario: No name by default
 - **WHEN** a business is added by an import, or has never been given a name
@@ -22,7 +26,7 @@ A person SHALL set, change, or remove the store name of one active business of o
 
 #### Scenario: Dry run
 - **WHEN** the command runs for `dev` or `prod` with a place id and a valid name, without the apply option
-- **THEN** it prints the business's name, its current store name or that it has none, the new one, and whether the business has a published catalog, and writes nothing
+- **THEN** it prints the business's name, its current store name or that it has none, the new one in small letters, and whether the business has a published catalog, and writes nothing
 
 #### Scenario: Setting a name
 - **WHEN** the command runs with the apply option, and the person types `prod` when the environment is `prod`
